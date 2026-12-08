@@ -1,0 +1,48 @@
+.profile-menu { display: grid; place-items: center; }
+.popover.profile-menu-panel { width: 18rem; padding: .55rem; }
+.profile-menu-identity {
+  display: flex;
+  align-items: center;
+  gap: .68rem;
+  padding: .63rem .48rem .8rem;
+}
+.profile-menu-identity > span { flex: none; }
+.profile-menu-identity strong { font-size: .95rem; overflow-wrap: anywhere; }
+.profile-menu-identity > div { min-width: 0; }
+.profile-menu-identity p { margin: .16rem 0 0; }
+.profile-menu-actions, .profile-menu-account { display: grid; gap: 2px; }
+.profile-menu-account { margin-top: .4rem; padding-top: .4rem; border-top: 1px solid var(--line); }
+.profile-menu-action {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  width: 100%;
+  min-height: 40px;
+  padding: .45rem .5rem;
+  border-radius: 7px;
+  color: var(--text);
+  text-align: start;
+  font-size: .875rem;
+  font-weight: 650;
+}
+.profile-menu-action svg { flex: none; color: var(--muted); }
+.profile-menu-action:is(a, :enabled):hover { background: var(--selected); }
+.profile-menu-action:disabled { opacity: .67; }
+.profile-menu-sign-out {
+  --sign-out-hover-background: #453336;
+  --sign-out-hover-color: #ff776a;
+  border-radius: .625rem;
+  color: #f0a6a0;
+}
+html[data-theme="light"] .profile-menu-sign-out {
+  --sign-out-hover-background: #fce7e5;
+  --sign-out-hover-color: #af2a22;
+  color: #9d2934;
+}
+.profile-menu-sign-out svg { color: currentColor; }
+@media (hover: hover) {
+  .profile-menu-sign-out:enabled:hover {
+    background: var(--sign-out-hover-background);
+    color: var(--sign-out-hover-color);
+  }
+}

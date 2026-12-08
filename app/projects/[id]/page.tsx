@@ -1,0 +1,1415 @@
+"use client";
+
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import type { ComponentProps, MouseEvent } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { useParams } from "next/navigation";
+import { Activity, ArrowLeft, ArrowUp, BrainCircuit, Check, ChevronDown, CodeXml, Ellipsis, Eye, Globe2, History, Layers3, ListChecks, Maximize2, Menu, MessageSquare, MessageSquareCode, Minimize2, Monitor, MousePointer2, QrCode, Rocket, RotateCw, ScrollText, Server, Share2, Smartphone, Sparkles, Square, SquareDashedMousePointer, UserRoundPlus, X } from "lucide-react";
+import { useAppearance } from "../../build/appearance";
+import { referencePhotoLimit } from "../../build/brief-images";
+import type { BriefImage } from "../../build/brief-images";
+import ControlTooltips from "../../build/control-tooltips";
+import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "../../build/demo-chat";
+import type { ChatReply, DemoTurn } from "../../build/demo-chat";
+import MicrophoneControls from "../../build/microphone-controls";
+import { activeKnowledgeNotes, createCheckpoint, emptyKnowledge, loadProjects, planOptions, projectPlatforms, projectStorageKey, saveProject, targets, toggleTargetSelection, workspaceSteps } from "../../build/project-data";
+import type { PlanMode, Project, ProjectKnowledge as Knowledge, ProjectWorkspace, Target, WorkspaceProject } from "../../build/project-data";
+import { activeSkillInstructions, setSkillEnabled } from "../../build/project-skills";
+import { asksAboutProjectColors, asksAboutProjectIssue, projectColorIssue, projectIssues, reviewProjectRequest } from "../../build/project-smart-assistant";
+import type { ProjectIssue } from "../../build/project-smart-assistant";
+import { ensureProjectWorkspace } from "../../build/project-workspace";
+import BuildActivity from "./build-activity";
+import PreviewSectionPicker from "./preview-section-picker";
+import PreviewSelectionBar from "./preview-selection-bar";
+import { AuditMenu, AuditReport, inspectProject } from "./project-audit";
+import type { AuditKind, AuditResults } from "./project-audit";
+import ProjectAddMenu from "./project-add-menu";
+import ProjectCode from "./project-code";
+import ProjectKnowledge from "./project-knowledge";
+import { closeAnimatedPanel } from "./project-popover";
+import ProjectPreview from "./project-preview";
+import ProjectSettings from "./project-settings";
+import { useProjectChatPreferences } from "../../settings/chat-preferences";
+import type { ProjectConnector } from "../../settings/connectors/connectors-settings";
+import VeldronDBMark from "../../settings/connectors/veldrondb-mark";
+import { isSettingsPage } from "../../settings/settings-pages";
+import type { SettingsPage } from "../../settings/settings-pages";
+import ProjectSplit from "./project-split";
+import { addWorkspaceNotice } from "../../build/workspace-notices";
+import ProjectTeam from "./project-team";
+import ProjectToolsPanel, { GitHubMark, ToolButton } from "./project-tools";
+import type { ProjectTool } from "./project-tools";
+import ProjectWorkspaceSettings from "./project-workspace-settings";
+import type { WorkspaceSettingsTool } from "./project-workspace-settings";
+import RestorePoints from "./restore-points";
+import { siteContent, siteSections } from "../site-content";
+import { parseWebsiteFiles, sameWebsiteFiles } from "../website-code-data";
+import type { WebsiteFile } from "../website-code-data";
+import { loadWebsiteFiles } from "../website-files";
+import { inspectPreviewColors, planPreviewColorChange, reviewColorRequest } from "../website-preview-review";
+import WebsiteFrame from "../website-frame";
+import type { PreviewCaret, PreviewSelection, SectionTemplateChange, SelectionChange, SelectionEvent, SelectionTarget, TextControl, TextEditorEvent } from "../website-selection";
+import "./project.css";
+import "./workspace-tools.css";
+
+const headerIntegrations = [
+  { tool: "source", label: "Code", icon: CodeXml },
+  { tool: "repository", label: "GitHub", icon: GitHubMark },
+  { tool: "storage", label: "App hosting", icon: Server },
+  { tool: "database", label: "VeldronDB", icon: VeldronDBMark },
+] as const;
+
+type ElementAction = "copy" | "todo" | "duplicate";
+
+function isWorkspaceSettingsTool(tool: string | undefined): tool is WorkspaceSettingsTool {
+  return tool === "deployment" || tool === "stacks" || tool === "knowledge" || tool === "connectors" || tool === "skills";
+}
+
+function workspaceSettingsEntry(projectId: string): { page: WorkspaceSettingsTool; section: SettingsPage; addItem: boolean } | undefined {
+  const state = window.history.state;
+  const entry = state?.usebydevWorkspaceSettings;
+  if (entry?.projectId === projectId && isWorkspaceSettingsTool(entry.page)) {
+    return {
+      page: entry.page,
+      section: isSettingsPage(entry.section) ? entry.section : entry.page,
+      addItem: entry.addItem === true || (entry.page === "knowledge" && entry.addKnowledge === true),
+    };
+  }
+  if (state?.usebydevDeploymentProject === projectId) return { page: "deployment", section: "deployment", addItem: false };
+}
+
+export default function ProjectPage() {
+  const { id } = useParams<{ id: string }>();
+  const [project, setProject] = useState<Project>();
+  const [loadedId, setLoadedId] = useState("");
+  const [message, setMessage] = useState("");
+  const [smartOpen, setSmartOpen] = useState(false);
+  const [readingTurn, setReadingTurn] = useState<ChatReply>();
+  const [previewReviewMode, setPreviewReviewMode] = useState(false);
+  const [previewReview, setPreviewReview] = useState<ChatReply>();
+  const [importingFiles, setImportingFiles] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [speech, setSpeech] = useState("");
+  const [status, setStatus] = useState("");
+  const [storageWarning, setStorageWarning] = useState("");
+  const [mobile, setMobile] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [pane, setPane] = useState<"chat" | "preview">("preview");
+  const [workspaceView, setWorkspaceView] = useState<"activity" | "chat">("activity");
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeVisited, setCodeVisited] = useState(false);
+  const [codeDirty, setCodeDirty] = useState(false);
+  const [codeActions, setCodeActions] = useState<HTMLDivElement | null>(null);
+  const [previewRevision, setPreviewRevision] = useState(0);
+  const [tool, setTool] = useState<ProjectTool | "restore" | "knowledge-notes" | "audit" | "settings" | "team" | WorkspaceSettingsTool>();
+  const [settingsConnector, setSettingsConnector] = useState<ProjectConnector>();
+  const [startAddingSettingsItem, setStartAddingSettingsItem] = useState(false);
+  const [headerAnchor, setHeaderAnchor] = useState<HTMLButtonElement>();
+  const [audit, setAudit] = useState<AuditResults>();
+  const [accessAnchor, setAccessAnchor] = useState<HTMLButtonElement>();
+  const [settingsAnchor, setSettingsAnchor] = useState<HTMLButtonElement>();
+  const [section, setSection] = useState("");
+  const [sectionRevision, setSectionRevision] = useState(0);
+  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelection] = useState<PreviewSelection>();
+  const [hovered, setHovered] = useState<PreviewSelection>();
+  const [selectionNotice, setSelectionNotice] = useState("");
+  const [selectionScroll, setSelectionScroll] = useState<number>();
+  const [selectionPending, setSelectionPending] = useState(false);
+  const [templatesHost, setTemplatesHost] = useState<HTMLDivElement | null>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [templateDraft, setTemplateDraft] = useState<{ files: WebsiteFile[]; section: string }>();
+  const [generatedPreview, setGeneratedPreview] = useState<{ siteKey: string; revision: number; files: WebsiteFile[] }>();
+  const [previewReady, setPreviewReady] = useState(false);
+  const [previewLoadFailed, setPreviewLoadFailed] = useState(false);
+  const [textEditor, setTextEditor] = useState<{ base?: WebsiteFile[]; path: string; caret?: PreviewCaret; ready: boolean }>();
+  const [textCommand, setTextCommand] = useState<{ command: TextControl; id: number }>();
+  const [selectionUndo, setSelectionUndo] = useState<{ before?: WebsiteFile[]; after: WebsiteFile[]; scroll: number }>();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const smartTrigger = useRef<HTMLButtonElement | null>(null);
+  const assistantReplyTimer = useRef<number | undefined>(undefined);
+  const previewReviewRequest = useRef<AbortController | null>(null);
+  const previewReviewTrigger = useRef<HTMLButtonElement>(null);
+  const composerPlatforms = useRef<HTMLDetailsElement>(null);
+  const composerPlanning = useRef<HTMLDetailsElement>(null);
+  const editorHeader = useRef<HTMLElement>(null);
+  const toolDialog = useRef<HTMLDialogElement>(null);
+  const settingsConnectorDialog = useRef<HTMLDialogElement>(null);
+  const returningFromSettings = useRef(false);
+  const viewport = useRef<HTMLDivElement>(null);
+  const nativePreview = useRef<HTMLDivElement>(null);
+  const workspaceToolbar = useRef<HTMLDivElement>(null);
+  const checklist = useRef<HTMLDetailsElement>(null);
+  const selectionRequest = useRef<AbortController | null>(null);
+  const actionAfterEdit = useRef<ElementAction | undefined>(undefined);
+  const draftKey = `usebydev.project-composer.${id}`;
+  const visibleMessage = [message, speech].filter(Boolean).join("\n\n").slice(0, 4000);
+  const platforms = project ? projectPlatforms(project) : [];
+  const platformNames = platforms.map(({ name }) => name);
+  const activeWorkspace = loadedId === id ? project?.workspace : undefined;
+  const steps = activeWorkspace ? workspaceSteps(activeWorkspace) : [];
+  const completed = activeWorkspace?.completedSteps ?? [];
+  const lastTurn = activeWorkspace?.turns.at(-1);
+  const lastReply = lastTurn && !isPlanTurn(lastTurn) ? lastTurn : undefined;
+  const choosingIssue = Boolean(lastReply && !lastReply.previewSteps && asksAboutProjectIssue(lastReply.question));
+  const clarifyingColors = Boolean(lastReply && !lastReply.previewSteps && asksAboutProjectColors(lastReply.question));
+  const waitingForIssueDetails = Boolean(lastReply?.issue && !lastReply.readyForPlan);
+  const lastPlanOrRequest = activeWorkspace?.turns.findLast((turn) => isPlanTurn(turn) || turn.readyForPlan);
+  const awaitingDetails = choosingIssue || clarifyingColors || waitingForIssueDetails;
+  const pending = !awaitingDetails && lastPlanOrRequest && !isPlanTurn(lastPlanOrRequest) && !asksAboutProjectIssue(lastPlanOrRequest.question)
+    && !asksAboutProjectColors(lastPlanOrRequest.question) ? lastPlanOrRequest : undefined;
+  const { appearance, choose } = useAppearance();
+  const { preferences, changePreference, playReplySound } = useProjectChatPreferences();
+  const site = loadedId === id && project?.workspace ? siteContent(project.name, project.workspace.plan) : undefined;
+  const siteKey = site && JSON.stringify(site);
+  const hasSavedWebsite = Boolean(project?.websiteCode);
+  const changeTemplatesVisibility = useCallback((open: boolean) => {
+    setTemplatesOpen(open);
+    if (!open) setTemplateDraft(undefined);
+  }, []);
+
+  const generatePreviewFiles = useEffectEvent(async (signal: AbortSignal) => {
+    if (!site) throw new Error("The website preview is unavailable.");
+    return loadWebsiteFiles(site, nativePreview.current?.querySelector("article.project-demo-site") ?? null, signal);
+  });
+
+  const refreshProjectSettings = useEffectEvent(() => {
+    const saved = loadProjects().projects.find((entry) => entry.id === id);
+    if (!saved) return;
+    const { knowledge, skills, planMode, repository, target, targets } = saved;
+    setProject((current) => current?.id === id && (current.planMode !== planMode || current.repository !== repository
+      || current.target !== target || current.targets?.join() !== targets?.join()
+      || JSON.stringify(current.knowledge) !== JSON.stringify(knowledge) || JSON.stringify(current.skills) !== JSON.stringify(skills))
+      ? { ...current, knowledge, skills, planMode, repository, target, targets }
+      : current);
+  });
+
+  useEffect(() => {
+    function handleStorage(event: StorageEvent) {
+      if (event.key === projectStorageKey || event.key === null) refreshProjectSettings();
+    }
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
+  useEffect(() => {
+    if (!tool) refreshProjectSettings();
+  }, [tool]);
+
+  const syncWorkspaceSettingsHistory = useEffectEvent(() => {
+    returningFromSettings.current = false;
+    setSettingsConnector(undefined);
+    const remembered = workspaceSettingsEntry(id);
+    if (remembered) {
+      if (tool !== remembered.page) switchPanel(() => {
+        const entry = workspaceSettingsEntry(id);
+        if (entry) {
+          setStartAddingSettingsItem(entry.addItem);
+          setTool(entry.page);
+        }
+      });
+    } else if (isWorkspaceSettingsTool(tool)) {
+      dismissWorkspaceSettings();
+    }
+  });
+
+  useEffect(() => {
+    const stored = loadProjects();
+    const openedProject = stored.projects.find((project) => project.id === id);
+    setProject(openedProject && ensureProjectWorkspace(openedProject));
+    setSmartOpen(false);
+    setReadingTurn(undefined);
+    setPreviewReviewMode(false);
+    setPreviewReview(undefined);
+    setImportingFiles(false);
+    const openChat = new URLSearchParams(window.location.search).get("view") === "chat";
+    setWorkspaceView(openChat ? "chat" : "activity");
+    if (openChat) setPane("chat");
+    setCodeOpen(false);
+    setCodeVisited(false);
+    setCodeDirty(false);
+    const entry = workspaceSettingsEntry(id);
+    setStartAddingSettingsItem(entry?.addItem ?? false);
+    setTool(entry?.page);
+    setSettingsConnector(undefined);
+    returningFromSettings.current = false;
+    setHeaderAnchor(undefined);
+    setSection("");
+    setSelecting(false);
+    setSelection(undefined);
+    setHovered(undefined);
+    setSelectionNotice("");
+    setSelectionPending(false);
+    setTemplateDraft(undefined);
+    setGeneratedPreview(undefined);
+    setPreviewReady(false);
+    setPreviewLoadFailed(false);
+    setTextEditor(undefined);
+    setTextCommand(undefined);
+    actionAfterEdit.current = undefined;
+    setSelectionUndo(undefined);
+    setSelectionScroll(undefined);
+    setStorageWarning(stored.persisted ? "" : "Project changes are saved for this visit only.");
+    try {
+      setMessage(localStorage.getItem(draftKey) ?? "");
+    } catch {
+      setMessage("");
+    }
+    setLoadedId(id);
+    return () => {
+      window.clearTimeout(assistantReplyTimer.current);
+      previewReviewRequest.current?.abort();
+      previewReviewRequest.current = null;
+      selectionRequest.current?.abort();
+      selectionRequest.current = null;
+    };
+  }, [draftKey, id]);
+
+  useEffect(() => {
+    const onPopState = () => syncWorkspaceSettingsHistory();
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    function dismissComposerMenus(event: Event) {
+      const path = event.composedPath();
+      for (const menu of [composerPlatforms.current, composerPlanning.current]) {
+        if (menu?.open && !path.includes(menu)) menu.open = false;
+      }
+    }
+
+    document.addEventListener("pointerdown", dismissComposerMenus);
+    document.addEventListener("focusin", dismissComposerMenus);
+    return () => {
+      document.removeEventListener("pointerdown", dismissComposerMenus);
+      document.removeEventListener("focusin", dismissComposerMenus);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (loadedId !== id) return;
+    try {
+      if (visibleMessage) localStorage.setItem(draftKey, visibleMessage);
+      else localStorage.removeItem(draftKey);
+    } catch {
+      // Keep the message editable if browser storage is unavailable.
+    }
+  }, [draftKey, id, loadedId, visibleMessage]);
+
+  useEffect(() => {
+    if (!siteKey || hasSavedWebsite || (generatedPreview?.siteKey === siteKey && generatedPreview.revision === previewRevision)) return;
+    const request = new AbortController();
+    generatePreviewFiles(request.signal).then((files) => {
+      if (!request.signal.aborted) {
+        setGeneratedPreview({ siteKey, revision: previewRevision, files });
+        setPreviewLoadFailed(false);
+      }
+    }).catch(() => {
+      if (!request.signal.aborted) setPreviewLoadFailed(true);
+    });
+    return () => request.abort();
+  }, [siteKey, hasSavedWebsite, generatedPreview?.siteKey, generatedPreview?.revision, previewRevision]);
+
+  if (!site || !project?.workspace) {
+    return <main className="project-missing" data-page-reload-pending={loadedId !== id || undefined}>
+      <Link className="secondary" href="/build"><ArrowLeft size={16} aria-hidden="true" /> Back to Build</Link>
+      <h1>{loadedId !== id ? "Opening project…" : "Project unavailable"}</h1>
+      {loadedId === id && <p>Open a saved project from the browser where you created it.</p>}
+    </main>;
+  }
+
+  const workspace = project.workspace;
+  const previewFiles = project.websiteCode ?? generatedPreview?.files;
+  const showFallback = !previewFiles && previewLoadFailed;
+  const canUndoSelection = selecting && Boolean(selectionUndo) && !textEditor && !codeDirty && !selectionPending;
+  const codeActive = codeOpen && pane === "preview";
+  const sidebarOpen = tool === "projects";
+  const headerTool = tool === "domains" ? "storage" : tool;
+  const sections = siteSections(site);
+  const previewPath = `/projects/${encodeURIComponent(project.id)}/preview${section ? `#${section}` : ""}`;
+  const selectedTargets = project.targets ?? [project.target];
+  const primaryPlatform = platforms.find(({ id }) => id === project.target) ?? platforms[0];
+  const PlatformIcon = primaryPlatform?.id === "web" ? Monitor : primaryPlatform?.icon ?? Layers3;
+  const platformLabel = primaryPlatform?.id === "web" ? "Web" : primaryPlatform?.name ?? "Preview";
+  const activePlan = planOptions.find(({ id }) => id === project.planMode);
+  const composerSettingsOpen = tool === "settings" && settingsAnchor?.dataset.settingsPlacement === "composer";
+  const restoreCount = project.checkpoints?.length ?? 0;
+  const nextStep = steps.find((step) => !completed.includes(step));
+  const latest = workspace.turns.findLast(isPlanTurn);
+  const pendingPlan = Boolean(latest && (latest.brief !== workspace.plan.brief || latest.question !== workspace.plan.question || latest.revision !== workspace.plan.revision));
+  const latestPreviewChange = workspace.turns.findLast((turn) => !isPlanTurn(turn) && turn.previewChanged);
+
+  function updateProject(updated: Project) {
+    const saved = saveProject(updated);
+    setProject((previous) => {
+      if (previous?.id !== updated.id || !sameWebsiteFiles(previous.websiteCode, updated.websiteCode)) return updated;
+      // The preview builds a new document whenever the website file array changes.
+      return { ...updated, websiteCode: previous.websiteCode };
+    });
+    setStorageWarning(saved.persisted ? "" : "Project changes are saved for this visit only.");
+    return saved.persisted;
+  }
+
+  function currentProject(): WorkspaceProject {
+    const stored = loadProjects().projects.find((item) => item.id === id);
+    return stored?.workspace ? { ...stored, workspace: stored.workspace } : { ...project, ...stored, workspace };
+  }
+
+  function updateWorkspace(change: (current: WorkspaceProject) => ProjectWorkspace, entry?: { kind: "chat" } | { kind: "build"; prompt: string }) {
+    const current = currentProject();
+    const updated = { ...current, workspace: change(current) };
+    if (entry) {
+      let checkpoints = current.checkpoints ?? [createCheckpoint(current, "initial")];
+      if (entry.kind === "build") {
+        updated.prompt = entry.prompt;
+        const previous = checkpoints[0];
+        if (previous?.prompt !== current.prompt || JSON.stringify(previous.workspace) !== JSON.stringify(current.workspace)) {
+          checkpoints = [createCheckpoint(current, "before-build"), ...checkpoints];
+        }
+      }
+      updated.checkpoints = [createCheckpoint(updated, entry.kind), ...checkpoints];
+    }
+    updateProject(updated);
+  }
+
+  function draftTurn(current: WorkspaceProject, question: string, brief: string, revision = 0) {
+    const notes = activeKnowledgeNotes(current.knowledge);
+    return makeDemoTurn(question, brief, projectPlatforms(current).map(({ name }) => name), current.planMode === "quick", {
+      revision, notes, skillInstructions: activeSkillInstructions(current.skills),
+      deploymentTarget: current.deploymentTarget, stackPreferences: current.stackPreferences,
+    });
+  }
+
+  function selectProjectStack(target: Target) {
+    const current = currentProject();
+    const currentTargets = current.targets ?? [current.target];
+    const targets = currentTargets.includes(target) ? currentTargets : toggleTargetSelection(currentTargets, target);
+    return updateProject({ ...current, target, targets });
+  }
+
+  function changeTarget(target: Target) {
+    const current = currentProject();
+    const selected = toggleTargetSelection(current.targets ?? [current.target], target);
+    const nextPrimary = selected.includes(current.target) ? current.target : selected[0] ?? current.target;
+    const saved = updateProject({ ...current, target: nextPrimary, targets: selected });
+    setStatus(saved ? "Project versions updated." : "Project versions updated for this visit.");
+  }
+
+  function improvePlan() {
+    updateWorkspace((current) => {
+      const { workspace } = current;
+      const latestPlan = workspace.turns.findLast(isPlanTurn);
+      const plan = latestPlan ?? workspace.plan;
+      const revised = draftTurn(current, plan.question, plan.brief, plan.revision + 1);
+      const turns = latestPlan ? workspace.turns.map((turn) => turn === latestPlan ? revised : turn) : [...workspace.turns, revised];
+      return { ...workspace, turns };
+    }, { kind: "chat" });
+    setWorkspaceView("chat");
+    playReplySound();
+  }
+
+  function closeSmartAssistant() {
+    setSmartOpen(false);
+    smartTrigger.current?.focus({ preventScroll: true });
+  }
+
+  function toggleSmartAssistant(event: MouseEvent<HTMLButtonElement>) {
+    if (previewReviewRequest.current) return;
+    if (smartOpen) {
+      setSmartOpen(false);
+      return;
+    }
+    smartTrigger.current = event.currentTarget;
+    setPreviewReviewMode(false);
+    setSmartOpen(true);
+    setWorkspaceView("chat");
+    field.current?.focus({ preventScroll: true });
+  }
+
+  function sendMessage() {
+    const question = message.trim();
+    if (!question || dictating || importingFiles || previewReviewRequest.current) return;
+    if (previewReviewMode) {
+      void reviewWebsitePreview(question);
+      return;
+    }
+    if (smartOpen) {
+      const issueId = choosingIssue ? "other" : clarifyingColors ? "colors" : waitingForIssueDetails ? lastReply?.issue : undefined;
+      const issue = projectIssues.find((option) => option.id === issueId);
+      const review = reviewProjectRequest(question, platformNames.join(", "), { brief: workspace.plan.brief, steps, completedSteps: completed, issue });
+      const readyForPlan = review.preview.length > 0;
+      const continuingIssue = issue && (readyForPlan || review.reply === issue.followUp);
+      const turn: ChatReply = {
+        question,
+        reply: review.reply ?? "I can turn this request into a build plan.",
+        createdAt: new Date().toISOString(),
+        readyForPlan,
+        issue: asksAboutProjectColors(question) ? projectColorIssue.id : continuingIssue ? issue.id : undefined,
+      };
+      updateWorkspace(({ workspace }) => ({ ...workspace, turns: [...workspace.turns, turn] }), { kind: "chat" });
+      // Save the exchange before showing the brief reading state so navigation keeps the reply.
+      setReadingTurn(turn);
+      window.clearTimeout(assistantReplyTimer.current);
+      assistantReplyTimer.current = window.setTimeout(() => {
+        setReadingTurn(undefined);
+        playReplySound();
+      }, 450);
+    } else {
+      updateWorkspace((current) => {
+        const { workspace } = current;
+        const latestPlan = workspace.turns.findLast(isPlanTurn) ?? workspace.plan;
+        const brief = `${latestPlan.brief}\n${question}`.slice(-4000);
+        return { ...workspace, turns: [...workspace.turns, draftTurn(current, question, brief)] };
+      }, { kind: "chat" });
+      playReplySound();
+    }
+    setWorkspaceView("chat");
+    setMessage("");
+    setStatus("");
+  }
+
+  function draftAssistantRequest() {
+    if (!pending || pending === readingTurn || dictating || importingFiles || previewReviewRequest.current) return;
+    const issue = projectIssues.find(({ id }) => id === pending.issue);
+    const review = reviewProjectRequest(pending.question, platformNames.join(", "), { brief: workspace.plan.brief, steps, completedSteps: completed, issue });
+    if (!review.preview.length) return;
+    updateWorkspace((current) => {
+      const { workspace } = current;
+      const request = workspace.turns.findLast((turn) => isPlanTurn(turn) || turn.readyForPlan);
+      if (!request || isPlanTurn(request) || request.createdAt !== pending.createdAt || request.question !== pending.question) return workspace;
+      const latestPlan = workspace.turns.findLast(isPlanTurn) ?? workspace.plan;
+      const prompt = review.preview.join("\n\n");
+      const brief = `${latestPlan.brief}\n${prompt}`.slice(-4000);
+      const plan = { ...draftTurn(current, request.question, brief), createdAt: request.createdAt };
+      return { ...workspace, turns: workspace.turns.map((turn) => turn === request ? plan : turn) };
+    }, { kind: "chat" });
+    playReplySound();
+  }
+
+  function answerProjectIssue(answer: ProjectIssue) {
+    if (dictating || importingFiles || previewReviewRequest.current) return;
+    const latestTurn = currentProject().workspace.turns.at(-1);
+    if (!latestTurn || isPlanTurn(latestTurn) || !asksAboutProjectIssue(latestTurn.question)) return;
+    updateWorkspace(({ workspace }) => ({
+      ...workspace,
+      turns: [...workspace.turns, {
+        question: answer.label, reply: answer.followUp, issue: answer.id, createdAt: new Date().toISOString(),
+      }],
+    }), { kind: "chat" });
+    setPreviewReviewMode(false);
+    setSmartOpen(true);
+    field.current?.focus({ preventScroll: true });
+    playReplySound();
+  }
+
+  function closePreviewReview() {
+    setPreviewReviewMode(false);
+    previewReviewTrigger.current?.focus({ preventScroll: true });
+  }
+
+  function togglePreviewReview() {
+    if (previewReviewMode) {
+      closePreviewReview();
+      return;
+    }
+    if (selecting) stopSelecting();
+    setCodeOpen(false);
+    setPane("chat");
+    setSmartOpen(false);
+    setPreviewReviewMode(true);
+    field.current?.focus({ preventScroll: true });
+  }
+
+  async function reviewWebsitePreview(question: string) {
+    if (codeDirty || textEditor || selectionPending) {
+      setStatus("Finish the current website edit before checking the preview.");
+      return;
+    }
+    const controller = new AbortController();
+    previewReviewRequest.current = controller;
+    const steps: string[] = [];
+    const turn: ChatReply = { question, reply: "", createdAt: new Date().toISOString() };
+    const saveReply = (reply: string, websiteCode?: WebsiteFile[]) => {
+      if (previewReviewRequest.current !== controller) return;
+      const current = currentProject();
+      const workspace = { ...current.workspace, turns: [...current.workspace.turns, {
+        ...turn, reply, previewSteps: [...steps], previewChanged: Boolean(websiteCode),
+      }] };
+      if (websiteCode) {
+        const before = { ...createCheckpoint(current, "before-build"), websiteCode: current.websiteCode ?? null };
+        updateProject({ ...current, websiteCode, workspace, checkpoints: [before, ...(current.checkpoints ?? [])] });
+        setSelectionUndo(undefined);
+        setPreviewReady(false);
+        setPreviewLoadFailed(false);
+      } else updateProject({ ...current, workspace });
+      playReplySound();
+    };
+    setWorkspaceView("chat");
+    setMessage("");
+    setStatus("");
+    setPreviewReview(turn);
+    try {
+      const request = reviewColorRequest(question);
+      if (typeof request === "string") { saveReply(request); return; }
+      // Give the mobile preview frame a layout before inspecting its computed colors.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      controller.signal.throwIfAborted();
+      const frame = viewport.current?.querySelector<HTMLIFrameElement>('iframe[title="Website preview"][data-inactive="false"]');
+      if (!previewFiles || !frame || !previewReady || previewLoadFailed) {
+        saveReply("The website preview is still unavailable. Open or refresh the preview and try again.");
+        return;
+      }
+      const original = project.websiteCode;
+      const originalPlan = workspace.plan;
+      steps.push("Loaded index.html");
+      const samples = await inspectPreviewColors(frame, request.target, controller.signal);
+      controller.signal.throwIfAborted();
+      steps.push("Checked colors in the preview");
+      const result = planPreviewColorChange(request, samples);
+      if (!result.changes.length) { saveReply(result.reply); return; }
+      const { applyPreviewColorChanges } = await import("../website-selection-source");
+      controller.signal.throwIfAborted();
+      const latest = currentProject();
+      if (!frame.isConnected || frame.dataset.inactive !== "false" || !sameWebsiteFiles(latest.websiteCode, original)
+        || JSON.stringify(latest.workspace.plan) !== JSON.stringify(originalPlan)) {
+        throw new Error("The website changed during the review. Try the request again on the updated preview.");
+      }
+      const updated = parseWebsiteFiles(applyPreviewColorChanges(previewFiles, result.changes));
+      if (!updated) throw new Error("This change would exceed the project’s website file limits.");
+      if (sameWebsiteFiles(previewFiles, updated)) { saveReply("The preview already uses that color."); return; }
+      steps.push("Applied the color change to index.html");
+      saveReply(result.reply, updated);
+    } catch (error) {
+      saveReply(controller.signal.aborted ? "Preview review stopped." : error instanceof Error ? error.message : "The color change couldn’t be applied.");
+    } finally {
+      if (previewReviewRequest.current === controller) {
+        previewReviewRequest.current = null;
+        setPreviewReview(undefined);
+      }
+    }
+  }
+
+  function resetPreview() {
+    nativePreview.current?.scrollTo({ top: 0, left: 0 });
+    setSection("");
+    setSelectionScroll(undefined);
+    setSelectionUndo(undefined);
+    stopSelecting();
+    setPreviewReady(false);
+    setPreviewLoadFailed(false);
+    setPreviewRevision((previous) => previous + 1);
+  }
+
+  function refreshPage() {
+    if (storageWarning) return;
+    if (codeDirty || textEditor || selectionRequest.current || importingFiles || dictating || previewReviewRequest.current) {
+      setStatus("Finish your current edit or operation before refreshing.");
+      return;
+    }
+    try {
+      if (visibleMessage) localStorage.setItem(draftKey, visibleMessage);
+    } catch {
+      setStatus("Your draft couldn’t be saved. Copy or send it before refreshing.");
+      return;
+    }
+    window.location.reload();
+  }
+
+  function navigatePreview(anchor: string) {
+    setSection(anchor);
+    setSectionRevision((revision) => revision + 1);
+    setSelectionScroll(undefined);
+    if (!showFallback) return;
+    if (!anchor) nativePreview.current?.scrollTo({ top: 0 });
+    else nativePreview.current?.querySelector(`#${anchor}`)?.scrollIntoView({ block: "start" });
+  }
+
+  function clearSelection() {
+    actionAfterEdit.current = undefined;
+    setHovered(undefined);
+    setSelection(undefined);
+    setTextEditor(undefined);
+    setTextCommand(undefined);
+  }
+
+  function stopSelecting() {
+    selectionRequest.current?.abort();
+    selectionRequest.current = null;
+    setSelectionPending(false);
+    setSelecting(false);
+    setSelectionNotice("");
+    clearSelection();
+  }
+
+  function pickElement(item: PreviewSelection) {
+    setSelection(item);
+    setTextCommand(undefined);
+    setSelectionNotice("");
+  }
+
+  function selectParentElement() {
+    if (!selection?.hasParent || selectionRequest.current) return;
+    setTextCommand((previous) => ({ command: { kind: "select-parent" }, id: (previous?.id ?? 0) + 1 }));
+  }
+
+  function handleFrameSelection(kind: SelectionEvent, item?: PreviewSelection) {
+    if (kind === "exit") stopSelecting();
+    else if (kind === "undo" && canUndoSelection) undoSelectionChange();
+    else if (kind === "hover") setHovered(item);
+    else if (item && !selectionRequest.current && !textEditor) {
+      if (kind === "edit") beginTextEdit(item);
+      else pickElement(item);
+    }
+  }
+
+  function beginTextEdit(target = selection) {
+    if (!target?.editable || selectionRequest.current) return;
+    pickElement(target);
+    if (codeDirty) return;
+    setSelectionScroll(target.scroll);
+    setTextEditor({ base: project.websiteCode, path: target.path, caret: target.caret, ready: false });
+  }
+
+  function cancelTextEdit() {
+    actionAfterEdit.current = undefined;
+    setTextEditor(undefined);
+    setTextCommand(undefined);
+    setSelectionNotice("Text edit cancelled.");
+  }
+
+  function selectAfterEdit(next: SelectionTarget, base = project.websiteCode) {
+    setHovered(undefined);
+    setSelection(next.item);
+    setSelectionScroll(next.item.scroll);
+    setTextCommand(undefined);
+    setTextEditor(next.edit && next.item.editable
+      ? { base, path: next.item.path, caret: next.item.caret, ready: false }
+      : undefined);
+  }
+
+  function openSelectedSection(anchor: string) {
+    if (textEditor) {
+      setTextCommand((previous) => ({ command: { kind: "done", jump: anchor }, id: (previous?.id ?? 0) + 1 }));
+    } else {
+      clearSelection();
+      navigatePreview(anchor);
+    }
+  }
+
+  async function handleTextEditor(event: TextEditorEvent) {
+    if (event.kind === "error") {
+      actionAfterEdit.current = undefined;
+      setSelectionNotice(event.message);
+      setTextEditor((editor) => editor?.ready ? editor : undefined);
+      return;
+    }
+    if (!textEditor) return;
+    if (event.kind === "ready") setTextEditor((editor) => editor?.ready ? editor : editor && { ...editor, ready: true });
+    else if (event.kind === "cancel") cancelTextEdit();
+    else if (event.kind === "done" && textEditor.ready && previewFiles && !selectionRequest.current) {
+      const action = actionAfterEdit.current;
+      actionAfterEdit.current = undefined;
+      const item = selection && event.changed ? { ...selection, label: event.label || selection.label, href: event.href ?? selection.href } : selection;
+      const next = event.next ?? (!event.jump && item ? { item, edit: false } : undefined);
+      if (!event.changed) {
+        if (action === "duplicate") {
+          await changeSelection({ kind: "duplicate" }, { ...textEditor, files: previewFiles });
+          return;
+        }
+        if (next) selectAfterEdit(next);
+        else clearSelection();
+        if (item && action === "copy") void copySelectedElement(item, previewFiles);
+        if (item && action === "todo") addSelectionToDo(item);
+        if (event.jump) navigatePreview(event.jump);
+      } else {
+        const after = action && item ? { action, item } : undefined;
+        const saved = await changeSelection({ kind: "rich-text", markup: event.markup, href: event.href }, { ...textEditor, files: previewFiles, next, after });
+        if (saved && event.jump) navigatePreview(event.jump);
+      }
+    }
+  }
+
+  function queueSelectionAction(action: ElementAction) {
+    if (!textEditor?.ready || actionAfterEdit.current || selectionRequest.current) return false;
+    actionAfterEdit.current = action;
+    setTextCommand((previous) => ({ command: { kind: "done" }, id: (previous?.id ?? 0) + 1 }));
+    return true;
+  }
+
+  function runSelectionAction(action: "copy" | "todo") {
+    if (!previewFiles || !selection || selectionRequest.current) return;
+    if (textEditor) queueSelectionAction(action);
+    else if (action === "copy") void copySelectedElement(selection, previewFiles);
+    else addSelectionToDo(selection);
+  }
+
+  async function applyToolbarChange(change: SelectionChange) {
+    return change.kind === "duplicate" && textEditor ? queueSelectionAction("duplicate") : changeSelection(change);
+  }
+
+  async function copySelectedElement(item: PreviewSelection, files: WebsiteFile[]) {
+    try {
+      const { copySelectionMarkup } = await import("../website-selection-source");
+      await navigator.clipboard.writeText(copySelectionMarkup(files, item.path));
+      setSelectionNotice("Element copied.");
+    } catch {
+      setSelectionNotice("The element couldn’t be copied. Check clipboard access and try again.");
+    }
+  }
+
+  function addSelectionToDo(selection: PreviewSelection, current = currentProject()) {
+    const item = `Review “${selection.label}”`;
+    const additionalSteps = current.workspace.additionalSteps ?? [];
+    if (additionalSteps.includes(item)) {
+      setSelectionNotice("This element is already on the build checklist.");
+      return;
+    }
+    const saved = updateProject({ ...current, workspace: { ...current.workspace, additionalSteps: [...additionalSteps, item] } });
+    setSelectionNotice(saved ? "Added to the build checklist." : "Added to the build checklist for this visit.");
+    requestAnimationFrame(() => { if (checklist.current) checklist.current.open = true; });
+  }
+
+  async function changeSelection(change: SelectionChange, edit?: {
+    files: WebsiteFile[]; base?: WebsiteFile[]; path: string; next?: SelectionTarget; after?: { action: ElementAction; item: PreviewSelection };
+  }, mode: "save" | "preview" = "save") {
+    if (!previewFiles || (!selection && change.kind !== "add") || codeDirty || selectionRequest.current || (textEditor && !edit)) return false;
+    const scroll = selection?.scroll ?? selectionScroll ?? 0;
+    const request = new AbortController();
+    selectionRequest.current = request;
+    setSelectionPending(true);
+    setSelectionNotice("");
+
+    try {
+      const before = edit ? edit.base : project.websiteCode;
+      const { applySelectionChange } = await import("../website-selection-source");
+      const files = edit?.files ?? previewFiles;
+      if (request.signal.aborted) return false;
+      const latest = currentProject();
+      if (JSON.stringify(latest.websiteCode) !== JSON.stringify(before)) {
+        setProject(latest);
+        clearSelection();
+        setSelectionNotice("The website changed. Select the element again.");
+        return false;
+      }
+
+      const path = edit?.path ?? selection?.path;
+      const updatedFiles = applySelectionChange(files, path, change);
+      const duplicate = edit?.after?.action === "duplicate";
+      const updated = parseWebsiteFiles(duplicate ? applySelectionChange(updatedFiles, path, { kind: "duplicate" }) : updatedFiles);
+      if (!updated) throw new Error("This change would exceed the project’s website file limits.");
+      if (mode === "preview" && change.kind === "add-section") {
+        setTemplateDraft({ files: updated, section: change.id });
+        return true;
+      }
+      const updatedProject = { ...latest, websiteCode: updated };
+      const saved = updateProject(updatedProject);
+      setSelectionUndo({ before, after: updated, scroll });
+      if (edit?.next && !duplicate) selectAfterEdit(edit.next, updated);
+      else {
+        setSelectionScroll(scroll);
+        clearSelection();
+      }
+      if (change.kind === "add-section") navigatePreview(change.id);
+      const result = {
+        remove: "Element deleted.", duplicate: "Element duplicated.", add: "Block added.",
+        "add-service": "Service added.", "add-time": "Time slot added.", "add-section": "Section inserted.",
+        "rich-text": "Text updated.", style: change.kind === "style" && change.reset ? "Project style restored." : "Style updated.", effect: "Effect applied.",
+      }[duplicate ? "duplicate" : change.kind];
+      setSelectionNotice(saved ? (edit?.next && !duplicate ? "" : result) : `${result} Saved for this visit only.`);
+      if (edit?.after?.action === "copy") await copySelectedElement(edit.after.item, updated);
+      if (edit?.after?.action === "todo") addSelectionToDo(edit.after.item, updatedProject);
+      return true;
+    } catch (reason) {
+      if (!request.signal.aborted) setSelectionNotice(reason instanceof Error ? reason.message : "The change couldn’t be applied.");
+      return false;
+    } finally {
+      if (selectionRequest.current === request) {
+        selectionRequest.current = null;
+        setSelectionPending(false);
+      }
+    }
+  }
+
+  function previewTemplate(change?: SectionTemplateChange) {
+    if (change) void changeSelection(change, undefined, "preview");
+    else setTemplateDraft(undefined);
+  }
+
+  function undoSelectionChange() {
+    if (!selectionUndo || codeDirty || selectionRequest.current) return;
+    const latest = currentProject();
+    if (JSON.stringify(latest.websiteCode) !== JSON.stringify(selectionUndo.after)) {
+      setSelectionUndo(undefined);
+      setSelectionNotice("The website has changed since that edit.");
+      return;
+    }
+    const { before, scroll } = selectionUndo;
+    const saved = updateProject({ ...latest, websiteCode: before });
+    setSelectionScroll(scroll);
+    setSelectionUndo(undefined);
+    clearSelection();
+    setSelectionNotice(saved ? "Last visual edit undone." : "Last visual edit undone for this visit.");
+  }
+
+  function applyPlan(plan: DemoTurn) {
+    const planText = formatPlan(plan);
+    updateWorkspace(({ workspace }) => {
+      const next = { ...workspace, plan };
+      const nextSteps = workspaceSteps(next);
+      return { ...next, completedSteps: workspace.completedSteps?.filter((step) => nextSteps.includes(step)) };
+    }, { kind: "build", prompt: `${plan.brief}\n\n${planText}` });
+    setMessage((draft) => {
+      // Use in input inserts the plan as its own block. Keep any surrounding notes or edits.
+      const planBlock = `\n\n${planText}\n\n`;
+      let remaining = `\n\n${draft}\n\n`;
+      while (planText && remaining.includes(planBlock)) remaining = remaining.replace(planBlock, "\n\n");
+      return remaining.slice(2, -2);
+    });
+    setWorkspaceView("activity");
+    resetPreview();
+    const { id, name } = currentProject();
+    addWorkspaceNotice({ topic: "projects", title: "Build preview ready", detail: name, projectId: id }, "generationSound");
+    setStatus("Plan applied to the preview.");
+  }
+
+  function appendMessage(text: string) {
+    setMessage((previous) => [previous, text].filter(Boolean).join("\n\n").slice(0, 4000));
+    field.current?.focus();
+  }
+
+  function addMessageText(text: string) {
+    const composer = field.current;
+    if (!composer || composer.readOnly) return "Finish dictation before adding text.";
+    const available = 4000 - composer.value.length - (composer.value ? 2 : 0);
+    if (available <= 0) return "The message has reached its 4,000-character limit.";
+    appendMessage(text);
+    return text.length > available ? "Text added up to the 4,000-character limit." : "Added to the message.";
+  }
+
+  function addReferencePhotos(photos: BriefImage[]) {
+    const current = currentProject();
+    const previous = current.images ?? [];
+    const added = photos.slice(0, Math.max(0, referencePhotoLimit - previous.length));
+    if (!added.length) return `A project can hold up to ${referencePhotoLimit} photos.`;
+    const saved = updateProject({ ...current, images: [...previous, ...added] });
+    const label = added.length === 1 ? "Photo added" : `${added.length} photos added`;
+    return saved ? `${label} to the project.` : `${label} for this visit.`;
+  }
+
+  function openChecklist() {
+    switchPanel(() => {
+      setTool(undefined);
+      showConversation();
+      requestAnimationFrame(() => {
+        if (!checklist.current) return;
+        checklist.current.open = true;
+        checklist.current.querySelector("summary")?.focus();
+      });
+    });
+  }
+
+  function selectPlanMode(planMode?: PlanMode) {
+    updateProject({ ...currentProject(), planMode });
+    const menu = composerPlanning.current;
+    if (!menu) return;
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+  }
+
+  function showConversation() {
+    if (templatesOpen) stopSelecting();
+    setPane("chat");
+  }
+
+  function showPlatformPreview() {
+    setCodeOpen(false);
+    setPane("preview");
+    requestAnimationFrame(() => viewport.current?.focus());
+  }
+
+  function toggleElementSelection() {
+    if (selecting) stopSelecting();
+    else {
+      if (codeOpen || pane !== "preview") showPlatformPreview();
+      setSelecting(true);
+    }
+  }
+
+  function switchPanel(showNext: () => void) {
+    const current = toolDialog.current;
+    if (!current?.open) showNext();
+    else if (current.getAttribute("aria-busy") !== "true") closeAnimatedPanel(current, showNext);
+  }
+
+  function openWorkspaceSettings(page: WorkspaceSettingsTool, addItem = false) {
+    switchPanel(() => {
+      if (workspaceSettingsEntry(id)?.page !== page) {
+        try {
+          window.history.pushState({ usebydevWorkspaceSettings: { projectId: id, page, addItem } }, "");
+        } catch {
+          // The in-page Back button still works if history is unavailable.
+        }
+      }
+      setStartAddingSettingsItem(addItem);
+      setTool(page);
+    });
+  }
+
+  function dismissWorkspaceSettings() {
+    const panel = toolDialog.current;
+    setSettingsConnector(undefined);
+    function finish() {
+      // Forward can restore this page before its exit animation has finished.
+      const entry = workspaceSettingsEntry(id);
+      if (panel && toolDialog.current === panel && entry && entry.page === tool) {
+        panel.removeAttribute("data-closing");
+        panel.showModal();
+      } else {
+        if (entry) setStartAddingSettingsItem(entry.addItem);
+        setTool((current) => isWorkspaceSettingsTool(current) ? entry?.page : current);
+      }
+    }
+    if (panel?.open) closeAnimatedPanel(panel, finish);
+    else finish();
+  }
+
+  function backFromWorkspaceSettings() {
+    if (returningFromSettings.current) return;
+    if (workspaceSettingsEntry(id)) {
+      returningFromSettings.current = true;
+      window.history.back();
+    } else {
+      dismissWorkspaceSettings();
+    }
+  }
+
+  function rememberWorkspaceSettingsSection(section: SettingsPage) {
+    const state = window.history.state;
+    const entry = state?.usebydevWorkspaceSettings;
+    if (!isWorkspaceSettingsTool(tool) || workspaceSettingsEntry(id)?.page !== tool) return;
+    try {
+      window.history.replaceState({ ...state, usebydevWorkspaceSettings: { ...entry, projectId: id, page: tool, section } }, "");
+    } catch {
+      // Settings can still be used for this visit when history is unavailable.
+    }
+  }
+
+  function openTool(next: ProjectTool) {
+    if (textEditor && (next === "source" || next === "publish")) {
+      setSelectionNotice("Choose Done or Cancel to finish editing the text.");
+      return;
+    }
+    const headerEntry = next === "domains" ? "storage" : next;
+    const anchor = editorHeader.current?.querySelector<HTMLButtonElement>(`[data-project-header-tool="${headerEntry}"]`) ?? undefined;
+    switchPanel(() => {
+      if (next === "source") {
+        setTool(undefined);
+        setHeaderAnchor(undefined);
+        if (codeActive) {
+          showPlatformPreview();
+        } else {
+          stopSelecting();
+          setPane("preview");
+          setCodeVisited(true);
+          setCodeOpen(true);
+        }
+        return;
+      }
+      if (next === "share") setAccessAnchor(undefined);
+      setHeaderAnchor(anchor);
+      setTool(next === headerTool ? undefined : next);
+    });
+  }
+
+  function openAccess(event: MouseEvent<HTMLButtonElement>, panel: "share" | "team") {
+    const anchor = event.currentTarget;
+    switchPanel(() => {
+      setAccessAnchor(anchor);
+      setTool(panel);
+    });
+  }
+
+  function openProjectSettings(anchor: HTMLButtonElement) {
+    switchPanel(() => { setSettingsAnchor(anchor); setTool("settings"); });
+  }
+
+  function openProjectKnowledge() {
+    switchPanel(() => { setProject(currentProject()); setTool("knowledge-notes"); });
+  }
+
+  function openRestorePoints() {
+    const current = currentProject();
+    if (current.checkpoints) setProject(current);
+    else updateProject({ ...current, checkpoints: [createCheckpoint(current, "initial")] });
+    switchPanel(() => setTool("restore"));
+  }
+
+  function saveCheckpoint() {
+    const current = currentProject();
+    const checkpoints = [createCheckpoint(current, "manual"), ...(current.checkpoints ?? [])];
+    return updateProject({ ...current, checkpoints }) ? "Checkpoint saved." : "Checkpoint saved for this visit only.";
+  }
+
+  function restoreCheckpoint(id: string) {
+    const current = currentProject();
+    const point = current.checkpoints?.find((entry) => entry.id === id);
+    if (!point) {
+      setProject(current);
+      return "This checkpoint is no longer available.";
+    }
+    const checkpoints = [createCheckpoint(current, "before-restore"), ...current.checkpoints];
+    const websiteCode = point.websiteCode === undefined ? current.websiteCode : point.websiteCode ?? undefined;
+    const saved = updateProject({ ...current, checkpoints, workspace: point.workspace, prompt: point.prompt, websiteCode });
+    setWorkspaceView("activity");
+    resetPreview();
+    setStatus("Project restored from a checkpoint.");
+    return saved ? "Project restored. Undo checkpoint saved." : "Project restored for this visit only. Undo is available for this visit.";
+  }
+
+  function deleteCheckpoint(id: string) {
+    const current = currentProject();
+    const checkpoints = (current.checkpoints ?? []).filter((point) => point.id !== id);
+    return updateProject({ ...current, checkpoints }) ? "Checkpoint deleted." : "Checkpoint removed for this visit only.";
+  }
+
+  function editKnowledge(change: (current: Knowledge) => Knowledge) {
+    const current = currentProject();
+    return updateProject({ ...current, knowledge: change(current.knowledge ?? emptyKnowledge) });
+  }
+
+  function clearConversation() {
+    const current = currentProject();
+    if (!current.workspace.turns.length) return "The conversation is already empty.";
+    const checkpoints = [createCheckpoint(current, "before-clear"), ...(current.checkpoints ?? [])];
+    const saved = updateProject({ ...current, workspace: { ...current.workspace, turns: [] }, checkpoints });
+    setWorkspaceView("chat");
+    return saved ? "Conversation cleared. A restore point is available." : "Conversation cleared for this visit. A restore point is available this session.";
+  }
+
+  function runAudit(kind: AuditKind) {
+    setAudit(inspectProject(kind, currentProject(), viewport.current, storageWarning));
+    switchPanel(() => setTool("audit"));
+  }
+
+  const toolPanelProps = {
+    project: { ...project, workspace },
+    site,
+    viewport,
+    previewPath,
+    fileCount: previewFiles?.length,
+    storageWarning,
+    navigationWarning: codeDirty ? "Save your code changes before leaving this project." : textEditor ? "Finish editing the selected text before leaving this project." : undefined,
+    onOpen: openTool,
+    onPreview: () => switchPanel(() => {
+      setTool(undefined);
+      setExpanded(true);
+      showPlatformPreview();
+    }),
+    onUpdate: (changes) => updateProject({ ...currentProject(), ...changes }),
+    onChat: () => switchPanel(() => { setWorkspaceView("chat"); setTool(undefined); }),
+    onChecklist: openChecklist,
+  } satisfies Omit<ComponentProps<typeof ProjectToolsPanel>, "tool" | "dialog" | "onClose">;
+
+  return <div className="project-editor" data-pane={pane} data-preview-expanded={expanded} data-reviewing-preview={Boolean(previewReview)}
+    data-page-reload-pending={(!previewReady && !previewLoadFailed) || undefined}>
+    <header className="project-editor-header" data-code-active={codeActive} ref={editorHeader}>
+      <div className="project-editor-title">
+        <button type="button" className="icon-button project-navigation-button" data-project-header-tool="projects"
+          onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); openTool("projects"); }}
+          aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"} aria-haspopup="dialog"
+          aria-expanded={sidebarOpen} aria-controls={sidebarOpen ? "project-tool-panel" : undefined} data-tooltip-placement="bottom">
+          <Menu size={19} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+        <Image className="project-brand-mark" src="/favicon.svg" alt="Usebydev" width={36} height={36} loading="eager" />
+        <h1 title={project.name}>{project.name}</h1>
+        <ToolButton label="Share website" onClick={(event) => openAccess(event, "share")}><Share2 size={17} aria-hidden="true" /></ToolButton>
+      </div>
+      <ul className="project-editor-platforms" aria-label="Project platforms">
+        {!platforms.length && <li className="project-platform-empty">No platform selected</li>}
+        {platforms.map(({ id, name, stack, icon }) => {
+          const isWeb = id === "web";
+          const Icon = isWeb ? Monitor : icon;
+          const description = isWeb ? `Web app (${stack.replaceAll(" · ", " + ")})` : stack;
+          return <li key={id}>
+            <button type="button" className="project-platform-badge" data-platform={id}
+              aria-pressed={id === primaryPlatform?.id} aria-description={description}
+              data-tooltip={description} data-tooltip-placement="bottom" onClick={() => selectProjectStack(id)}>
+              <Icon className="project-platform-icon" size={15} aria-hidden="true" />{isWeb ? "Web" : name}
+            </button>
+          </li>;
+        })}
+      </ul>
+      <div className="project-header-actions">
+        {codeActive ? <div className="project-header-code-actions" role="group" aria-label="Code actions" ref={setCodeActions} />
+          : <div className="project-header-integrations" role="group" aria-label="Project tools">
+          {headerIntegrations.map(({ tool: item, label, icon: Icon }) => <button key={item} type="button" className="project-header-tool"
+            data-project-header-tool={item} aria-haspopup={item === "source" ? undefined : "dialog"}
+            aria-expanded={headerTool === item}
+            aria-controls={item === "source" ? (codeVisited ? "project-code-workspace" : undefined) : headerTool === item ? "project-tool-panel" : undefined}
+            aria-description={item === "storage" ? (project.publishedSite ? "Published" : "Unpublished") : undefined}
+            data-tooltip={item === "source" && codeDirty ? "Code · Unsaved changes" : undefined}
+            data-tooltip-placement="bottom" onClick={() => openTool(item)}>
+            <Icon size={17} aria-hidden="true" />
+            <span>{label}</span>
+            {(item === "repository" || item === "database") && <ChevronDown className="project-header-caret" size={13} aria-hidden="true" />}
+            {item === "storage" && <span className="project-tool-dot" data-published={Boolean(project.publishedSite)} aria-hidden="true" />}
+          </button>)}
+        </div>}
+        <div className="project-header-primary-actions">
+          <button type="button" className="secondary project-publish-button project-header-publish" data-project-header-tool="publish" aria-haspopup="dialog" disabled={codeDirty || Boolean(textEditor)} data-tooltip={textEditor ? "Finish editing the text before publishing" : codeDirty ? "Save your code changes before publishing" : undefined} aria-expanded={tool === "publish"}
+            aria-controls={tool === "publish" ? "project-tool-panel" : undefined} data-tooltip-placement="bottom" onClick={() => openTool("publish")}><Rocket size={16} aria-hidden="true" />Publish</button>
+          <button type="button" className="icon-button" data-project-header-tool="more" aria-label="Project actions" aria-haspopup="dialog" aria-expanded={tool === "more"}
+            aria-controls={tool === "more" ? "project-tool-panel" : undefined} data-tooltip="Project info" data-tooltip-placement="bottom" onClick={() => openTool("more")}><Ellipsis size={18} aria-hidden="true" /></button>
+        </div>
+      </div>
+    </header>
+    <div className="project-pane-switch" role="group" aria-label="Workspace view">
+      <button type="button" aria-pressed={pane === "chat"} onClick={showConversation}>Workspace</button>
+      <button type="button" aria-pressed={pane === "preview"} onClick={() => codeOpen ? setPane("preview") : showPlatformPreview()}>{codeOpen ? "Code" : "Preview"}</button>
+    </div>
+    <ProjectSplit templatesRef={setTemplatesHost}>
+      <section id="project-conversation-pane" className="project-conversation" aria-label="Project conversation" inert={templatesOpen}>
+        <div ref={workspaceToolbar} className="project-workspace-toolbar" role="group" aria-label="Workspace tools">
+          <div className="project-workspace-tools" role="group" aria-label="Plan and history">
+            <ToolButton label="Restore points" onClick={openRestorePoints}><History size={18} aria-hidden="true" /></ToolButton>
+            <ToolButton label="Project knowledge" onClick={openProjectKnowledge}><BrainCircuit size={18} aria-hidden="true" /></ToolButton>
+            <AuditMenu onRun={runAudit} />
+          </div>
+          <div className="project-workspace-controls">
+            <div className="project-workspace-people" role="group" aria-label="Team access">
+              <button type="button" className="project-workspace-identity" aria-label="Team members" onClick={(event) => openAccess(event, "team")}>
+                <span className="project-workspace-initial" aria-hidden="true">U</span><span className="project-workspace-name">You</span>
+              </button>
+              <ToolButton label="Team" onClick={(event) => openAccess(event, "team")}><UserRoundPlus size={17} aria-hidden="true" /></ToolButton>
+            </div>
+            <div className="project-workspace-platform-wrap">
+              <button type="button" className="project-workspace-platform" data-platform={primaryPlatform?.id} aria-label="Open website preview"
+                data-tooltip="Website preview"
+                aria-controls="project-preview-pane" onClick={showPlatformPreview}>
+                <PlatformIcon className="project-platform-icon" size={15} aria-hidden="true" />
+                <span className="project-workspace-platform-label">{platformLabel}{platforms.length > 1 && ` +${platforms.length - 1}`}</span>
+              </button>
+            </div>
+            <div className="project-workspace-tools" role="group" aria-label="Plan actions">
+              <button type="button" className="icon-button project-tool-button" aria-label="Smart Assistant" aria-pressed={smartOpen}
+                onClick={toggleSmartAssistant}><Sparkles size={18} aria-hidden="true" /></button>
+              <ToolButton label="Project settings" onClick={(event) => openProjectSettings(event.currentTarget)}><Ellipsis size={19} aria-hidden="true" /></ToolButton>
+            </div>
+          </div>
+        </div>
+        <div className="project-workspace-views" role="group" aria-label="Project workspace view">
+          <button type="button" aria-pressed={workspaceView === "activity"} onClick={() => setWorkspaceView("activity")}><Activity size={16} aria-hidden="true" />Build activity</button>
+          <button type="button" aria-pressed={workspaceView === "chat"} aria-label={pendingPlan ? "Chat, new plan" : undefined} onClick={() => setWorkspaceView("chat")}><MessageSquare size={16} aria-hidden="true" />Chat{pendingPlan && <span aria-hidden="true" className="project-pending-plan" />}</button>
+        </div>
+        {workspaceView === "activity" ? <BuildActivity plan={workspace.plan} saved={!storageWarning} nextStep={nextStep} pendingPlan={pendingPlan}
+          previewUpdate={latestPreviewChange && !isPlanTurn(latestPreviewChange) ? latestPreviewChange.reply : undefined} onReview={() => setWorkspaceView("chat")} /> : <DemoChat inProject turns={workspace.turns} canCreate={!dictating && !previewReview}
+          autoScroll={preferences.autoScroll} showChecks={preferences.showChecks} showTimestamps={preferences.showTimestamps}
+          onImprove={improvePlan}
+          onIssueAnswer={answerProjectIssue}
+          previewReview={previewReview} onShowPreview={showPlatformPreview}
+          readingTurn={readingTurn} assistantDraft={pending && { turn: pending, onDraft: draftAssistantRequest }}
+          onApply={appendMessage} onBuild={applyPlan} onFollowUp={() => field.current?.focus()} />}
+        <form className="composer project-editor-composer" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.defaultPrevented || !(smartOpen || previewReviewMode)) return;
+            event.preventDefault();
+            if (previewReviewMode) closePreviewReview();
+            else closeSmartAssistant();
+          }}>
+          {steps.length > 0 && <details className="project-todo" ref={checklist}>
+            <summary><ListChecks size={17} aria-hidden="true" /><strong>Build checklist</strong><span>{completed.length} of {steps.length} done</span><progress value={completed.length} max={steps.length} aria-label="Build checklist progress" /><ChevronDown size={15} aria-hidden="true" /></summary>
+            <ul>{steps.map((step) => <li key={step}><label><input type="checkbox" checked={completed.includes(step)} onChange={({ target }) => {
+              const checked = target.checked;
+              updateWorkspace(({ workspace }) => {
+                const next = (workspace.completedSteps ?? []).filter((item) => item !== step);
+                return { ...workspace, completedSteps: checked ? [...next, step] : next };
+              });
+            }} />{step}</label>
+              {workspace.additionalSteps?.includes(step) && <button className="icon-button project-todo-remove" type="button" aria-label={`Remove checklist item: ${step}`}
+                onClick={() => updateWorkspace(({ workspace }) => ({
+                  ...workspace, additionalSteps: workspace.additionalSteps?.filter((item) => item !== step),
+                  completedSteps: workspace.completedSteps?.filter((item) => item !== step),
+                }))}><X size={14} aria-hidden="true" /></button>}
+            </li>)}</ul>
+          </details>}
+          {previewReviewMode && <div className="project-preview-review-banner" id="project-preview-review-banner">
+            <Eye size={18} aria-hidden="true" />
+            <p id="project-preview-review-hint">Please describe the problem. I’ll check it in the preview.</p>
+            <button type="button" className="icon-button" aria-label="Close preview review" onClick={closePreviewReview}><X size={16} aria-hidden="true" /></button>
+          </div>}
+          <label className="sr-only" htmlFor="project-message">{previewReviewMode ? "Describe the preview problem" : smartOpen ? "Ask about your project" : "Describe what to build or change"}</label>
+          <textarea ref={field} id="project-message" placeholder={previewReviewMode ? "Describe the problem…" : smartOpen ? "Ask about your project…" : "Describe what to build or change…"}
+            aria-describedby={previewReviewMode ? "project-preview-review-hint" : undefined} value={visibleMessage} maxLength={4000} readOnly={dictating}
+            onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => {
+              if (!preferences.enterToSend || dictating || event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (!event.repeat) event.currentTarget.form?.requestSubmit();
+            }} />
+          <p className="project-update-status" role="status">{storageWarning || status}</p>
+          <div className="composer-footer" role="group" aria-label="Project composer tools" onKeyDown={(event) => {
+            if (event.key !== "Escape" || !(event.target instanceof Element)) return;
+            const menu = event.target.closest<HTMLDetailsElement>("details[open]");
+            if (!menu) return;
+            event.preventDefault();
+            menu.open = false;
+            menu.querySelector("summary")?.focus();
+          }}>
+            <div className="composer-tools project-composer-actions">
+              <ProjectAddMenu key={project.id} project={project} importing={importingFiles} dictating={dictating}
+                onImporting={setImportingFiles} onStatus={setStatus} onAddText={addMessageText} onAddPhotos={addReferencePhotos} onRemovePhoto={(photoId) => {
+                  const current = currentProject();
+                  updateProject({ ...current, images: current.images?.filter(({ id }) => id !== photoId) });
+                }} onToggleVersion={changeTarget} onSkillChange={(skillId, enabled) => {
+                  const current = currentProject();
+                  updateProject({ ...current, skills: setSkillEnabled(current.skills, skillId, enabled) });
+                }} onOpen={(destination, anchor, addItem) => {
+                  if (destination === "settings") openProjectSettings(anchor);
+                  else if (isWorkspaceSettingsTool(destination)) openWorkspaceSettings(destination, addItem);
+                  else openTool(destination);
+                }} />
+              <details ref={composerPlatforms} name="builder-tools" className="composer-menu project-composer-platforms">
+                <summary className="icon-button" aria-label="Project platforms"><Globe2 size={18} aria-hidden="true" /></summary>
+                <fieldset className="platform-options composer-menu-panel">
+                  <legend className="sr-only">Project platforms</legend>
+                  {targets.map(({ id, name }) => <label key={id}><input type="checkbox" checked={selectedTargets.includes(id)} onChange={() => changeTarget(id)} />{name}</label>)}
+                </fieldset>
+              </details>
+              <details ref={composerPlanning} name="builder-tools" className="composer-menu project-composer-planning">
+                <summary className="icon-button project-planning-toggle" aria-label="Plan mode" aria-controls="project-plan-options"
+                  aria-description={activePlan?.label} data-tooltip={activePlan ? `Plan mode: ${activePlan.label}` : undefined}>
+                  <ListChecks size={18} aria-hidden="true" />
+                  {activePlan && <span className="project-planning-badge" aria-hidden="true">{activePlan.badge}</span>}
+                </summary>
+                <div id="project-plan-options" className="composer-menu-panel plan-panel" role="group" aria-labelledby="project-planning-heading">
+                  <h2 id="project-planning-heading">Plan mode</h2>
+                  {planOptions.map(({ id, label, description, icon: Icon }) => (
+                    <button key={id} type="button" className="composer-menu-option" aria-pressed={activePlan?.id === id} onClick={() => selectPlanMode(id)}>
+                      <Icon size={18} aria-hidden="true" />
+                      <span>{label}<small>{description}</small></span>
+                      {activePlan?.id === id && <Check className="plan-check" size={17} aria-hidden="true" />}
+                    </button>
+                  ))}
+                  <div className="plan-off" data-available={Boolean(activePlan)}>
+                    <button type="button" className="composer-menu-option" onClick={() => selectPlanMode()}>
+                      <X size={18} aria-hidden="true" />Turn off plan mode
+                    </button>
+                  </div>
+                </div>
+              </details>
+              <button type="button" className="icon-button project-tool-button" aria-label="Smart Assistant" aria-pressed={smartOpen}
+                onClick={toggleSmartAssistant}><Sparkles size={18} aria-hidden="true" /></button>
+              <button type="button" className="icon-button project-composer-checkpoints" aria-label={`Restore points (${restoreCount})`} aria-haspopup="dialog" onClick={openRestorePoints}>
+                <ScrollText size={16} aria-hidden="true" /><span aria-hidden="true">{restoreCount}</span>
+              </button>
+              <button type="button" className="icon-button project-preview-review-toggle" ref={previewReviewTrigger} aria-label="Show website preview"
+                aria-pressed={previewReviewMode} aria-controls={previewReviewMode ? "project-preview-review-banner" : undefined}
+                data-tooltip="Review website preview" disabled={Boolean(previewReview)} onClick={togglePreviewReview}><Eye size={18} aria-hidden="true" /></button>
+              <button type="button" className="icon-button" aria-label="Select website element" aria-pressed={selecting} disabled={!previewReady || !previewFiles} onClick={toggleElementSelection}><SquareDashedMousePointer size={18} aria-hidden="true" /></button>
+              <button type="button" className="icon-button project-tool-button" aria-label="Settings" aria-haspopup="dialog" aria-expanded={composerSettingsOpen}
+                aria-controls={composerSettingsOpen ? "project-settings-panel" : undefined} data-settings-placement="composer"
+                onClick={(event) => openProjectSettings(event.currentTarget)}><Ellipsis size={18} aria-hidden="true" /></button>
+            </div>
+            <div className="composer-tools project-composer-input-actions">
+              <MicrophoneControls onTranscript={appendMessage} onPreviewChange={setSpeech} onDictationChange={setDictating} />
+              <button type="button" className="icon-button chat-toggle" aria-label="Project chat" aria-pressed={workspaceView === "chat"}
+                onClick={() => setWorkspaceView(workspaceView === "chat" ? "activity" : "chat")}><MessageSquareCode size={18} aria-hidden="true" /></button>
+              {previewReview ? <button type="button" className="create project-preview-review-stop" aria-label="Stop preview review"
+                onClick={() => previewReviewRequest.current?.abort()}><Square size={14} fill="currentColor" aria-hidden="true" /></button>
+                : <button type="submit" className="create project-composer-send" aria-label="Send project message" disabled={!message.trim() || dictating || importingFiles}><ArrowUp size={19} aria-hidden="true" /></button>}
+            </div>
+          </div>
+        </form>
+      </section>
+      <section id="project-preview-pane" className="project-preview-pane" aria-label="Website workspace">
+        <div className="project-preview-surface" inert={codeActive} onKeyDown={(event) => {
+          if (!canUndoSelection || event.defaultPrevented || event.nativeEvent.isComposing || event.shiftKey || event.altKey
+            || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z") return;
+          if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+          event.preventDefault();
+          undoSelectionChange();
+        }}>
+          <div className="project-preview-toolbar">
+            <button type="button" className="icon-button" onClick={refreshPage} aria-label="Refresh page"
+              aria-disabled={Boolean(storageWarning)} data-tooltip={storageWarning || "Refresh page"}>
+              <RotateCw size={17} aria-hidden="true" />
+            </button>
+            <PreviewSectionPicker sections={sections} section={section} onNavigate={navigatePreview} />
+            <div className="project-preview-devices" role="group" aria-label="Preview device">
+              <button type="button" aria-label="Desktop" title="Desktop preview" aria-pressed={!mobile} disabled={Boolean(textEditor)} onClick={() => { clearSelection(); setMobile(false); }}><Monitor size={15} aria-hidden="true" />Desktop</button>
+              <button type="button" aria-label="Mobile" title="Mobile preview" aria-pressed={mobile} disabled={Boolean(textEditor)} onClick={() => { clearSelection(); setMobile(true); }}><Smartphone size={15} aria-hidden="true" />Mobile</button>
+            </div>
+            <button type="button" className="icon-button project-preview-expand" aria-pressed={expanded} onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Restore split view" : "Expand preview"} title={expanded ? "Restore split view" : "Expand preview"}>{expanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}</button>
+            <ToolButton label="Website QR code" onClick={() => openTool("qr")}><QrCode size={17} aria-hidden="true" /></ToolButton>
+            <button type="button" className="secondary project-select-button" aria-pressed={selecting}
+              disabled={!previewReady || !previewFiles}
+              data-tooltip={selecting ? "Turn element selection off" : "Select a website element"}
+              onClick={toggleElementSelection}><MousePointer2 size={16} aria-hidden="true" />{selecting ? "Select on" : "Select"}</button>
+          </div>
+          <PreviewSelectionBar active={selecting && !codeActive} selected={selection} hovered={hovered} templatesHost={templatesHost} onTemplatesOpen={changeTemplatesVisibility}
+            templatePreviewing={Boolean(templateDraft)} onTemplatePreview={previewTemplate} onTemplatesChat={() => { setWorkspaceView("chat"); showConversation(); }}
+            notice={selectionNotice} pending={selectionPending} codeDirty={codeDirty}
+            editing={Boolean(textEditor)} ready={Boolean(textEditor?.ready)} onChange={applyToolbarChange} onEdit={() => beginTextEdit()}
+            onSelectParent={selectParentElement}
+            onGoToSection={openSelectedSection}
+            onTextControl={(command) => setTextCommand((previous) => ({ command, id: (previous?.id ?? 0) + 1 }))}
+            onCancelText={cancelTextEdit} onCopy={() => runSelectionAction("copy")} onTodo={() => runSelectionAction("todo")} />
+          <div id="project-preview-viewport" className="project-preview-viewport" data-mobile={mobile} data-selecting={selecting}
+            ref={viewport} tabIndex={0} onKeyDown={(event) => {
+              if (event.key === "Escape" && selecting) stopSelecting();
+            }}>
+            <div className="project-preview-layer project-preview-native" ref={nativePreview} hidden={!showFallback}>
+              <ProjectPreview key={previewRevision} site={site} mobile={mobile} onNavigate={setSection} />
+            </div>
+            {previewFiles ? <div className="project-preview-layer project-preview-frame" inert={Boolean(templateDraft)}>
+              <WebsiteFrame files={previewFiles} refreshRevision={hasSavedWebsite ? previewRevision : 0} section={section} sectionRevision={sectionRevision} mobile={mobile} preventOverscroll
+                selecting={selecting} canUndoSelection={canUndoSelection} selectedPath={selection?.path} restoreScroll={selectionScroll}
+                onSelection={handleFrameSelection} onNavigate={setSection} onPreviewReady={() => { setPreviewReady(true); setPreviewLoadFailed(false); }}
+                onPreviewError={() => setPreviewLoadFailed(true)}
+                editPath={textEditor?.path} editCaret={textEditor?.caret} textCommand={textCommand} onTextEditor={handleTextEditor} />
+            </div> : showFallback
+              ? <p className="project-selection-notice" data-visible="true" role="alert">The editing preview couldn’t load. Use Refresh page to try again.</p>
+              : <p className="project-code-empty" role="status">Loading website preview…</p>}
+            {previewFiles && previewLoadFailed && <p className="project-selection-notice project-preview-error" data-visible="true" role="alert">The updated preview couldn’t load. Use Refresh page to try again.</p>}
+            {templateDraft && <div className="project-preview-layer project-preview-frame project-template-preview" role="region" aria-label="Section preview">
+              <WebsiteFrame files={templateDraft.files} section={templateDraft.section} mobile={mobile} preventOverscroll />
+              <span className="project-template-preview-label">Section preview</span>
+            </div>}
+          </div>
+        </div>
+        {codeVisited && <ProjectCode open={codeActive} actions={codeActions} name={project.name} site={site} savedFiles={project.websiteCode} favicon={project.favicon} viewport={viewport}
+          light={appearance.theme === "light"} onDirty={setCodeDirty} onPreview={showPlatformPreview}
+          onSave={(websiteCode) => {
+            setSelectionUndo(undefined);
+            setSelectionScroll(undefined);
+            return updateProject({ ...currentProject(), websiteCode });
+          }} />}
+      </section>
+    </ProjectSplit>
+    {tool === "restore" ? <RestorePoints anchor={workspaceToolbar} name={project.name} platforms={platformNames.join(", ")} checkpoints={project.checkpoints ?? []} onSave={saveCheckpoint} onRestore={restoreCheckpoint} onDelete={deleteCheckpoint} onClose={() => setTool(undefined)} />
+      : tool === "knowledge-notes" ? <ProjectKnowledge anchor={workspaceToolbar} project={project} onProjectsChange={(projects) => {
+        const updated = projects.find((entry) => entry.id === id);
+        if (updated) setProject((current) => current?.id === id ? { ...current, knowledge: updated.knowledge } : current);
+      }} onClose={() => setTool(undefined)} />
+      : tool === "audit" ? audit && <AuditReport anchor={workspaceToolbar} name={project.name} results={audit} onChecklist={openChecklist} onClose={() => setTool(undefined)} />
+      : tool === "settings" ? settingsAnchor && <ProjectSettings anchor={settingsAnchor} preferences={preferences} onPreference={changePreference} appearance={appearance} choose={choose}
+        memory={Boolean(project.knowledge?.enabled)} onMemory={(enabled) => editKnowledge((knowledge) => ({ ...knowledge, enabled }))}
+        canClear={workspace.turns.length > 0} onClear={clearConversation} onClose={() => setTool(undefined)} />
+      : tool === "team" ? <ProjectTeam anchor={accessAnchor} onClose={() => setTool(undefined)} onShare={() => setTool("share")} />
+      : isWorkspaceSettingsTool(tool) ? <ProjectWorkspaceSettings key={tool} initialPage={workspaceSettingsEntry(id)?.section ?? tool}
+        projectId={id} projectStack={{ target: primaryPlatform?.id, select: selectProjectStack }}
+        addKnowledge={tool === "knowledge" && startAddingSettingsItem} addSkill={tool === "skills" && startAddingSettingsItem}
+        appearance={{ appearance, choose }} chat={{ preferences, changePreference }} dialog={toolDialog}
+        onBack={backFromWorkspaceSettings} onPageChange={rememberWorkspaceSettingsSection} onOpenConnector={(connector) => {
+          if (connector === "database") setHeaderAnchor(editorHeader.current?.querySelector<HTMLButtonElement>('[data-project-header-tool="database"]') ?? undefined);
+          setSettingsConnector(connector);
+        }} />
+      : tool && <ProjectToolsPanel key={`${id}-${tool}`} {...toolPanelProps} tool={tool} dialog={toolDialog} shareAnchor={accessAnchor}
+        headerAnchor={headerAnchor?.dataset.projectHeaderTool === headerTool ? headerAnchor : undefined} onClose={() => setTool(undefined)} />}
+    {isWorkspaceSettingsTool(tool) && settingsConnector && <ProjectToolsPanel key={settingsConnector} {...toolPanelProps} tool={settingsConnector}
+      dialog={settingsConnectorDialog} headerAnchor={settingsConnector === "database" ? headerAnchor : undefined}
+      onClose={() => setSettingsConnector(undefined)} />}
+    <ControlTooltips />
+  </div>;
+}

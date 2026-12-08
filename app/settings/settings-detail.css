@@ -1,0 +1,11 @@
+.settings-detail-page { width: min(100%, 1040px); padding-top: clamp(1.1rem, 3.4vw, 1.85rem); }
+.settings-detail-page h1 { font-size: clamp(1.6rem, 2.2vw, 1.9rem); }
+.settings-detail-page .appearance-heading p, .settings-detail-page .appearance-card p { line-height: 1.6; }
+.settings-detail-page .appearance-card { padding: var(--appearance-space, 1.25rem); }
+.settings-detail-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 16.25rem); gap: 12px 20px; align-items: center; margin-top: 1rem; }
+.settings-detail-field label { font-size: .875rem; font-weight: 650; }
+.settings-detail-feedback { display: block; color: var(--muted); font-size: .75rem; }
+.settings-detail-select .app-select { min-height: 39px; padding: 7px 12px; border-radius: 9px; background: var(--surface); font-size: .875rem; font-weight: 600; }
+@media (max-width: 520px) {
+  .settings-detail-field { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}

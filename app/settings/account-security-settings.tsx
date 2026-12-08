@@ -1,0 +1,224 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { Mail, Monitor, X } from "lucide-react";
+import { useAccountAvailability } from "../auth/availability";
+import { AccountSessions } from "../auth/account-sessions";
+import AuthenticatorForm from "../auth/authenticator-form";
+import ChangeCredentials from "../auth/change-credentials";
+import { authClient, useAccountSession } from "../auth/client";
+import { AccountField, formValue } from "../auth/fields";
+import { platformOwnerRole } from "../auth/platform-role";
+import { requireAccountSuccess, useAccountAction } from "../auth/use-account-action";
+import { loadProfile, saveProfile } from "./profile-details";
+import type { ProfileDetails } from "./profile-details";
+import "./account-security-settings.css";
+
+type AccountAction = "profileEmail" | "email" | "password" | "authentication" | "sessions" | "logout" | "deletion";
+const actionTitles: Record<AccountAction, string> = {
+  profileEmail: "Change profile email",
+  email: "Change email",
+  password: "Change password",
+  authentication: "Two-factor authentication",
+  sessions: "Active sessions",
+  logout: "Confirm log out",
+  deletion: "Delete account",
+};
+
+function AccountCard({ id, title, children, danger = false }: { id: string; title: string; children: ReactNode; danger?: boolean }) {
+  return <section className={`appearance-card account-card${danger ? " account-danger" : ""}`} aria-labelledby={id}>
+    <h2 id={id}>{title}</h2>
+    {children}
+  </section>;
+}
+
+function AccountDialog({ action, children, onClose }: { action: AccountAction; children: ReactNode; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const panel = dialog.current;
+    panel?.showModal();
+    return () => panel?.close();
+  }, []);
+
+  return <dialog ref={dialog} className="account-dialog" aria-labelledby="account-dialog-title"
+    onCancel={(event) => event.stopPropagation()} onClose={(event) => {
+      event.stopPropagation();
+      if (!event.currentTarget.open) onClose();
+    }}>
+    <header className="account-dialog-heading">
+      <h2 id="account-dialog-title">{actionTitles[action]}</h2>
+      <button type="button" className="icon-button" aria-label="Close dialog" onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true" /></button>
+    </header>
+    {children}
+    <div className="account-dialog-actions">
+      <button type="button" className="secondary" onClick={() => dialog.current?.close()}>{action === "sessions" ? "Done" : "Cancel"}</button>
+    </div>
+  </dialog>;
+}
+
+function ProfileEmailForm({ onSaved }: { onSaved: (profile: ProfileDetails) => void }) {
+  const action = useAccountAction();
+  return <form className="auth-form" onSubmit={(event) => {
+    event.preventDefault();
+    const value = formValue(new FormData(event.currentTarget), "profile-email").trim();
+    void action.run(async () => {
+      const profile = { ...loadProfile(), email: value };
+      try {
+        saveProfile(profile);
+      } catch {
+        throw new Error("Your browser couldn’t save the email. Check that browser storage is available.");
+      }
+      onSaved(profile);
+    });
+  }}>
+    <p id="account-email-hint">This address is saved with your browser profile. Leave it blank to remove it.</p>
+    <AccountField id="profile-email-draft" name="profile-email" label="Profile email" type="email" autoComplete="email" maxLength={254}
+      defaultValue={loadProfile().email} autoFocus aria-describedby="account-email-hint" />
+    <button type="submit" className="secondary" disabled={action.busy}>Save email</button>
+    {action.error && <p className="auth-message" role="alert">{action.error}</p>}
+  </form>;
+}
+
+function AccountExitForm({ deleting, onDone }: { deleting: boolean; onDone: () => void }) {
+  const action = useAccountAction();
+  return <form className="auth-form" onSubmit={(event) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    void action.run(async () => {
+      if (deleting) {
+        if (formValue(fields, "confirmation").trim() !== "DELETE") throw new Error("Type DELETE to confirm account deletion.");
+        requireAccountSuccess(await authClient.deleteUser({ password: formValue(fields, "password") }));
+      } else {
+        requireAccountSuccess(await authClient.signOut({}));
+      }
+      onDone();
+    });
+  }}>
+    <p>{deleting ? "This permanently deletes your Usebydev account and ends its sessions. Projects saved in this browser stay available."
+      : "Log out of the Usebydev account on this device?"}</p>
+    <fieldset disabled={action.busy}>
+      {deleting && <>
+        <AccountField id="delete-current-password" label="Current password" name="password" type="password" autoComplete="current-password" maxLength={128} required />
+        <AccountField id="delete-confirmation" label="Type DELETE to confirm" name="confirmation" autoComplete="off" required maxLength={6} />
+      </>}
+      <button type="submit" className={`secondary${deleting ? " account-danger-button" : ""}`}>
+        {action.busy ? "Working…" : deleting ? "Delete my account" : "Log out"}
+      </button>
+    </fieldset>
+    {action.error && <p className="auth-message" role="alert">{action.error}</p>}
+  </form>;
+}
+
+export default function AccountSecuritySettings({ email, onProfileSaved }: { email: string; onProfileSaved: (profile: ProfileDetails) => void }) {
+  const [action, setAction] = useState<AccountAction>();
+  const [notice, setNotice] = useState("");
+  const session = useAccountSession();
+  const account = session.data;
+  const availability = useAccountAvailability();
+
+  function finish(message: string) {
+    setNotice(message);
+    setAction(undefined);
+  }
+
+  function refreshAccount(message: string) {
+    finish(message);
+    void session.refetch();
+  }
+
+  function control(next: AccountAction, label: string, danger = false) {
+    return <button type="button" className={`secondary${danger ? " account-danger-button" : ""}`} aria-haspopup="dialog"
+      onClick={() => setAction(next)}>{label}</button>;
+  }
+
+  return <main className="appearance-page settings-detail-page workspace-settings-page workspace-detail-page account-settings auth-settings"
+    aria-labelledby="account-settings-title" data-page-reload-pending={(session.isPending && !account && !session.error) || undefined}>
+    <header className="appearance-heading">
+      <h1 id="account-settings-title">Account &amp; Security</h1>
+      <p>Manage your email, password, two-factor authentication, and active sessions.</p>
+    </header>
+    {notice && <p className="account-notice" role="status">{notice}</p>}
+    {session.error && <p role="alert">Your sign-in could not be checked. <button type="button" className="secondary" onClick={() => void session.refetch()}>Retry</button></p>}
+    {session.isPending && !account && <p role="status">Checking your sign-in…</p>}
+    {!session.isPending && !account && <AccountCard id="account-sign-in-card" title="Usebydev account">
+      <p>Sign in to manage your password, two-factor authentication, and devices.</p>
+      {availability && !availability.mail && <p>New account verification and password recovery are pending email setup.</p>}
+      <div className="account-row-actions workspace-detail-actions">
+        <Link className="secondary" href="/login?next=/settings/security">Sign in</Link>
+        <Link className="secondary" href="/register?next=/settings/security">Create account</Link>
+      </div>
+    </AccountCard>}
+
+    {account && <>
+      <AccountCard id="account-email-card" title="Email & password">
+        <div className="account-row">
+          <div><h3>Sign-in email</h3><p>Used to sign in and recover access to your account.</p></div>
+          <div className="account-row-actions account-email-actions">
+            <span className="account-email-address">{account.user.email}</span>
+            {control("email", "Change email")}
+          </div>
+        </div>
+        <div className="account-row">
+          <div><h3>Password</h3><p>Changing it signs out your other devices.</p></div>
+          {control("password", "Change password")}
+        </div>
+      </AccountCard>
+      <AccountCard id="account-method-card" title="Account created with">
+        <div className="account-row">
+          <div className="account-method"><Mail size={18} aria-hidden="true" /><div><h3>Email and password</h3><p>{account.user.name}</p></div></div>
+          <span className="account-badge account-badge-current">{account.user.platformRole === platformOwnerRole ? "Platform owner"
+            : account.user.emailVerified ? "Email verified" : "Email verification pending"}</span>
+        </div>
+      </AccountCard>
+      <AccountCard id="account-authentication-card" title="Two-factor authentication">
+        <div className="account-row">
+          <div><h3>Authenticator app</h3><p>{account.user.twoFactorEnabled ? "Enabled" : "Add an authenticator code to your next sign-in."}</p></div>
+          {control("authentication", account.user.twoFactorEnabled ? "Manage authentication" : "Set up authentication")}
+        </div>
+      </AccountCard>
+      <AccountCard id="account-sessions-card" title="Active sessions">
+        <div className="account-row">
+          <div className="account-method"><Monitor size={18} aria-hidden="true" /><div><h3>This device</h3><p>Review and sign out other active devices.</p></div></div>
+          {control("sessions", "Open sessions")}
+        </div>
+      </AccountCard>
+    </>}
+
+    <AccountCard id="profile-email-card" title="Browser profile">
+      <div className="account-row">
+        <div><h3>Profile email</h3><p>Saved with your local workspace profile.</p></div>
+        <div className="account-row-actions account-email-actions">
+          <span className="account-email-address">{email || "No email added"}</span>
+          {control("profileEmail", account ? "Change profile email" : "Change email")}
+        </div>
+      </div>
+    </AccountCard>
+
+    {account && <AccountCard id="account-danger-card" title="Danger zone" danger>
+      <p>Account deletion is permanent.</p>
+      <div className="account-row">
+        <div><h3>Log out of Usebydev</h3><p>End the current session on this device.</p></div>
+        {control("logout", "Log out")}
+      </div>
+      <div className="account-row">
+        <div><h3>Delete account</h3><p>Review the confirmation before permanently deleting your account.</p></div>
+        {control("deletion", "Request deletion", true)}
+      </div>
+    </AccountCard>}
+
+    {action && (account || action === "profileEmail") && <AccountDialog action={action} onClose={() => setAction(undefined)}>
+      {action === "profileEmail" && <ProfileEmailForm onSaved={(profile) => {
+        onProfileSaved(profile);
+        finish(profile.email ? "Profile email saved in this browser." : "Profile email removed.");
+      }} />}
+      {account && (action === "email" || action === "password") &&
+        <ChangeCredentials kind={action} email={account.user.email} canMail={Boolean(availability?.mail)} onSaved={refreshAccount} />}
+      {account && action === "authentication" && <AuthenticatorForm enabled={Boolean(account.user.twoFactorEnabled)}
+        onVerified={() => void session.refetch()} onSaved={refreshAccount} />}
+      {account && action === "sessions" && <AccountSessions key={account.session.id} current={account.session} />}
+      {(action === "logout" || action === "deletion") && <AccountExitForm deleting={action === "deletion"} onDone={() => {
+        refreshAccount(action === "deletion" ? "Your account was deleted." : "You’re signed out.");
+      }} />}
+    </AccountDialog>}
+  </main>;
+}

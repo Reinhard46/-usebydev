@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <mask id="envelope-fold">
+    <rect width="24" height="24" fill="white" />
+    <path d="m4 7 8 5.6L20 7" fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" />
+  </mask>
+  <rect x="2" y="4" width="20" height="16" rx="2" fill="white" mask="url(#envelope-fold)" />
+</svg>

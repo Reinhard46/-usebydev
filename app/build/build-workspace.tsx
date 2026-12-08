@@ -1,0 +1,768 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useProjectChatPreferences } from "../settings/chat-preferences";
+import ConnectorsSettings from "../settings/connectors/connectors-settings";
+import type { ProjectConnector } from "../settings/connectors/connectors-settings";
+import DeploymentSettings from "../settings/deployment/deployment-settings";
+import { loadDeploymentTarget } from "../settings/deployment/preferences";
+import KnowledgeSettings from "../settings/knowledge/knowledge-settings";
+import { isSettingsPage, settingsPageLabels, settingsPageTitle } from "../settings/settings-pages";
+import type { SettingsPage } from "../settings/settings-pages";
+import AdditionalWorkspaceSettings from "../settings/additional-workspace-settings";
+import SkillsSettings from "../settings/skills/skills-settings";
+import StacksSettings from "../settings/stacks/stacks-settings";
+import type { ProjectStackSelection } from "../settings/stacks/stacks-settings";
+import { loadStackPreferences } from "../settings/stacks/preferences";
+import { emptyProfile, loadProfile, profileStorageKey } from "../settings/profile-details";
+import { WorkspaceChatSettings, WorkspaceProfile } from "../settings/workspace-settings";
+import type { ChatSettings } from "../settings/workspace-settings";
+import Appearance, { useAppearance } from "./appearance";
+import MicrophoneControls from "./microphone-controls";
+import { captureBriefImage, readBriefImage, referencePhotoLimit } from "./brief-images";
+import type { BriefImage } from "./brief-images";
+import { readBriefText } from "./brief-text";
+import SmartReview, { useSmartReview } from "./smart-review";
+import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "./demo-chat";
+import type { DemoTurn } from "./demo-chat";
+import ControlTooltips from "./control-tooltips";
+import ProfileMenu from "./profile-menu";
+import ProjectBackupControls from "./project-backup-controls";
+import { loadProjects, planOptions, projectPlatforms, projectStorageKey, saveProject, targets, toggleTargetSelection } from "./project-data";
+import type { PlanMode, Project, Target } from "./project-data";
+import { ensureProjectWorkspace } from "./project-workspace";
+import { addWorkspaceNotice } from "./workspace-notices";
+import { useWorkspaceNotifications } from "../settings/use-workspace-notifications";
+import { workspaceNoticeDetail, workspaceNoticeLink } from "../settings/notification-settings";
+import { loadPublishNotifications, publishNotificationsKey, setPublishNotification } from "./publish-notifications";
+import WorkspaceNavigation from "./workspace-navigation";
+import {
+  Activity, ArrowLeft, ArrowRight, ArrowUp, Bell, BookOpen, Bot, Camera, Check, ChevronRight, CircleHelp, CodeXml, CreditCard,
+  Folder, GitBranch, Globe2, Grid2X2, Hand, Headphones, ImageIcon, Info,
+  ListChecks, MessageSquare, Monitor, Palette, Paperclip, Plus, Rocket, ScrollText, Settings, ShieldCheck, Sparkles, Square, UserRound, Users, X, Zap,
+} from "lucide-react";
+
+const panelActions = [
+  { id: "activity", label: "Activity", icon: Activity },
+  { id: "help", label: "Help", icon: CircleHelp },
+  { id: "messages", label: "Messages", icon: MessageSquare },
+  { id: "notifications", label: "Notifications", icon: Bell },
+] as const;
+type Panel = typeof panelActions[number]["id"];
+const helpGuides = [
+  { title: "Getting started", text: "Choose your platforms, describe what you want to build, then select Create draft. Reopen your draft from My projects." },
+  { title: "Preview your project", text: "Open a web project. Switch between Desktop and Mobile or expand the preview from its toolbar." },
+  { title: "Publish a website", text: "Open a web project and select Publish. Choose Publish preview to create a website link you can copy and share." },
+];
+const settingsIcons = {
+  profile: UserRound, team: Users, security: ShieldCheck, sessions: Monitor, audit: ScrollText, appearance: Palette,
+  notifications: Bell, support: Headphones, privacy: Hand, legal: ScrollText, chat: MessageSquare,
+  knowledge: BookOpen, skills: ScrollText, stacks: CodeXml, connectors: Grid2X2, deployment: Rocket,
+  "source-control": GitBranch, region: Globe2, billing: CreditCard, plans: Zap, about: Info,
+};
+const settingsPages = (Object.keys(settingsPageLabels) as SettingsPage[]).map((id) => ({ id, label: settingsPageLabels[id], icon: settingsIcons[id] }));
+const unsavedBriefKey = "usebydev.unsaved-brief.v1";
+const demoChatKey = "usebydev.demo-chat.v1";
+const sidebarKey = "usebydev.sidebar";
+const imageLimit = referencePhotoLimit;
+function mergeBrief(current: string, addition: string) {
+  return [current, addition].filter(Boolean).join("\n\n").slice(0, 4000);
+}
+
+export default function StandaloneBuildWorkspace({ initialSettingsPage, knowledgeProjectId, addKnowledge }: {
+  initialSettingsPage?: SettingsPage;
+  knowledgeProjectId?: string;
+  addKnowledge?: boolean;
+}) {
+  const appearance = useAppearance();
+  const chat = useProjectChatPreferences();
+  return <BuildWorkspace initialSettingsPage={initialSettingsPage} appearance={appearance} chat={chat}
+    settingsProjectId={knowledgeProjectId} addKnowledge={addKnowledge} />;
+}
+
+export function BuildWorkspace({ initialSettingsPage, appearance, chat, projectStack, onReturnToProject, onSettingsPageChange, onOpenConnector, settingsProjectId, addKnowledge = false, addSkill = false }: {
+  initialSettingsPage?: SettingsPage;
+  appearance: ReturnType<typeof useAppearance>;
+  chat: ChatSettings;
+  projectStack?: ProjectStackSelection;
+  onReturnToProject?: () => void;
+  onSettingsPageChange?: (page: SettingsPage) => void;
+  onOpenConnector?: (connector: ProjectConnector) => void;
+  settingsProjectId?: string;
+  addKnowledge?: boolean;
+  addSkill?: boolean;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [selectedTargets, setSelectedTargets] = useState<Target[]>([]);
+  const [prompt, setPrompt] = useState("");
+  const [briefRestored, setBriefRestored] = useState(false);
+  const [planMode, setPlanMode] = useState<PlanMode | null>(null);
+  const [composerPanel, setComposerPanel] = useState<"smart" | "chat" | null>(null);
+  const [chatTurns, setChatTurns] = useState<DemoTurn[]>([]);
+  const [attachmentError, setAttachmentError] = useState("");
+  const [pastedBrief, setPastedBrief] = useState("");
+  const [showBriefFiles, setShowBriefFiles] = useState(false);
+  const [briefImages, setBriefImages] = useState<BriefImage[]>([]);
+  const [addingImages, setAddingImages] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [spokenPreview, setSpokenPreview] = useState("");
+  const [loadedProjects, setProjects] = useState<Project[]>();
+  const [projectSettingsPage, setProjectSettingsPage] = useState(initialSettingsPage);
+  const routeSection = pathname.startsWith("/settings/") ? pathname.split("/")[2] : undefined;
+  const settingsPage = onReturnToProject ? projectSettingsPage : isSettingsPage(routeSection) ? routeSection : undefined;
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const notifications = useWorkspaceNotifications();
+  const [publishNotifications, setPublishNotifications] = useState<string[]>([]);
+  const [profile, setProfile] = useState(emptyProfile);
+  const [sidebarHidden, setSidebarHidden] = useState(false);
+  const [mobileSidebar, setMobileSidebar] = useState(false);
+  const [mobileLayout, setMobileLayout] = useState(false);
+  const [animateSidebar, setAnimateSidebar] = useState(false);
+  const [error, setError] = useState("");
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const briefFile = useRef<HTMLInputElement>(null);
+  const photoFiles = useRef<HTMLInputElement>(null);
+  const importMenu = useRef<HTMLDetailsElement>(null);
+  const composerFooter = useRef<HTMLDivElement>(null);
+  const smartToggle = useRef<HTMLButtonElement>(null);
+  const chatToggle = useRef<HTMLButtonElement>(null);
+  const settingsButton = useRef<HTMLElement>(null);
+  const settingsBack = useRef<HTMLButtonElement>(null);
+  const sidebarToggle = useRef<HTMLButtonElement>(null);
+  const headerPanel = useRef<HTMLDivElement>(null);
+  const headerPanelTrigger = useRef<HTMLButtonElement>(null);
+  const visibleBrief = mergeBrief(prompt, spokenPreview);
+  const sidebarOpen = mobileLayout ? mobileSidebar : !sidebarHidden;
+  const sidebarAction = sidebarOpen ? "Close sidebar" : "Open sidebar";
+  const linkedProject = loadedProjects?.find(({ id }) => id === settingsProjectId);
+
+  useEffect(() => {
+    if (!onReturnToProject) document.title = settingsPage ? settingsPageTitle(settingsPage) : "Build · usebydev.com";
+  }, [onReturnToProject, settingsPage]);
+
+  useEffect(() => {
+    const viewport = window.matchMedia("(max-width: 760px)");
+    function updateLayout() {
+      setMobileLayout(viewport.matches);
+      if (!viewport.matches) setMobileSidebar(false);
+    }
+    updateLayout();
+    viewport.addEventListener("change", updateLayout);
+    try {
+      if (!initialSettingsPage) setSidebarHidden(localStorage.getItem(sidebarKey) === "collapsed");
+    } catch {
+      // Keep the sidebar open if browser storage is unavailable.
+    }
+    return () => viewport.removeEventListener("change", updateLayout);
+  }, [initialSettingsPage]);
+
+  useEffect(() => {
+    function refreshProjects() {
+      const stored = loadProjects();
+      setProjects(stored.projects);
+      if (!stored.persisted) setError("Saved drafts could not be loaded from this browser.");
+    }
+    function handleStorage(event: StorageEvent) {
+      if (event.key === projectStorageKey || event.key === null) refreshProjects();
+      if (event.key === publishNotificationsKey || event.key === null) setPublishNotifications(loadPublishNotifications());
+      if (event.key === profileStorageKey || event.key === null) setProfile(loadProfile());
+    }
+    refreshProjects();
+    setPublishNotifications(loadPublishNotifications());
+    setProfile(loadProfile());
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(unsavedBriefKey);
+      if (saved) setPrompt((current) => current || saved.slice(0, 4000));
+    } catch {
+      // The composer remains editable when browser storage is unavailable.
+    }
+    try {
+      const saved = sessionStorage.getItem(demoChatKey);
+      if (saved) {
+        const chat: { turns: DemoTurn[]; open: boolean } = JSON.parse(saved);
+        if (Array.isArray(chat.turns)) {
+          setChatTurns(chat.turns);
+          if (chat.open) setComposerPanel("chat");
+        }
+      }
+    } catch {
+      // A new chat still works if the previous session cannot be restored.
+    }
+    setBriefRestored(true);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!briefRestored) return;
+    try {
+      if (visibleBrief) localStorage.setItem(unsavedBriefKey, visibleBrief);
+      else localStorage.removeItem(unsavedBriefKey);
+    } catch {
+      // Keep the current text in the composer even if saving fails.
+    }
+  }, [briefRestored, visibleBrief]);
+
+  useLayoutEffect(() => {
+    if (!briefRestored) return;
+    try {
+      sessionStorage.setItem(demoChatKey, JSON.stringify({ turns: chatTurns, open: composerPanel === "chat" }));
+    } catch {
+      // Keep the conversation available for the current page.
+    }
+  }, [briefRestored, chatTurns, composerPanel]);
+
+  useLayoutEffect(() => {
+    const field = composer.current;
+    if (!field || settingsPage || composerPanel === "chat") return;
+    const updateOverflow = () => field.toggleAttribute("data-scrollable", field.scrollHeight > field.clientHeight);
+    updateOverflow();
+    const observer = new ResizeObserver(updateOverflow);
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [visibleBrief, settingsPage, composerPanel]);
+
+  useEffect(() => {
+    const field = composer.current;
+    if (spokenPreview && field) field.scrollTop = field.scrollHeight;
+  }, [spokenPreview]);
+
+  useEffect(() => {
+    function close(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        if (headerPanel.current?.contains(document.activeElement)) headerPanelTrigger.current?.focus();
+        setPanel(null);
+        setMobileSidebar(false);
+      }
+    }
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
+
+  useEffect(() => {
+    if (panel) headerPanel.current?.focus({ preventScroll: true });
+  }, [panel]);
+
+  useEffect(() => {
+    function closeOutsideMenu(event: Event) {
+      const menu = composerFooter.current?.querySelector<HTMLDetailsElement>('details[name="builder-tools"][open]');
+      if (menu && !event.composedPath().includes(menu)) menu.open = false;
+    }
+
+    document.addEventListener("pointerdown", closeOutsideMenu, true);
+    document.addEventListener("focusin", closeOutsideMenu);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutsideMenu, true);
+      document.removeEventListener("focusin", closeOutsideMenu);
+    };
+  }, []);
+
+  function updateSidebar(hidden: boolean) {
+    setAnimateSidebar(true);
+    setSidebarHidden(hidden);
+    try {
+      localStorage.setItem(sidebarKey, hidden ? "collapsed" : "open");
+    } catch {
+      // The toggle still works for this visit.
+    }
+  }
+
+  function toggleSidebar() {
+    if (!mobileLayout) {
+      updateSidebar(!sidebarHidden);
+      return;
+    }
+    setAnimateSidebar(true);
+    setMobileSidebar((open) => !open);
+  }
+
+  function showBuild() {
+    setPanel(null);
+    setMobileSidebar(false);
+  }
+
+  function openSettingsPage(page: SettingsPage) {
+    if (onReturnToProject) {
+      setProjectSettingsPage(page);
+      onSettingsPageChange?.(page);
+    } else if (page !== settingsPage) {
+      const nextPath = `/settings/${page}`;
+      const openedFromBuild = !settingsPage || window.history.state?.usebydevBuildSettings === true;
+      if (settingsPage) window.history.replaceState({ usebydevBuildSettings: openedFromBuild }, "", nextPath);
+      else window.history.pushState({ usebydevBuildSettings: true }, "", nextPath);
+      setPanel(null);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+    setMobileSidebar(false);
+  }
+
+  function openSettings() {
+    updateSidebar(false);
+    openSettingsPage("profile");
+    setPanel(null);
+    requestAnimationFrame(() => (mobileLayout ? sidebarToggle.current : settingsBack.current)?.focus({ preventScroll: true }));
+  }
+
+  function closeSettings() {
+    showBuild();
+    if (window.history.state?.usebydevBuildSettings === true) window.history.back();
+    else router.push(linkedProject ? `/projects/${encodeURIComponent(linkedProject.id)}` : "/build");
+    requestAnimationFrame(() => (mobileLayout ? sidebarToggle.current : settingsButton.current)?.focus({ preventScroll: true }));
+  }
+
+  function newProject() {
+    showBuild();
+    requestAnimationFrame(() => composer.current?.focus());
+  }
+
+  function appendBrief(text: string) {
+    setPrompt((current) => mergeBrief(current, text));
+    composer.current?.focus();
+  }
+
+  function closeImportMenu() {
+    if (importMenu.current) importMenu.current.open = false;
+  }
+
+  async function importBrief(file: File | undefined) {
+    if (!file) return;
+    setAttachmentError("");
+    try {
+      const text = await readBriefText(file);
+      closeImportMenu();
+      appendBrief(text);
+    } catch (error) {
+      setAttachmentError(error instanceof Error ? error.message : "The brief could not be read.");
+    }
+  }
+
+  async function importPhotos(files: File[]) {
+    if (!files.length || addingImages) return;
+    closeImportMenu();
+    setAddingImages(true);
+    setAttachmentError("");
+    const remaining = imageLimit - briefImages.length;
+    try {
+      const results = await Promise.allSettled(files.slice(0, remaining).map(readBriefImage));
+      const images = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+      setBriefImages((current) => [...current, ...images]);
+      if (images.length !== results.length) setAttachmentError("Some images could not be opened.");
+      else if (files.length > remaining) setAttachmentError(`You can add up to ${imageLimit} images per draft.`);
+      composer.current?.focus();
+    } finally {
+      setAddingImages(false);
+    }
+  }
+
+  async function addScreenshot() {
+    if (addingImages || briefImages.length >= imageLimit) return;
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      photoFiles.current?.click();
+      return;
+    }
+    closeImportMenu();
+    setAddingImages(true);
+    setAttachmentError("");
+    try {
+      const screenshot = await captureBriefImage();
+      setBriefImages((current) => [...current, screenshot]);
+      composer.current?.focus();
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "NotAllowedError")) {
+        setAttachmentError("Couldn’t capture a screenshot. You can attach a saved screenshot under Photos.");
+      }
+    } finally {
+      setAddingImages(false);
+    }
+  }
+
+  function toggleTarget(id: Target) {
+    setSelectedTargets((current) => toggleTargetSelection(current, id));
+  }
+
+  function createProject(description: string, plan?: DemoTurn) {
+    const brief = description.trim();
+    if (!brief || addingImages || dictating) return;
+    const platforms = plan ? chatTargets : selectedTargets;
+    if (!platforms.length) return;
+    const words = (plan?.brief ?? brief).split(/\s+/).slice(0, 7).join(" ");
+    const project: Project = {
+      id: crypto.randomUUID(),
+      name: words.length > 54 ? words.slice(0, 51) + "…" : words,
+      prompt: brief,
+      target: platforms[0],
+      targets: platforms,
+      deploymentTarget: platforms.includes("web") ? plan?.deploymentTarget ?? loadDeploymentTarget() : undefined,
+      stackPreferences: plan?.stackPreferences ?? loadStackPreferences(),
+      ...(briefImages.length && { images: briefImages }),
+      ...(planMode && { planMode }),
+    };
+    const saved = saveProject(ensureProjectWorkspace(project, plan, plan ? chatTurns : undefined));
+    setError(saved.persisted ? "" : "Browser storage is unavailable. This project will last until you reload.");
+    if (saved.persisted) setPrompt("");
+    setProjects(saved.projects);
+    addWorkspaceNotice({ topic: "projects", title: "Project draft created", detail: project.name, projectId: project.id }, "generationSound");
+    router.push(`/projects/${encodeURIComponent(project.id)}`);
+    setComposerPanel(null);
+    setBriefImages([]);
+    setAttachmentError("");
+  }
+
+  const inSettings = Boolean(settingsPage);
+  const workspaceBack = inSettings ? (onReturnToProject ?? closeSettings) : undefined;
+  const backLabel = onReturnToProject || linkedProject ? "Back to project" : "Back to Build";
+  const activeTargets = targets.filter(({ id }) => selectedTargets.includes(id));
+  const platformNames = activeTargets.map(({ name }) => name);
+  const chatTargets: Target[] = selectedTargets.length ? selectedTargets : ["web"];
+  const chatPlatformNames = platformNames.length ? platformNames : ["Website"];
+  const chatOpen = composerPanel === "chat";
+  const smartOpen = !inSettings && composerPanel === "smart";
+  const smartReview = useSmartReview(smartOpen, prompt);
+  const smartRunning = smartOpen && smartReview.status === "running";
+  const activePlan = planOptions.find(({ id }) => id === planMode);
+  const projects = loadedProjects ?? [];
+
+  function planDraft(question: string, brief: string, quick: boolean, revision = 0) {
+    const deploymentTarget = chatTargets.includes("web") ? loadDeploymentTarget() : undefined;
+    return makeDemoTurn(question, brief, chatPlatformNames, quick, { revision, deploymentTarget, stackPreferences: loadStackPreferences() });
+  }
+
+  function sendChatMessage() {
+    const question = prompt.trim();
+    if (!question || dictating || addingImages) return;
+    setChatTurns((previous) => {
+      const brief = [previous.at(-1)?.brief, question].filter(Boolean).join("\n").slice(-4000);
+      return [...previous, planDraft(question, brief, planMode === "quick")];
+    });
+    setPrompt("");
+    composer.current?.focus({ preventScroll: true });
+  }
+  const conversations = panel === "messages" ? projects.flatMap((project) => {
+    const latestMessage = project.workspace?.turns.findLast((turn, index) => turn.question.trim() && (index > 0 || !isPlanTurn(turn)));
+    return latestMessage ? [{ project, latestMessage }] : [];
+  }).sort((a, b) => (b.latestMessage.createdAt ?? "").localeCompare(a.latestMessage.createdAt ?? "")) : [];
+  const projectAlerts = notifications.preferences.inApp && notifications.preferences.projects
+    ? publishNotifications.flatMap((id) => projects.find((project) => project.id === id) ?? []) : [];
+  const hasNotifications = projectAlerts.length > 0 || notifications.notices.length > 0;
+
+  return (
+    <div className={`shell ${sidebarHidden ? "sidebar-hidden" : ""}`} data-build={!inSettings || undefined} data-animate-sidebar={animateSidebar}
+      data-page-reload-pending={!loadedProjects || undefined}>
+      {mobileLayout && <button type="button" className="scrim" disabled={!mobileSidebar} aria-hidden={!mobileSidebar} aria-label="Close navigation" onClick={() => setMobileSidebar(false)} />}
+      <aside id="workspace-sidebar" className={`sidebar ${mobileSidebar ? "mobile-open" : ""}`} inert={!sidebarOpen} aria-label={inSettings ? "Settings navigation" : "Workspace navigation"}>
+        {workspaceBack ? <>
+          <div className="brand">
+            <Image className="brand-mark" src="/favicon.svg" alt="" width={34} height={34} loading="eager" />
+            <button ref={settingsBack} type="button" className="workspace-back" aria-label={backLabel} onClick={workspaceBack}>
+              <ArrowLeft size={17} aria-hidden="true" /><span>Back</span>
+            </button>
+          </div>
+          <div className="sidebar-main">
+            <nav aria-label="Workspace settings">
+              {settingsPages.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={`nav-item ${settingsPage === id ? "current" : ""}`}
+                aria-current={settingsPage === id ? "page" : undefined} onClick={() => openSettingsPage(id)}><Icon size={18} aria-hidden="true" />{label}</button>)}
+            </nav>
+          </div>
+          <div className="sidebar-footer">
+            <button type="button" className="nav-item current" aria-current="true" onClick={openSettings}><Settings size={18} aria-hidden="true" />Settings</button>
+          </div>
+        </> : <WorkspaceNavigation projects={loadedProjects} emptyMessage="No drafts yet"
+          onBuildNavigate={(event) => { event.preventDefault(); showBuild(); }}
+          onNewProjectNavigate={(event) => { event.preventDefault(); newProject(); }}
+          onSettingsNavigate={(event) => { event.preventDefault(); openSettings(); }}
+          settingsRef={(link) => { settingsButton.current = link; }}
+          onProjectClick={() => setMobileSidebar(false)} />}
+      </aside>
+      <div className="workspace" data-settings={inSettings || undefined}>
+        <header className="topbar">
+          <div className="top-left">
+            <button ref={sidebarToggle} type="button" className="icon-button sidebar-toggle" aria-label={sidebarAction} title={sidebarAction} aria-controls="workspace-sidebar" aria-expanded={sidebarOpen} onClick={toggleSidebar}>
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M2.5 4h19m-13 5.3h13m-13 5.4h13m-19 5.3h19" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
+                <path d="M1.7 12 6.8 8.2v7.6Z" fill="currentColor" />
+              </svg>
+            </button>
+            {workspaceBack && !sidebarOpen && <button type="button" className="workspace-back workspace-header-back" aria-label={backLabel} onClick={workspaceBack}>
+              <ArrowLeft size={17} aria-hidden="true" /><span>Back</span>
+            </button>}
+            <strong>{inSettings ? "Settings" : "Build"}</strong>
+          </div>
+          <div className="top-actions">
+            {panelActions.map(({ id, label, icon: Icon }) => <button key={id} type="button" className="icon-button" title={label} aria-label={label}
+              aria-expanded={panel === id} data-has-alerts={id === "notifications" && hasNotifications || undefined}
+              aria-description={id === "notifications" && hasNotifications ? "You have notifications" : undefined}
+              onClick={(event) => {
+                headerPanelTrigger.current = event.currentTarget;
+                setPanel(panel === id ? null : id);
+              }}><Icon size={19} aria-hidden="true" /></button>)}
+            <ProfileMenu profile={profile} onOpen={() => setPanel(null)} onProfileSettings={openSettings} onSecurity={() => openSettingsPage("security")} />
+          </div>
+          {panel && <div ref={headerPanel} className="popover" tabIndex={-1} role="region" aria-label={panelActions.find(({ id }) => id === panel)?.label}>
+            <div className="popover-heading"><strong>{panelActions.find(({ id }) => id === panel)?.label}</strong><button type="button" className="icon-button" aria-label="Close panel" onClick={() => {
+              setPanel(null);
+              headerPanelTrigger.current?.focus();
+            }}><X size={16} aria-hidden="true" /></button></div>
+            {panel === "activity" && (projects.length ? <ul className="header-panel-list">{projects.slice(0, 4).map((project) =>
+              <li key={project.id}><Link href={`/projects/${encodeURIComponent(project.id)}`}>
+                <strong>{project.publishedSite ? "Website published" : "Draft created"}</strong><span>{project.name}</span>
+              </Link></li>
+            )}</ul> : <p>No recent project activity.</p>)}
+            {panel === "help" && <>
+              <p>Find help with building, previewing, and publishing your project.</p>
+              <div className="header-help-guides">{helpGuides.map(({ title, text }) => <details key={title}>
+                <summary><ChevronRight size={15} aria-hidden="true" />{title}</summary><p>{text}</p>
+              </details>)}</div>
+            </>}
+            {panel === "messages" && (conversations.length ? <>
+              <p>Recent project conversations</p>
+              <ul className="header-panel-list">{conversations.map(({ project, latestMessage }) =>
+                <li key={project.id}><Link href={`/projects/${encodeURIComponent(project.id)}?view=chat`}>
+                  <strong>{project.name}</strong><span className="header-message-preview">{latestMessage.question}</span>
+                </Link></li>
+              )}</ul>
+            </> : <p>No messages yet.</p>)}
+            {panel === "notifications" && <>
+              {hasNotifications ? <ul className="header-panel-list notification-bell-list">
+                {projectAlerts.map((project) => <li key={project.id}>
+                  <Link href={`/projects/${encodeURIComponent(project.id)}`}><strong>Publishing needs attention</strong><span>{project.name}</span></Link>
+                  <button type="button" className="icon-button" aria-label={`Dismiss publishing alert for ${project.name}`} onClick={() => {
+                    headerPanel.current?.focus({ preventScroll: true });
+                    setPublishNotifications(setPublishNotification(project.id, false));
+                  }}><X size={15} aria-hidden="true" /></button>
+                </li>)}
+                {notifications.notices.map((notice) => <li key={notice.id}>
+                  {notice.ticketId
+                    ? <a href={workspaceNoticeLink(notice)} onClick={() => setPanel(null)}><strong>{notice.title}</strong><span>{workspaceNoticeDetail(notice)}</span></a>
+                    : <Link href={workspaceNoticeLink(notice)}><strong>{notice.title}</strong><span>{workspaceNoticeDetail(notice)}</span></Link>}
+                  <button type="button" className="icon-button" aria-label={`Dismiss ${notice.title}`} onClick={() => {
+                    headerPanel.current?.focus({ preventScroll: true });
+                    notifications.dismiss(notice.id);
+                  }}><X size={15} aria-hidden="true" /></button>
+                </li>)}
+              </ul> : <p>{notifications.preferences.inApp ? "You’re all caught up." : "In-app notifications are off."}</p>}
+              <button type="button" className="secondary" onClick={() => { setPanel(null); openSettingsPage("notifications"); }}>Notification settings</button>
+            </>}
+          </div>}
+        </header>
+        {settingsPage === "profile" ? <WorkspaceProfile profile={profile} onProfileSaved={setProfile} onOpenSecurity={() => openSettingsPage("security")} />
+          : settingsPage === "appearance" ? <Appearance {...appearance} />
+          : settingsPage === "chat" ? <WorkspaceChatSettings chat={chat} />
+          : settingsPage === "knowledge" ? <KnowledgeSettings projects={loadedProjects} initialProjectId={settingsProjectId}
+            startAdding={addKnowledge} onProjectsChange={setProjects} />
+          : settingsPage === "skills" ? <SkillsSettings projects={loadedProjects} initialProjectId={settingsProjectId}
+            startAdding={addSkill} onProjectsChange={setProjects} />
+          : settingsPage === "stacks" ? <StacksSettings projectStack={projectStack} />
+          : settingsPage === "connectors" ? <ConnectorsSettings onOpenConnector={onOpenConnector} />
+          : settingsPage === "deployment" ? <DeploymentSettings />
+          : settingsPage ? <AdditionalWorkspaceSettings key={settingsPage} section={settingsPage} profile={profile} projects={loadedProjects}
+            notificationSettings={notifications} notificationIds={publishNotifications} onDismissNotification={(id) => setPublishNotifications(setPublishNotification(id, false))}
+            onOpenSection={openSettingsPage} onProfileSaved={setProfile} onProjectsRestored={setProjects} />
+          : <main className="build" aria-label="Build content" tabIndex={0}>
+          <div className="build-entry">
+            <section className="intro">
+              <h1>What will you <em>build?</em></h1>
+              <p>Describe your idea and choose the platforms you want to build for.</p>
+            </section>
+            <div className="targets" role="group" aria-label="Build target">
+              {targets.filter((item) => "action" in item).map(({ id, action, icon: Icon }) => (
+                <button className="target" data-platform={id} type="button" key={id} aria-pressed={selectedTargets.includes(id)} onClick={() => toggleTarget(id)}>
+                  <span className="target-icon"><Icon size={17} aria-hidden="true" /></span>{action}
+                </button>
+              ))}
+            </div>
+            <form className="composer build-composer rounded-2xl" onSubmit={(event) => {
+              event.preventDefault();
+              if (chatOpen) sendChatMessage();
+              else createProject(prompt);
+            }}>
+              {chatOpen && <DemoChat
+                turns={chatTurns}
+                canCreate={!addingImages && !dictating}
+                onImprove={(turn) => setChatTurns((previous) => [...previous.slice(0, -1), planDraft(turn.question, turn.brief, planMode === "quick", turn.revision + 1)])}
+                onApply={(text) => {
+                  appendBrief(text);
+                  setComposerPanel(null);
+                }}
+                onBuild={(turn) => createProject(`${turn.brief}\n\n${formatPlan(turn)}`, turn)}
+                onFollowUp={() => composer.current?.focus()}
+                onClose={() => {
+                  setComposerPanel(null);
+                  chatToggle.current?.focus();
+                }}
+              />}
+              <div className="composer-targets" role="group" aria-label="Selected platforms">
+                {activeTargets.map((platform) => <span key={platform.id} className="composer-target" data-platform={platform.id}>
+                  <span className="target-icon"><platform.icon size={13} aria-hidden="true" /></span>
+                  {"action" in platform ? platform.action : platform.name}
+                  <button type="button" className="remove-target" aria-label={`Remove ${platform.name}`} title={`Remove ${platform.name}`} onClick={() => {
+                    toggleTarget(platform.id);
+                    composer.current?.focus();
+                  }}><X size={13} aria-hidden="true" /></button>
+                </span>)}
+              </div>
+              <label className="sr-only" htmlFor="brief">Project description</label>
+              <textarea ref={composer} id="brief" value={visibleBrief} readOnly={dictating || Boolean(spokenPreview)} onChange={(event) => setPrompt(event.target.value)} maxLength={4000} placeholder={chatOpen ? "Ask AI Chat about your project…" : "Describe the app you want to build…"} />
+              {briefImages.length > 0 && <ul className="brief-images" aria-label="Attached images">
+                {briefImages.map((image) => <li key={image.id}>
+                  <Image src={image.src} alt={image.name} width={44} height={44} unoptimized />
+                  <button type="button" className="remove-target" aria-label={`Remove ${image.name}`} onClick={() => {
+                    setBriefImages((current) => current.filter(({ id }) => id !== image.id));
+                    composer.current?.focus();
+                  }}><X size={13} aria-hidden="true" /></button>
+                </li>)}
+              </ul>}
+              {smartOpen && <SmartReview
+                review={smartReview}
+                hasBrief={Boolean(prompt.trim())}
+                canCreate={selectedTargets.length > 0 && !addingImages && !dictating}
+                onApply={(text) => {
+                  appendBrief(text);
+                  setComposerPanel(null);
+                }}
+                onCreate={(text) => createProject(mergeBrief(prompt, text))}
+                onClose={() => {
+                  setComposerPanel(null);
+                  smartToggle.current?.focus();
+                }}
+              />}
+              <div ref={composerFooter} className="composer-footer" role="group" aria-label="Builder tools" onKeyDown={(event) => {
+                if (event.key !== "Escape" || !(event.target instanceof Element)) return;
+                const menu = event.target.closest<HTMLDetailsElement>("details[open]");
+                if (!menu) return;
+                menu.open = false;
+                menu.querySelector("summary")?.focus();
+              }}>
+                <div className="composer-tools">
+                  <input ref={photoFiles} type="file" accept="image/*" multiple hidden onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files ?? []);
+                    event.currentTarget.value = "";
+                    void importPhotos(files);
+                  }} />
+                  <input ref={briefFile} type="file" accept=".txt,.md,text/plain,text/markdown" hidden onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    void importBrief(file);
+                  }} />
+                  <details ref={importMenu} name="builder-tools" className="composer-menu import-menu" onToggle={(event) => {
+                    if (!event.currentTarget.open) setShowBriefFiles(false);
+                  }}>
+                    <summary className="icon-button" aria-label="Add attachments" title="Add attachments"><Plus size={19} aria-hidden="true" /></summary>
+                    <div className="composer-menu-panel import-panel" aria-label="Attachment options">
+                      <button type="button" className="composer-menu-option" disabled={addingImages || briefImages.length >= imageLimit} onClick={() => photoFiles.current?.click()}>
+                        <ImageIcon size={18} aria-hidden="true" />
+                        <span>Photos<small>Up to {imageLimit} per draft</small></span>
+                      </button>
+                      <button type="button" className="composer-menu-option" disabled={addingImages || briefImages.length >= imageLimit} onClick={() => void addScreenshot()}>
+                        <Camera size={18} aria-hidden="true" /><span>Screenshot</span>
+                      </button>
+                      <button type="button" className="composer-menu-option" aria-expanded={showBriefFiles} aria-controls="brief-file-options" onClick={() => setShowBriefFiles(!showBriefFiles)}>
+                        <Paperclip size={18} aria-hidden="true" /><span>Files</span>
+                      </button>
+                      <div id="brief-file-options" className="brief-file-options" hidden={!showBriefFiles} onDragOver={(event) => {
+                        if (!event.dataTransfer.types.includes("Files")) return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = "copy";
+                      }} onDrop={(event) => {
+                        if (!event.dataTransfer.files.length) return;
+                        event.preventDefault();
+                        void importBrief(event.dataTransfer.files[0]);
+                      }}>
+                        <label htmlFor="paste-brief">Import a brief</label>
+                        <textarea id="paste-brief" rows={2} maxLength={4000} placeholder="Drop a file or paste text…" value={pastedBrief} onChange={(event) => setPastedBrief(event.target.value)} />
+                        <div className="import-actions">
+                          <button type="button" className="secondary" onClick={() => briefFile.current?.click()}>Browse files</button>
+                          <button type="button" className="secondary" disabled={!pastedBrief.trim()} onClick={() => {
+                            closeImportMenu();
+                            appendBrief(pastedBrief.trim());
+                            setPastedBrief("");
+                            setAttachmentError("");
+                          }}>Add text</button>
+                        </div>
+                      </div>
+                    </div>
+                  </details>
+                  <details name="builder-tools" className="composer-menu platform-picker">
+                    <summary className="icon-button" aria-label="Project platforms" title="Project platforms"><Globe2 size={19} aria-hidden="true" /></summary>
+                    <fieldset className="platform-options">
+                      <legend className="sr-only">Project platforms</legend>
+                      {targets.map(({ id, name }) => <label key={id}><input type="checkbox" checked={selectedTargets.includes(id)} onChange={() => toggleTarget(id)} />{name}</label>)}
+                    </fieldset>
+                  </details>
+                  <details name="builder-tools" className="composer-menu plan-menu">
+                    <summary className={`icon-button plan-toggle ${activePlan ? "plan-active" : ""}`} aria-label={activePlan ? `Plan mode: ${activePlan.label} on` : "Plan mode"} title="Plan before building">
+                      {activePlan && <strong aria-hidden="true">{activePlan.badge}</strong>}
+                      <ListChecks size={19} aria-hidden="true" />
+                      {activePlan && <span aria-hidden="true">ON</span>}
+                    </summary>
+                    <div className="composer-menu-panel plan-panel" role="group" aria-labelledby="plan-mode-heading">
+                      <h2 id="plan-mode-heading">Plan mode</h2>
+                      {planOptions.map(({ id, label, description, icon: Icon }) => (
+                        <button key={id} type="button" className="composer-menu-option" aria-pressed={planMode === id} onClick={() => setPlanMode(id)}>
+                          <Icon size={18} aria-hidden="true" />
+                          <span>{label}<small>{description}</small></span>
+                          {planMode === id && <Check className="plan-check" size={17} aria-hidden="true" />}
+                        </button>
+                      ))}
+                      {activePlan && <div className="plan-off">
+                        <button type="button" className="composer-menu-option" onClick={(event) => {
+                          event.currentTarget.closest("details")?.querySelector("summary")?.focus();
+                          setPlanMode(null);
+                        }}><X size={18} aria-hidden="true" />Turn off plan mode</button>
+                      </div>}
+                    </div>
+                  </details>
+                  <button ref={smartToggle} type="button" className="icon-button smart-toggle" aria-expanded={composerPanel === "smart"} aria-controls={composerPanel === "smart" ? "brief-review" : undefined} onClick={(event) => {
+                    const openMenu = event.currentTarget.form?.querySelector<HTMLDetailsElement>('details[name="builder-tools"][open]');
+                    if (openMenu) openMenu.open = false;
+                    if (!smartOpen) smartReview.start();
+                    setComposerPanel(composerPanel === "smart" ? null : "smart");
+                  }}><Sparkles size={17} aria-hidden="true" />Smart</button>
+                </div>
+                <div className="composer-tools">
+                  <MicrophoneControls onTranscript={appendBrief} onPreviewChange={setSpokenPreview} onDictationChange={setDictating} />
+                  {smartRunning
+                    ? <button type="button" className="create smart-stop-circle" aria-label="Stop Smart review" title="Stop Smart review" onClick={smartReview.stop}><Square size={13} fill="currentColor" aria-hidden="true" /></button>
+                    : <>
+                        <button ref={chatToggle} type="button" className="icon-button chat-toggle" aria-label="AI Chat" aria-expanded={chatOpen} aria-controls={chatOpen ? "demo-chat" : undefined} title="AI Chat" onClick={() => {
+                          setComposerPanel(chatOpen ? null : "chat");
+                          if (!chatOpen) composer.current?.focus({ preventScroll: true });
+                        }}><Bot size={18} aria-hidden="true" /></button>
+                        <button type="submit" className="create" aria-label={chatOpen ? "Send message" : "Create draft"} title={dictating ? "Finish dictation first" : chatOpen ? "Send message" : "Create draft"} disabled={!prompt.trim() || (!chatOpen && !selectedTargets.length) || addingImages || dictating}><ArrowUp size={19} aria-hidden="true" /></button>
+                      </>}
+                </div>
+              </div>
+              {addingImages && <p className="stack" role="status">Adding images…</p>}
+              {attachmentError && <p className="import-error" role="status">{attachmentError}</p>}
+            </form>
+          </div>
+          {error && <p className="error" role="status">{error}</p>}
+          <section className="projects" id="build-projects" aria-busy={!loadedProjects}>
+            <div className="projects-heading"><h2><Grid2X2 size={16} />My projects <span className="project-count">{projects.length}</span></h2><button className="secondary" onClick={newProject}><Plus size={16} />New project</button></div>
+            <div className="project-grid">
+              {projects.map((project) => {
+                const platforms = projectPlatforms(project).map(({ name }) => name).join(", ");
+                return <Link key={project.id} href={`/projects/${encodeURIComponent(project.id)}`} className="project-card">
+                  <span className="thumbnail"><Folder size={31} aria-hidden="true" /></span>
+                  <span className="project-meta">
+                    <span className="kind">{project.workspace ? "Project" : "Draft"}{platforms && ` · ${platforms}`}</span>
+                    <strong>{project.name}</strong><span className="description">{project.prompt}</span>
+                    <ArrowRight className="card-arrow" size={17} aria-hidden="true" />
+                  </span>
+                </Link>;
+              })}
+            </div>
+            {loadedProjects && <ProjectBackupControls projectCount={projects.length} onProjectsRestored={setProjects} />}
+          </section>
+        </main>}
+      </div>
+      <ControlTooltips />
+    </div>
+  );
+}

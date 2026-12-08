@@ -1,0 +1,150 @@
+import type { DatabaseSync } from "node:sqlite";
+import { createAuthEndpoint, createAuthMiddleware, getAuthoritativeSessionFromCtx, getIP, isAPIError, sensitiveSessionMiddleware } from "better-auth/api";
+import type { BetterAuthPlugin } from "better-auth";
+import { after } from "next/server";
+import { auditDays, auditExportLimit, auditRanges } from "../settings/audit-data";
+import type { AccountAudit, AuditEvent, AuditGroup } from "../settings/audit-data";
+
+const auditedActions: Record<string, string> = {
+  "/get-session": "Account profile read",
+  "/sign-in/email": "Password sign-in",
+  "/sign-up/email": "Account created",
+  "/sign-out": "Signed out",
+  "/change-password": "Password changed",
+  "/update-user": "Account profile updated",
+  "/email-otp/verify-email": "Email verified",
+  "/email-otp/change-email": "Email changed",
+  "/email-otp/reset-password": "Password reset",
+  "/two-factor/enable": "Two-factor setup requested",
+  "/two-factor/disable": "Two-factor authentication disabled",
+  "/two-factor/verify-totp": "Authenticator code checked",
+  "/two-factor/verify-backup-code": "Backup code checked",
+  "/workspace-sessions/:id/revoke": "Device session revoked",
+  "/revoke-other-sessions": "Other device sessions revoked",
+  "/workspace-sessions/history/clear": "Session history cleared",
+};
+const accountEmailActions = new Set(["/sign-in/email", "/sign-up/email", "/email-otp/verify-email", "/email-otp/reset-password"]);
+const securityEmailActions = new Set(["/change-password", "/email-otp/reset-password", "/email-otp/change-email", "/two-factor/disable"]);
+const signInActions = new Set(["/sign-in/email", "/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
+
+export function initialiseAccountAudit(database: DatabaseSync) {
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS usebydev_account_audit (
+      id INTEGER PRIMARY KEY,
+      userId TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      createdAt TEXT NOT NULL,
+      action TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      outcome TEXT NOT NULL CHECK (outcome IN ('succeeded', 'failed')),
+      ipAddress TEXT
+    );
+    CREATE INDEX IF NOT EXISTS usebydev_account_audit_user_time
+      ON usebydev_account_audit(userId, createdAt DESC, id DESC);
+  `);
+}
+
+export function accountAudit(database: DatabaseSync, sendSecurityAlert?: (userId: string, subject: string) => Promise<void>) {
+  return {
+    id: "usebydev-account-audit",
+    endpoints: {
+      workspaceAudit: createAuthEndpoint("/workspace-audit", {
+        method: "GET",
+        use: [sensitiveSessionMiddleware],
+      }, async (ctx) => {
+        const params = ctx.request ? new URL(ctx.request.url).searchParams : new URLSearchParams();
+        const days = auditRanges.find(({ value }) => value === params.get("days"))?.value ?? "30";
+        const now = new Date().toISOString();
+        const today = now.slice(0, 10);
+        const since = auditDays(days, today)[0] + "T00:00:00.000Z";
+        const action = (params.get("action") ?? "").slice(0, 120);
+        const query = (params.get("q") ?? "").trim().slice(0, 200);
+        const userId = ctx.context.session.user.id;
+        const dateFilter = "userId = ? AND createdAt BETWEEN ? AND ?";
+        const filtered = `${dateFilter} AND (? = '' OR action = ?)
+          AND (? = '' OR instr(lower(action || ' ' || subject || ' ' || outcome || ' ' || coalesce(ipAddress, '')), lower(?)) > 0)`;
+        const values = [userId, since, now, action, action, query, query];
+
+        const actions = database.prepare(`SELECT DISTINCT action FROM usebydev_account_audit WHERE ${dateFilter} ORDER BY action`)
+          .all(userId, since, now).map(({ action }) => String(action));
+        const records = database.prepare(`
+          SELECT 'account-' || id AS id, createdAt, action, subject, outcome, ipAddress
+          FROM usebydev_account_audit WHERE ${filtered}
+          ORDER BY createdAt DESC, usebydev_account_audit.id DESC LIMIT ?
+        `).all(...values, auditExportLimit) as AuditEvent[];
+        const groups = database.prepare(`
+          SELECT substr(createdAt, 1, 10) AS day, action, count(*) AS count, sum(outcome = 'failed') AS failed
+          FROM usebydev_account_audit WHERE ${filtered} GROUP BY day, action
+        `).all(...values) as AuditGroup[];
+
+        const result: AccountAudit = { actions, records, groups };
+        ctx.setHeader("Cache-Control", "no-store");
+        return ctx.json(result);
+      }),
+    },
+    hooks: {
+      before: [{
+        matcher: (context) => context.path === "/sign-out",
+        handler: createAuthMiddleware(async (ctx) => {
+          try {
+            await getAuthoritativeSessionFromCtx(ctx);
+          } catch {
+            console.error("Could not identify the account for the sign-out audit entry.");
+          }
+        }),
+      }],
+      after: [{
+        matcher: (context) => Boolean(context.path && Object.hasOwn(auditedActions, context.path)),
+        handler: createAuthMiddleware(async (ctx) => {
+          try {
+            const path = ctx.path;
+            const action = auditedActions[path];
+            const result = ctx.context.returned as { user?: { id: string; email: string }; status?: boolean; twoFactorRedirect?: boolean } | null;
+            const failure = isAPIError(result) || result?.status === false;
+            if (path === "/get-session" && (!ctx.request || !result?.user || failure)) return;
+            if (result?.twoFactorRedirect) return;
+
+            let user = result?.user ?? ctx.context.newSession?.user;
+            if (!user) {
+              const { email } = (ctx.body ?? {}) as { email?: unknown };
+              user = accountEmailActions.has(path) && typeof email === "string"
+                ? database.prepare('SELECT id, email FROM "user" WHERE email = ?')
+                  .get(email.trim().toLowerCase()) as { id: string; email: string } | undefined
+                : ctx.context.session?.user;
+            }
+            if (!user) return;
+
+            const ip = ctx.request ?? ctx.headers;
+            const ipAddress = ip ? getIP(ip, ctx.context.options) : null;
+            const now = new Date();
+            const dedupe = path === "/get-session" ? new Date(now.getTime() - 300000).toISOString() : null;
+            database.prepare(`
+              INSERT INTO usebydev_account_audit(userId, createdAt, action, subject, outcome, ipAddress)
+              SELECT ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR NOT EXISTS (
+                SELECT 1 FROM usebydev_account_audit WHERE userId = ? AND action = ? AND ipAddress IS ? AND createdAt >= ?
+              )
+            `).run(user.id, now.toISOString(), action, user.email, failure ? "failed" : "succeeded", ipAddress,
+              dedupe, user.id, action, ipAddress, dedupe);
+
+            if (sendSecurityAlert && !failure) {
+              const userId = user.id;
+              if (securityEmailActions.has(path)) {
+                after(() => sendSecurityAlert(userId, action));
+              } else if (signInActions.has(path) && ctx.context.newSession) {
+                const device = ctx.context.newSession.session;
+                const known = database.prepare(`
+                  SELECT 1 FROM session WHERE userId = ? AND id <> ? AND userAgent IS ? AND ipAddress IS ?
+                  UNION ALL SELECT 1 FROM usebydev_session_history WHERE userId = ? AND userAgent IS ? AND ipAddress IS ?
+                  LIMIT 1
+                `).get(userId, device.id, device.userAgent ?? null, device.ipAddress ?? null,
+                  userId, device.userAgent ?? null, device.ipAddress ?? null);
+                if (!known) after(() => sendSecurityAlert(userId, "Sign-in from a new device"));
+              }
+            }
+          } catch {
+            console.error("Could not record a Usebydev account audit event.");
+          }
+        }),
+      }],
+    },
+  } satisfies BetterAuthPlugin;
+}

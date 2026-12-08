@@ -1,0 +1,26 @@
+.connectors-settings .connectors-api-card {
+  margin-bottom: 1.75rem;
+  background: transparent;
+}
+.connectors-api-card p + p { margin-top: .75rem; }
+.connectors-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  max-width: 650px;
+}
+.connectors-grid .connector-card { margin: 0; }
+.connector-card-header { display: flex; align-items: center; gap: .75rem; min-height: 28px; }
+.connector-card-header > :is(svg, img) { flex: none; }
+.connector-card-header .connector-card-action {
+  width: 28px;
+  height: 28px;
+  margin-inline-start: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.connector-card-header + p { margin-top: .75rem; }
+.connectors-project-note { margin-bottom: .75rem; color: var(--muted); font-size: .875rem; }
+@media (max-width: 600px) {
+  .connectors-grid { grid-template-columns: minmax(0, 1fr); }
+}

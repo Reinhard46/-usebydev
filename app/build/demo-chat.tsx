@@ -1,0 +1,255 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState } from "react";
+import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, Copy, Eye, ListChecks, LoaderCircle, MessageSquarePlus, RotateCcw, Sparkles, X } from "lucide-react";
+import { findBriefQuestions, getBriefType } from "./brief-checklist";
+import { deploymentTargets } from "../settings/deployment/preferences";
+import type { DeploymentTarget } from "../settings/deployment/preferences";
+import { backendOptions } from "../settings/stacks/preferences";
+import type { StackPreferences } from "../settings/stacks/preferences";
+import { workspaceDateFormatter } from "../settings/workspace-region";
+import { asksAboutProjectColors, asksAboutProjectIssue, projectColorIssue, projectIssueOptions, projectIssueQuestion } from "./project-smart-assistant";
+import type { ProjectIssue } from "./project-smart-assistant";
+
+
+type PlanSection = { title: string; items: string[]; ordered?: boolean };
+export type DemoTurn = {
+  question: string;
+  brief: string;
+  sections: PlanSection[];
+  revision: number;
+  createdAt?: string;
+  deploymentTarget?: DeploymentTarget;
+  stackPreferences?: StackPreferences;
+};
+
+export type ChatReply = {
+  question: string;
+  reply: string;
+  createdAt: string;
+  readyForPlan?: boolean;
+  issue?: ProjectIssue["id"];
+  previewSteps?: string[];
+  previewChanged?: boolean;
+};
+export type ChatTurn = DemoTurn | ChatReply;
+
+export function isPlanTurn(turn: ChatTurn): turn is DemoTurn {
+  return !("reply" in turn);
+}
+
+const reviewChecks = [
+  "Retrying a failed action preserves the user's input and avoids duplicate records.",
+  "A user can recover from a missing connection without losing their progress.",
+  "The first screen explains what the user can do and how to get started.",
+];
+
+export function makeDemoTurn(question: string, brief: string, platforms: string[], quick: boolean, {
+  revision = 0, notes = [], skillInstructions = [], deploymentTarget, stackPreferences,
+}: { revision?: number; notes?: readonly string[]; skillInstructions?: readonly string[]; deploymentTarget?: DeploymentTarget; stackPreferences?: StackPreferences } = {}): DemoTurn {
+  const type = getBriefType(brief);
+  const planningContext = [brief, ...notes].join("\n");
+  const booking = type === "booking";
+  const vehicles = type === "vehicles";
+  const bookingDashboard = booking && /\bdashboard\b/i.test(planningContext);
+  const bookingReminders = booking && /\breminders?\b/i.test(planningContext);
+  const shop = type === "shop";
+  const sections: PlanSection[] = [
+    { title: "First version", items: [
+      "Start with one task people can complete from start to finish.",
+      booking ? "Let customers choose a service, see available times, and confirm an appointment."
+        : vehicles ? "Let visitors browse available cars, compare details, and open an enquiry."
+        : shop ? "Let shoppers browse products, open a detail page, and review their basket."
+        : "Define the starting screen, the main action, and the result a user should see.",
+      ...(bookingDashboard ? ["Give the owner a private dashboard to view, reschedule, and cancel appointments."] : []),
+    ] },
+    { title: "Build order", ordered: true, items: [
+      "Sketch the main screens and connect them into a complete journey.",
+      booking ? "Check availability again before confirming the booking."
+        : vehicles ? "Build the vehicle collection and connect verified listings when an inventory source is available."
+        : shop ? "Validate product availability and totals before checkout." : "Implement the main action and connect the required data.",
+      ...(bookingDashboard ? ["Add owner sign-in and connect the dashboard to the booking data."] : []),
+      ...(bookingReminders ? ["Schedule reminders after confirmation and update them when an appointment changes."] : []),
+      "Add loading, empty, and error states. Test the successful journey and common failures.",
+    ] },
+  ];
+  if (!quick || revision > 0) {
+    sections.splice(1, 0, { title: "Data, integrations & security", items: [
+      booking ? "Store appointments in a shared service that prevents overlapping reservations."
+        : vehicles ? "Connect an inventory source and a verified contact before accepting enquiries."
+        : shop ? "Keep products, prices, and orders in a trusted backend. Use a payment provider if checkout takes payments."
+        : "Define what should be stored, who can access it, and whether it needs to sync across devices.",
+      ...(bookingReminders ? ["Connect a notification provider and track delivery so the dashboard can report reminder failures."] : []),
+      "Check permissions on the server for private actions and keep service credentials out of the app.",
+    ] });
+    sections.push({ title: "Acceptance checks", items: [
+      "A new user can complete the main task and understand the result.",
+      "Keyboard navigation, field labels, and error messages work on the selected platforms.",
+      ...(booking ? ["Two customers competing for one time slot cannot both confirm a booking."] : []),
+      ...(bookingDashboard ? ["Only the signed-in owner can view or change appointments from the dashboard."] : []),
+      ...(bookingReminders ? ["Rescheduling updates the reminder and cancellation stops it from being sent."] : []),
+      ...(revision > 0 ? [reviewChecks[(revision - 1) % reviewChecks.length]] : []),
+    ] });
+  }
+  const firstVersion = sections[0];
+  if (platforms.length) firstVersion.items.push(`Target platforms: ${platforms.join(", ")}.`);
+  if (deploymentTarget) sections.push({ title: "Deployment", items: [`Preferred target: ${deploymentTargets[deploymentTarget]}.`] });
+  const buildDefaults: string[] = [];
+  const preferredBackend = stackPreferences?.backend;
+  const namedBackend = /\b(?:node\.js|express|fastify|nestjs|python|fastapi|django|flask|cloudflare workers|deno|bun|rails|laravel|spring boot|asp\.net|supabase|firebase)\b/i.test(planningContext);
+  if (preferredBackend && preferredBackend !== "automatic" && !namedBackend) buildDefaults.push(`Preferred backend: ${backendOptions[preferredBackend]}.`);
+  if (stackPreferences?.strictTypeScript && platforms.some((name) => ["Website", "Native app", "Desktop"].includes(name))) {
+    buildDefaults.push("Enable TypeScript strict mode and check types before release.");
+  }
+  if (buildDefaults.length) sections.push({ title: "Build & quality", items: buildDefaults });
+  const questions = [
+    ...(bookingReminders && !/\b(hours?|days?) (before|in advance)\b/i.test(planningContext) ? ["How far in advance should the reminder go out?"] : []),
+    ...(booking && !/\b(cancel|reschedul)\w*\b/i.test(planningContext) ? ["Should customers be able to reschedule or cancel online?"] : []),
+    ...findBriefQuestions(planningContext),
+  ].slice(0, 2);
+  if (notes.length) sections.push({ title: "Project notes to follow", items: [...notes] });
+  if (skillInstructions.length) sections.push({ title: "Project skills", items: [...skillInstructions] });
+  if (questions.length) sections.push({ title: "Questions to confirm", items: questions });
+  return { question, brief, sections, revision, createdAt: new Date().toISOString(), deploymentTarget, stackPreferences };
+}
+
+export function formatPlan(turn: DemoTurn) {
+  return turn.sections.map(({ title, items, ordered }) => [
+    title,
+    ...items.map((item, index) => `${ordered ? `${index + 1}.` : "-"} ${item}`),
+  ].join("\n")).join("\n\n");
+}
+
+export function DemoPlanSections({ turn, showChecks = true }: { turn: ChatTurn; showChecks?: boolean }) {
+  if (!isPlanTurn(turn)) return <p className="demo-chat-reply">{turn.reply}</p>;
+  return turn.sections.filter(({ title }) => showChecks || title !== "Acceptance checks").map(({ title, items, ordered }) => {
+    const List = ordered ? "ol" : "ul";
+    return <section key={title} className="demo-chat-section"><h3>{title}</h3><List>{items.map((item) => <li key={item}>{item}</li>)}</List></section>;
+  });
+}
+
+function MessageTime({ createdAt, formatter }: { createdAt?: string; formatter: Intl.DateTimeFormat }) {
+  if (!createdAt) return null;
+  const date = new Date(createdAt);
+  if (!Number.isFinite(date.getTime())) return null;
+  return <time className="demo-chat-turn-time" dateTime={createdAt}>{formatter.format(date)}</time>;
+}
+
+function PreviewReviewCard({ turn, onShowPreview }: { turn: ChatReply; onShowPreview?: () => void }) {
+  const hasSteps = Boolean(turn.previewSteps?.length);
+  const state = turn.previewChanged ? "updated" : "reviewed";
+  return <div className="project-preview-review-card" data-state={state}>
+    <div className="project-preview-review-heading">
+      <span className="project-preview-review-icon" aria-hidden="true">
+        {turn.previewChanged ? <Check size={17} /> : <Eye size={17} />}
+      </span>
+      <div>
+        <strong>{turn.previewChanged ? "Preview updated" : "Preview review"}</strong>
+        <p className="demo-chat-reply">{turn.reply}</p>
+      </div>
+    </div>
+    {(hasSteps || onShowPreview) && <div className="project-preview-review-footer">
+      {hasSteps && <details className="project-preview-review-steps">
+        <summary><ListChecks size={15} aria-hidden="true" />Review steps<ChevronDown size={14} aria-hidden="true" /></summary>
+        <ul>{turn.previewSteps?.map((step) => <li key={step}><Check size={13} aria-hidden="true" />{step}</li>)}</ul>
+      </details>}
+      {onShowPreview && <button type="button" className="project-preview-review-link" onClick={onShowPreview}>
+        View preview<ArrowRight size={15} aria-hidden="true" />
+      </button>}
+    </div>}
+  </div>;
+}
+
+export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild, onFollowUp, onIssueAnswer, readingTurn, assistantDraft, previewReview, onShowPreview, onClose, inProject, autoScroll = true, showChecks = true, showTimestamps = false }: {
+  turns: ChatTurn[];
+  canCreate: boolean;
+  onImprove: (turn: DemoTurn) => void;
+  onApply: (text: string) => void;
+  onBuild: (turn: DemoTurn) => void;
+  onFollowUp: () => void;
+  onIssueAnswer?: (issue: ProjectIssue) => void;
+  readingTurn?: ChatReply;
+  assistantDraft?: { turn: ChatReply; onDraft: () => void };
+  previewReview?: ChatReply;
+  onShowPreview?: () => void;
+  onClose?: () => void;
+  inProject?: boolean;
+  autoScroll?: boolean;
+  showChecks?: boolean;
+  showTimestamps?: boolean;
+}) {
+  const [copyStatus, setCopyStatus] = useState("");
+  const thread = useRef<HTMLDivElement>(null);
+  const visibleTurns = previewReview ? [...turns, previewReview] : turns;
+  const latest = visibleTurns.at(-1);
+  const latestPlan = turns.findLast(isPlanTurn);
+  const latestIsReview = Boolean(latest && !isPlanTurn(latest) && (latest === previewReview || latest.previewSteps));
+  const reviewRunning = Boolean(previewReview);
+  const turnTime = showTimestamps ? workspaceDateFormatter({ hour: "numeric", minute: "2-digit" }) : undefined;
+  useLayoutEffect(() => {
+    if (!autoScroll) return;
+    const log = thread.current;
+    const newestMessage = log?.lastElementChild;
+    if (!log || !(newestMessage instanceof HTMLElement)) return;
+    log.scrollTop = latestIsReview ? log.scrollHeight : newestMessage.offsetTop;
+    if (inProject) log.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [autoScroll, inProject, latest?.createdAt, latest?.question, latestIsReview, reviewRunning, readingTurn]);
+  const planActions = latestPlan && (<>
+    <div className="demo-chat-actions">
+      <button type="button" className="secondary" onClick={() => { setCopyStatus(""); onImprove(latestPlan); }}><RotateCcw size={15} aria-hidden="true" />Improve again</button>
+      <button type="button" className="secondary" onClick={() => onApply(formatPlan(latestPlan))}><Check size={15} aria-hidden="true" />Use in input</button>
+      <button type="button" className="secondary demo-chat-primary" disabled={!canCreate} title={inProject ? "Apply this plan to the project preview" : "Open the project workspace with this plan"} onClick={() => onBuild(latestPlan)}><ArrowUp size={16} aria-hidden="true" />Build with this</button>
+    </div>
+    <div className="demo-chat-utilities">
+      <button type="button" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(formatPlan(latestPlan));
+          setCopyStatus("Plan copied.");
+        } catch {
+          setCopyStatus("Copy is unavailable. Use in input to select the plan.");
+        }
+      }}><Copy size={14} aria-hidden="true" />Copy</button>
+      <button type="button" onClick={onFollowUp}><MessageSquarePlus size={14} aria-hidden="true" />Follow up</button>
+      <span role="status">{copyStatus}</span>
+    </div>
+  </>);
+  return (
+    <section id="demo-chat" className="demo-chat" aria-labelledby="demo-chat-title">
+      {inProject ? <h2 id="demo-chat-title" className="sr-only">Project chat</h2> : <header className="demo-chat-header">
+        <Bot size={18} aria-hidden="true" /><h2 id="demo-chat-title">AI Chat</h2><span>Local planning</span>
+        {onClose && <button type="button" className="icon-button" aria-label="Close AI Chat" onClick={onClose}><X size={16} aria-hidden="true" /></button>}
+      </header>}
+      {latest ? <>
+        <div ref={thread} className="demo-chat-thread" role="log" aria-label="Conversation" tabIndex={0}>
+          {visibleTurns.map((turn, index) => <article key={index}>
+            <p className="demo-chat-question">{turn.question}</p>
+            {turnTime && <MessageTime createdAt={turn.createdAt} formatter={turnTime} />}
+            {turn === previewReview ? null : !isPlanTurn(turn) && turn.previewSteps ? (
+              <PreviewReviewCard turn={turn}
+                onShowPreview={turn === latest && turn.previewChanged ? onShowPreview : undefined} />
+            ) : turn === readingTurn ? (
+              <p className="project-assistant-reading" role="status"><LoaderCircle size={15} aria-hidden="true" />Reading your request…</p>
+            ) : onIssueAnswer && turn === latest && !isPlanTurn(turn) && asksAboutProjectIssue(turn.question) ? (
+              <details className="project-issue-card" open>
+                <summary><Sparkles size={16} aria-hidden="true" /><span>{projectIssueQuestion}</span><ChevronDown size={16} aria-hidden="true" /></summary>
+                <div className="project-issue-options" role="group" aria-label="What went wrong?">
+                  {projectIssueOptions.map((issue) => <button key={issue.id} type="button" disabled={!canCreate}
+                    onClick={() => onIssueAnswer(issue)}>{issue.label}</button>)}
+                </div>
+              </details>
+            ) : turn === assistantDraft?.turn ? (
+              <div className="project-assistant-draft">
+                <p>I can turn this request into a build plan.</p>
+                <button className="secondary" type="button" disabled={!canCreate} onClick={assistantDraft.onDraft}>Draft build plan</button>
+              </div>
+            ) : turn === latest && !isPlanTurn(turn) && turn.readyForPlan && asksAboutProjectColors(turn.question) ? (
+              <p className="demo-chat-reply">{projectColorIssue.followUp}</p>
+            ) : <DemoPlanSections turn={turn} showChecks={showChecks} />}
+            {turn === latestPlan && turn !== latest && planActions}
+          </article>)}
+        </div>
+        {latest === latestPlan && planActions}
+      </> : <p className="demo-chat-empty">Describe an app or ask a question to get a starter plan.</p>}
+    </section>
+  );
+}

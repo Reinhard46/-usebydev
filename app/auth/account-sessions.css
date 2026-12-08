@@ -1,0 +1,118 @@
+.session-policy summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  cursor: pointer;
+  font-weight: 650;
+  list-style: none;
+}
+.session-policy summary::-webkit-details-marker { display: none; }
+.session-policy summary svg { flex: none; color: var(--muted); }
+.session-policy[open] summary svg { rotate: 180deg; }
+.session-policy[open] summary { margin-bottom: .65rem; }
+
+.account-sessions { margin-top: .7rem; }
+.session-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .55rem;
+  margin-block: 1rem;
+}
+.session-counts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .25rem .55rem;
+  padding: .7rem .4rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--inset);
+}
+.session-counts dt { color: var(--muted); font-size: .8125rem; }
+.session-counts dd { order: -1; font-weight: 700; }
+.session-section-heading {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin-block: .95rem .45rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.account-session-list { display: grid; gap: .5rem; }
+.session-device {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem .8rem;
+  padding: .85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--inset);
+  font-size: .875rem;
+}
+.session-device[data-current] {
+  border-color: light-dark(#6aaa8c, #32634f);
+  background: color-mix(in srgb, var(--surface) 90%, light-dark(#75c9a1, #568873));
+}
+.session-device-icon {
+  display: grid;
+  width: 2.35rem;
+  height: 2.35rem;
+  place-items: center;
+  border-radius: 8px;
+  color: light-dark(#375e76, #9eb8cb);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.session-device-info { min-width: 0; overflow-wrap: anywhere; }
+.session-device-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .5rem; }
+.session-device-kind {
+  padding: .12rem .45rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  color: var(--muted);
+  font-size: .72rem;
+}
+.session-device-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .8rem;
+  margin-top: .3rem;
+  color: var(--muted);
+  font-size: .75rem;
+}
+.session-device time { white-space: normal; }
+.session-device .account-badge[data-status="revoked"] {
+  color: light-dark(#8a4c00, #e8b276);
+  border-color: light-dark(#c99c6b, #6d5337);
+}
+.session-empty {
+  padding: .65rem .8rem;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+.account-sessions-actions, .session-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .6rem;
+  margin-block: .85rem;
+}
+.session-history { margin-top: 1rem; padding-top: .25rem; border-top: 1px solid var(--line); }
+.session-history h3 { font-size: .9rem; font-weight: 650; }
+.account-sessions button:disabled { opacity: .6; }
+.account-session-confirmation {
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--inset);
+}
+@media (max-width: 520px) {
+  .session-device { grid-template-columns: auto minmax(0, 1fr); }
+  .session-device > :last-child { grid-column: 2; justify-self: start; }
+}

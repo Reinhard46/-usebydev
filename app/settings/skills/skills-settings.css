@@ -1,0 +1,8 @@
+.skills-settings-card { display: grid; gap: 10px; }
+.skill-save-feedback { min-height: 1.6em; }
+.skills-settings-heading, .skill-form-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.skill-form { display: grid; gap: 7px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; }
+.skill-form label { font-size: .875rem; font-weight: 650; }
+.skill-form :is(input, textarea) { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--inset); }
+.skill-form textarea { resize: vertical; }
+.skill-form-actions { justify-content: flex-end; }

@@ -1,0 +1,15 @@
+.team-settings { width: min(100%, 860px); }
+.team-settings > .appearance-card { margin-bottom: 1rem; }
+.team-local-profile {
+  margin-top: 1rem;
+  padding: .8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 86%, var(--muted));
+  overflow-wrap: anywhere;
+}
+.team-local-profile small { display: block; margin-top: .2rem; }
+.team-local-profile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; }
+.team-local-profile .workspace-profile-identity { padding-bottom: 0; }
+.team-local-profile small { color: var(--muted); font-size: .8125rem; }
+.team-owner-role { color: var(--text); font-size: .8125rem; font-weight: 650; }

@@ -1,0 +1,24 @@
+.app-select-field { display: block; min-width: 0; }
+.app-select {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-width: 0; min-height: 37px; padding: 6px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--inset);
+  color: var(--text); font: inherit; text-align: start;
+}
+.app-select:disabled { cursor: default; opacity: .6; }
+.app-select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-select svg { flex: none; color: var(--muted); }
+.app-select[aria-expanded="true"] svg { rotate: 180deg; }
+.app-select-menu {
+  position: fixed; inset: auto; box-sizing: border-box; margin: 0; padding: 4px;
+  overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line);
+  border-radius: 9px; background: var(--surface); color: var(--text);
+  box-shadow: 0 8px 22px #0005; font-size: .875rem;
+}
+.app-select-menu [role="option"] {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 34px; padding: 6px 8px; border-radius: 5px; cursor: pointer; overflow-wrap: anywhere;
+}
+.app-select-menu [role="option"]:is(:hover, [data-active="true"]) { background: var(--hover, var(--line)); }
+.app-select-menu [role="option"][aria-disabled="true"] { opacity: .6; cursor: default; background: transparent; }
+.app-select-menu [role="option"] svg { flex: none; }

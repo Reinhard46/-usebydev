@@ -1,0 +1,143 @@
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { betterAuth } from "better-auth";
+import { getMigrations } from "better-auth/db/migration";
+import { emailOTP, twoFactor } from "better-auth/plugins";
+import nodemailer from "nodemailer";
+import { accountAudit, initialiseAccountAudit } from "./account-audit";
+import { accountNotifications, initialiseNotifications, loadAccountNotificationPreferences } from "./account-notifications";
+import { inQuietHours } from "../settings/notification-preferences";
+import { accountSessionManagement } from "./account-session-management";
+import { accountSupport, initialiseSupport } from "./account-support";
+import { initialiseSessionHistory } from "./session-history";
+import { accountConfig, accountMailConfig } from "./config";
+
+function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
+  const file = process.env.USEBYDEV_AUTH_DATABASE || join(process.cwd(), ".usebydev", "accounts", "auth.sqlite");
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const database = new DatabaseSync(file);
+  database.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  const mail = accountMailConfig();
+  const transport = mail && nodemailer.createTransport({
+    host: mail.host, port: mail.port, secure: mail.secure, requireTLS: mail.requireTLS, auth: mail.auth,
+    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
+  });
+
+  async function sendCode(email: string, subject: string, code: string) {
+    if (!mail || !transport) return;
+    try {
+      await transport.sendMail({
+        from: mail.from, to: email, subject,
+        text: `${subject}: ${code}\n\nThis code expires in 10 minutes. If you did not request it, you can ignore this message.`,
+      });
+    } catch {
+      console.error("Usebydev account email delivery failed. Check the SMTP service.");
+    }
+  }
+
+  async function sendNotice(userId: string, subject: string, text: string, delivery: "required" | "project") {
+    if (!mail || !transport) return;
+    try {
+      if (delivery === "project") {
+        const preferences = loadAccountNotificationPreferences(database, userId);
+        if (!preferences.emailProjects || inQuietHours(preferences)) return;
+      }
+      const recipient = database.prepare('SELECT email FROM "user" WHERE id = ? AND emailVerified = 1').get(userId);
+      if (typeof recipient?.email !== "string") return;
+      await transport.sendMail({ from: mail.from, to: recipient.email, subject, text });
+    } catch {
+      console.error("Usebydev could not deliver an account notification.");
+    }
+  }
+
+  const auth = betterAuth({
+    appName: "Usebydev",
+    baseURL: config.baseURL,
+    secret: config.secret,
+    database,
+    trustedOrigins: [config.baseURL],
+    disabledPaths: [
+      "/sign-in/email-otp", "/email-otp/create-verification-otp", "/email-otp/get-verification-otp", "/forget-password/email-otp",
+      "/request-password-reset", "/reset-password", "/change-email",
+    ],
+    advanced: {
+      useSecureCookies: !config.local,
+      ipAddress: { ipAddressHeaders: ["x-forwarded-for"] },
+    },
+    session: { expiresIn: 60 * 60 * 24 * 14, freshAge: 60 * 15, cookieCache: { enabled: false } },
+    rateLimit: { enabled: true, storage: "database", window: 60, max: 60, customRules: {
+      "/sign-up/email": { window: 60, max: 5 },
+      "/sign-in/email": { window: 60, max: 10 },
+      "/email-otp/request-password-reset": { window: 60, max: 5 },
+      "/email-otp/request-email-change": { window: 60, max: 5 },
+    } },
+    emailAndPassword: {
+      enabled: true, minPasswordLength: 12, maxPasswordLength: 128, requireEmailVerification: true,
+      autoSignIn: false, revokeSessionsOnPasswordReset: true,
+    },
+    emailVerification: { sendOnSignUp: true },
+    user: {
+      additionalFields: { platformRole: { type: "string", input: false, required: false, defaultValue: "member" } },
+      deleteUser: { enabled: true },
+    },
+    plugins: [
+      accountSessionManagement(database),
+      emailOTP({
+        overrideDefaultEmailVerification: true, expiresIn: 600, allowedAttempts: 5, storeOTP: "hashed",
+        disableSignUp: true, changeEmail: { enabled: true, verifyCurrentEmail: true },
+        async sendVerificationOTP({ email, otp, type }) {
+          if (type === "sign-in") return;
+          const subject = type === "forget-password" ? "Reset your Usebydev password" : type === "change-email"
+            ? "Confirm your new Usebydev email" : "Verify your Usebydev email";
+          await sendCode(email, subject, otp);
+        },
+      }),
+      twoFactor({ issuer: "Usebydev" }),
+      accountAudit(database, mail ? (userId, action) => sendNotice(userId, `Usebydev security: ${action}`,
+        `${action} on your Usebydev account. Review your account and signed-in devices at ${config.baseURL}/settings/security.`, "required") : undefined),
+      accountNotifications(database),
+      accountSupport(database),
+    ],
+  });
+  return { auth, database, sendNotice };
+}
+
+let ready: Promise<ReturnType<typeof initialiseAuth>> | undefined;
+
+function accountServices() {
+  const config = accountConfig();
+  if (!config) return;
+  ready ??= (async () => {
+    const services = initialiseAuth(config);
+    const { auth, database } = services;
+    try {
+      const migration = await getMigrations(auth.options);
+      await migration.runMigrations();
+      initialiseSessionHistory(database);
+      initialiseAccountAudit(database);
+      initialiseNotifications(database);
+      initialiseSupport(database);
+      return services;
+    } catch (error) {
+      database.close();
+      throw error;
+    }
+  })().catch((error: unknown) => {
+    ready = undefined;
+    throw error;
+  });
+  return ready;
+}
+
+export async function usebydevAuth() {
+  return (await accountServices())?.auth;
+}
+
+export async function notifyProjectPublished(headers: Headers, title: string) {
+  if (!accountMailConfig()) return;
+  const services = await accountServices();
+  const session = await services?.auth.api.getSession({ headers });
+  if (session) await services?.sendNotice(session.user.id, "Website published on Usebydev",
+    `Your website “${title}” was published. You can manage it from your Usebydev project.`, "project");
+}

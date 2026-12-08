@@ -1,0 +1,14 @@
+html:has(> body > .project-route),
+body:has(> .project-route),
+.project-route {
+  overscroll-behavior: none;
+}
+
+.project-route :where(.project-activity-scroll, .demo-chat-thread, .project-preview-native, .project-preview-viewport,
+  .project-code-sidebar, .project-code-asset, .sidebar) {
+  overscroll-behavior: none;
+}
+
+.project-route :where(.project-activity-scroll, .demo-chat-thread, .project-preview-native) {
+  scrollbar-gutter: stable;
+}

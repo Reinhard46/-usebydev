@@ -1,0 +1,37 @@
+.github-picker {
+  color-scheme: light;
+  --bg: #fff;
+  --rail: #fff;
+  --surface: #fff;
+  --line: #d8dee9;
+  --text: #1b2334;
+  --muted: #536077;
+  --accent: #143be2;
+  --selected: #e8edff;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 2rem 1rem;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.github-picker-content { width: min(100%, 28rem); }
+.github-picker-heading { margin-bottom: 1.5rem; text-align: center; }
+.github-picker-marks { display: flex; justify-content: center; align-items: center; gap: .7rem; margin: 0 auto 1.25rem; }
+.github-picker-marks > svg:nth-child(2) { color: var(--muted); }
+.github-picker-marks img { border-radius: 14px; background: #eaf0ff; }
+.github-picker-heading h1 { font-size: clamp(1.5rem, 5vw, 1.875rem); font-weight: 700; letter-spacing: -.035em; line-height: 1.2; }
+.github-picker-heading p { margin-top: .6rem; color: var(--muted); }
+.github-picker-card { padding: clamp(1rem, 4vw, 1.4rem); border: 1px solid var(--line); border-radius: 16px; background: #f7f9ff; }
+.github-picker-card h2 { font-size: 1rem; font-weight: 650; }
+.github-picker-card p { color: var(--muted); font-size: .9rem; line-height: 1.55; overflow-wrap: anywhere; }
+.github-picker-actions { display: grid; gap: .7rem; justify-items: start; }
+.github-picker-actions .settings-detail-field { width: 100%; margin-top: 0; }
+.github-picker-actions .github-picker-primary { background: var(--accent); border-color: var(--accent); color: white; }
+.github-picker .secondary:hover:where(:enabled, a):not(.github-picker-primary) { background: var(--selected); }
+.github-picker .github-picker-primary:hover { background: #1031bf; }
+.github-picker a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.github-picker .secondary:disabled { opacity: .6; }
+.github-installations { display: flex; flex-wrap: wrap; gap: 8px; }
+.github-installations a[aria-current] { background: var(--selected); }

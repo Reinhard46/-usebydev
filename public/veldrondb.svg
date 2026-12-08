@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="130 60 764 760" width="64" height="64" role="img" aria-labelledby="title desc">
+  <title id="title">VeldronDB clean isometric database stack icon</title>
+  <desc id="desc">A transparent SVG icon showing only the central isometric database stack, with external side network arms and nodes removed.</desc>
+  <defs>
+    <linearGradient id="plateTop" x1="204" y1="120" x2="820" y2="478" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2CFFD2"/>
+      <stop offset="0.45" stop-color="#1DDC85"/>
+      <stop offset="1" stop-color="#1396FF"/>
+    </linearGradient>
+    <linearGradient id="plateMid" x1="260" y1="300" x2="760" y2="650" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1BAF93"/>
+      <stop offset="0.55" stop-color="#136C65"/>
+      <stop offset="1" stop-color="#102B56"/>
+    </linearGradient>
+    <linearGradient id="plateLow" x1="290" y1="420" x2="735" y2="725" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0E685F"/>
+      <stop offset="1" stop-color="#091932"/>
+    </linearGradient>
+    <linearGradient id="leftFace" x1="210" y1="300" x2="512" y2="570" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#102E4A"/>
+      <stop offset="1" stop-color="#06131F"/>
+    </linearGradient>
+    <linearGradient id="rightFace" x1="820" y1="300" x2="512" y2="570" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0D4E6F"/>
+      <stop offset="1" stop-color="#071422"/>
+    </linearGradient>
+    <filter id="softShadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="20" stdDeviation="18" flood-color="#02100C" flood-opacity="0.45"/>
+    </filter>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.08 0 0 0 0 1 0 0 0 0 0.62 0 0 0 0.65 0" result="colored"/>
+      <feMerge>
+        <feMergeNode in="colored"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="topDiamondClip">
+      <path d="M512 116 L826 298 L512 480 L198 298 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Clean center-only isometric database stack. External side arms, nodes, and surrounding marks removed. -->
+  <g id="veldrondb-clean-stack">
+    <!-- Bottom slab -->
+    <g filter="url(#softShadow)">
+      <path d="M304 532 L512 412 L720 532 L512 652 Z" fill="url(#plateLow)" stroke="#1FE37E" stroke-width="5" opacity="0.98"/>
+      <path d="M304 532 L512 652 L512 715 L304 595 Z" fill="#061522" stroke="#0B514B" stroke-width="4"/>
+      <path d="M720 532 L512 652 L512 715 L720 595 Z" fill="#071E32" stroke="#107B73" stroke-width="4"/>
+      <path d="M376 575 L512 654 L648 575" fill="none" stroke="#38FFD3" stroke-width="5" opacity="0.34"/>
+      <path d="M426 604 L512 654 L598 604" fill="none" stroke="#36A3FF" stroke-width="4" opacity="0.4"/>
+    </g>
+
+    <!-- Middle slab -->
+    <g filter="url(#softShadow)">
+      <path d="M254 426 L512 277 L770 426 L512 575 Z" fill="url(#plateMid)" stroke="#2CFFD2" stroke-width="6"/>
+      <path d="M254 426 L512 575 L512 646 L254 497 Z" fill="url(#leftFace)" stroke="#0E7769" stroke-width="5"/>
+      <path d="M770 426 L512 575 L512 646 L770 497 Z" fill="url(#rightFace)" stroke="#1BA8AE" stroke-width="5"/>
+      <path d="M324 466 L512 575 L700 466" fill="none" stroke="#CFFFF1" stroke-width="5" opacity="0.22"/>
+      <path d="M374 494 L512 575 L650 494" fill="none" stroke="#1FE37E" stroke-width="5" opacity="0.34"/>
+      <path d="M424 523 L512 575 L600 523" fill="none" stroke="#36A3FF" stroke-width="4" opacity="0.35"/>
+    </g>
+
+    <!-- Top slab with a V-shaped data channel -->
+    <g filter="url(#softShadow)">
+      <path d="M198 298 L512 480 L512 557 L198 375 Z" fill="url(#leftFace)" stroke="#0E7769" stroke-width="6"/>
+      <path d="M826 298 L512 480 L512 557 L826 375 Z" fill="url(#rightFace)" stroke="#1BA8AE" stroke-width="6"/>
+      <path d="M512 116 L826 298 L512 480 L198 298 Z" fill="url(#plateTop)" stroke="#CFFFF1" stroke-width="7"/>
+      <g clip-path="url(#topDiamondClip)" opacity="0.48">
+        <path d="M234 298 L512 459 L790 298" fill="none" stroke="#071B28" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
+        <path d="M274 268 L512 406 L750 268" fill="none" stroke="#CFFFF1" stroke-width="5" opacity="0.34"/>
+        <path d="M316 241 L512 354 L708 241" fill="none" stroke="#08263A" stroke-width="9" opacity="0.30"/>
+        <path d="M246 328 L512 482 L778 328" fill="none" stroke="#1FE37E" stroke-width="5" opacity="0.35"/>
+      </g>
+      <path d="M350 249 L430 249 L512 366 L594 249 L674 249 L512 430 Z" fill="#071A27" opacity="0.88"/>
+      <path d="M350 249 L430 249 L512 366 L594 249 L674 249" fill="none" stroke="#D8FFF4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.72"/>
+      <path d="M412 302 L462 302 L512 374 L562 302 L612 302" fill="none" stroke="#2CFFD2" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+      <path d="M379 402 L512 480 L645 402" fill="none" stroke="#071A27" stroke-width="14" stroke-linecap="round" opacity="0.30"/>
+    </g>
+
+    <!-- Subtle database data ticks on the slab faces only -->
+    <g stroke-linecap="round" opacity="0.82">
+      <path d="M263 377 L355 430" stroke="#2CFFD2" stroke-width="8"/>
+      <path d="M316 408 L397 455" stroke="#1FE37E" stroke-width="6" opacity="0.62"/>
+      <path d="M373 441 L442 481" stroke="#36A3FF" stroke-width="6" opacity="0.54"/>
+      <path d="M761 377 L669 430" stroke="#2CFFD2" stroke-width="8"/>
+      <path d="M708 408 L627 455" stroke="#1FE37E" stroke-width="6" opacity="0.62"/>
+      <path d="M651 441 L582 481" stroke="#36A3FF" stroke-width="6" opacity="0.54"/>
+    </g>
+  </g>
+</svg>

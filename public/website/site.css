@@ -1,0 +1,91 @@
+body.website-export { margin: 0; }
+.website-export .project-demo-site *, .website-export .project-demo-site *::before, .website-export .project-demo-site *::after { box-sizing: border-box; }
+:where(.website-export .project-demo-site) :is(h1, h2, p, ul, fieldset) { margin: 0; }
+:where(.website-export .project-demo-site) :is(button, fieldset, svg) { vertical-align: middle; }
+:where(.website-export .project-demo-site) button { padding: 0; border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; }
+.website-export .project-demo-site [hidden] { display: none; }
+
+.project-demo-site {
+  container-type: inline-size;
+  --site-ink: #232a3b;
+  --site-paper: #f9f9fb;
+  --site-soft: #e7eaf8;
+  --site-action: #303e79;
+  min-height: 100%;
+  background: var(--site-paper);
+  color: var(--site-ink);
+  font-family: "Inter Variable", system-ui, sans-serif;
+  color-scheme: light;
+}
+
+.project-demo-site[data-demo="booking"] { --site-paper: #fffaf5; --site-ink: #352a24; --site-soft: #f2ddd0; --site-action: #704735; }
+.project-demo-site[data-demo="vehicles"] { --site-paper: #f5f5f0; --site-ink: #182527; --site-soft: #dce7e3; --site-action: #245356; }
+.project-demo-site[data-device="mobile"] { max-width: 390px; margin-inline: auto; border-radius: 16px; overflow: clip; box-shadow: 0 10px 50px #0005; }
+.preview-site-header { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px clamp(16px, 5cqw, 60px); border-bottom: 1px solid var(--site-soft); }
+.preview-site-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.preview-site-brand span { display: grid; flex: none; place-items: center; width: 32px; height: 32px; background: var(--site-soft); border-radius: 50%; color: var(--site-action); }
+.preview-site-brand strong { overflow-wrap: anywhere; font-size: .9375rem; }
+.preview-site-header button { display: flex; align-items: center; gap: 6px; color: var(--site-action); font-size: .8125rem; font-weight: 650; }
+.preview-site-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .72fr); align-items: center; gap: 22px; min-height: clamp(360px, 61dvh, 760px); padding: 32px clamp(16px, 5cqw, 60px); background: linear-gradient(130deg, var(--site-paper), var(--site-soft)); }
+.preview-site-heading { font: 500 clamp(2.225rem, 6.5cqw, 5rem)/1.02 Georgia, serif; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; }
+.preview-site-hero p { margin: 17px 0 22px; font-size: clamp(.875rem, 2.15cqw, 1.05rem); line-height: 1.6; overflow-wrap: anywhere; }
+.preview-site-hero button { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; max-width: 100%; padding: 9px 13px; border-radius: 7px; color: #fff; background: var(--site-action); font-size: .875rem; font-weight: 650; }
+.preview-site-hero button:hover { filter: brightness(1.14); }
+.project-demo-site :focus-visible { outline-color: #2f84ba; }
+.preview-site-feature { display: grid; gap: 10px; align-self: center; min-width: 0; padding: clamp(12px, 3cqw, 32px); background: var(--site-paper); border: 1px solid color-mix(in srgb, var(--site-soft), var(--site-action) 15%); border-radius: 14px; box-shadow: 0 17px 42px #0001; color: var(--site-action); }
+.preview-site-feature span { min-width: 0; border-top: 1px solid var(--site-soft); padding-top: 7px; font-size: .8125rem; line-height: 1.35; overflow-wrap: anywhere; }
+.project-demo-site[data-salon="true"] .preview-site-hero {
+  grid-template-columns: minmax(0, 1fr) minmax(0, .92fr);
+  gap: clamp(22px, 5cqw, 70px);
+  padding-block: clamp(28px, 5cqw, 72px);
+}
+.preview-site-photo {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  max-height: 570px;
+  border-radius: 8px;
+  background: var(--site-soft);
+}
+.preview-site-photo img { object-fit: cover; object-position: center 56%; }
+.project-demo-site[data-demo="vehicles"] .preview-site-hero {
+  grid-template-columns: minmax(0, .68fr);
+  color: #fff;
+  background: linear-gradient(90deg, #14262ceb, #14262c66 62%, #14262c16), url("/vehicle-preview.webp") right center / cover no-repeat #355359;
+}
+.project-demo-site[data-demo="vehicles"] .preview-site-hero button { background: #d2eee4; color: #142c29; }
+.preview-site-content { padding: 26px clamp(16px, 5cqw, 60px) 38px; background: var(--site-paper); }
+.preview-site-section-title { font: 500 clamp(1.65rem, 3.2cqw, 2.6rem) Georgia, serif; margin-bottom: 14px; }
+.preview-site-content ul { list-style: disc; padding-left: 18px; font-size: .9375rem; }
+.preview-site-content:has([data-website-choice]) > .preview-site-empty { display: none; }
+.preview-site-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; }
+.preview-site-cards button { display: flex; align-items: center; gap: 8px; min-width: 0; border-radius: 8px; padding: 12px 10px; text-align: left; background: var(--site-soft); font-size: .8125rem; }
+.preview-site-cards button[aria-pressed="true"] { background: var(--site-action); color: #fff; }
+.preview-site-cards svg { flex: none; }
+.preview-site-cards svg:last-child { margin-left: auto; }
+.preview-site-selection { margin-top: 12px; font-size: .8125rem; }
+.preview-salon-services { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 172px), 1fr)); gap: 12px; }
+.preview-salon-services button { display: grid; gap: 6px; align-content: start; padding: clamp(13px, 2cqw, 24px); border: 1px solid var(--site-soft); border-radius: 8px; text-align: left; }
+.preview-salon-services button:hover, .preview-salon-services button[aria-pressed="true"] { border-color: var(--site-action); background: var(--site-soft); }
+.preview-salon-services span { font-size: .875rem; line-height: 1.5; }
+.preview-salon-services small { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 5px; color: var(--site-action); font-size: .75rem; font-weight: 650; }
+.preview-booking-panel { min-width: 0; margin-top: 24px; padding: 10px 14px 14px; border: 1px solid var(--site-soft); border-radius: 8px; }
+.preview-booking-panel legend { padding-inline: 5px; font-weight: 650; }
+.preview-booking-times { display: flex; flex-wrap: wrap; gap: 8px; }
+.preview-booking-times button { min-height: 36px; padding: 5px 10px; border: 1px solid var(--site-soft); border-radius: 6px; font-size: .875rem; }
+.preview-booking-times button:hover { border-color: var(--site-action); }
+.preview-booking-times button[aria-pressed="true"] { background: var(--site-action); color: #fff; }
+.standalone-project-preview .project-demo-site { min-height: 100dvh; display: flex; flex-direction: column; }
+.standalone-project-preview :is(.preview-site-header, .preview-site-hero, .preview-site-content, .preview-site-footer) { padding-inline: max(clamp(16px, 5cqw, 60px), calc((100% - 1280px) / 2)); }
+.standalone-project-preview .preview-site-content { padding-block: 38px 52px; }
+.preview-site-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: auto; padding-block: 18px; border-top: 1px solid var(--site-soft); }
+.preview-site-footer div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
+.preview-site-footer span, .preview-site-footer button { color: var(--site-action); font-size: .8125rem; }
+@container (max-width: 520px) {
+  .preview-site-hero, .project-demo-site[data-demo="vehicles"] .preview-site-hero, .project-demo-site[data-salon="true"] .preview-site-hero { grid-template-columns: minmax(0, 1fr); }
+  .project-demo-site[data-demo="vehicles"] .preview-site-hero { background-image: linear-gradient(90deg, #14262cdb, #14262c70), url("/vehicle-preview.webp"); }
+  .preview-site-feature { display: none; }
+  .preview-site-photo { aspect-ratio: 4 / 3; }
+}
+
