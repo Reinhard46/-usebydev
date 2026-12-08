@@ -22,3 +22,12 @@
 .app-select-menu [role="option"]:is(:hover, [data-active="true"]) { background: var(--hover, var(--line)); }
 .app-select-menu [role="option"][aria-disabled="true"] { opacity: .6; cursor: default; background: transparent; }
 .app-select-menu [role="option"] svg { flex: none; }
+.app-select-field[data-within-workspace] { position: relative; }
+.app-select-field[data-within-workspace] .app-select-menu {
+  position: absolute;
+  z-index: 1;
+  inset: calc(100% + 6px) 0 auto;
+}
+.app-select-field[data-within-workspace] .app-select-menu[data-side="above"] {
+  inset: auto 0 calc(100% + 6px);
+}

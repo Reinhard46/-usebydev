@@ -7,7 +7,7 @@ import "./app-select.css";
 
 type Option<Value extends string> = { value: Value; label: string; disabled?: boolean };
 
-export default function AppSelect<Value extends string>({ id, label, value, options, onChange, disabled, describedBy }: {
+export default function AppSelect<Value extends string>({ id, label, value, options, onChange, disabled, describedBy, withinWorkspace = false }: {
   id?: string;
   label: string;
   value: Value;
@@ -15,6 +15,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
   onChange: (value: Value) => void;
   disabled?: boolean;
   describedBy?: string;
+  withinWorkspace?: boolean;
 }) {
   const listId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -28,8 +29,13 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
     const button = trigger.current;
     const list = menu.current;
     if (!open || !button || !list) return;
-    list.showPopover();
+    if (disabled) {
+      setOpen(false);
+      return;
+    }
+    if (!withinWorkspace) list.showPopover();
     const owner = button.closest("dialog[open], .workspace, .project-editor");
+    const toolbar = withinWorkspace ? owner?.querySelector(":scope > .topbar") : undefined;
     const viewport = window.visualViewport;
 
     function place() {
@@ -37,7 +43,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
       const rect = button.getBoundingClientRect();
       const bounds = owner?.getBoundingClientRect();
       const gap = 6;
-      const top = Math.max((viewport?.offsetTop ?? 0) + gap, (bounds?.top ?? 0) + gap);
+      const top = Math.max((viewport?.offsetTop ?? 0) + gap, (bounds?.top ?? 0) + gap, (toolbar?.getBoundingClientRect().bottom ?? 0) + gap);
       const left = Math.max((viewport?.offsetLeft ?? 0) + gap, (bounds?.left ?? 0) + gap);
       const right = Math.min((viewport?.offsetLeft ?? 0) + (viewport?.width ?? document.documentElement.clientWidth), bounds?.right ?? Infinity) - gap;
       const bottom = Math.min((viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight), bounds?.bottom ?? Infinity) - gap;
@@ -45,14 +51,18 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
         setOpen(false);
         return;
       }
-      const width = Math.min(Math.max(rect.width, 160), right - left);
       const below = bottom - rect.bottom - gap;
       const above = rect.top - top - gap;
       const flip = below < Math.min(240, list.scrollHeight) && above > below;
-      list.style.width = `${width}px`;
-      list.style.left = `${Math.max(left, Math.min(rect.left, right - width))}px`;
       list.style.maxHeight = `${Math.max(0, Math.min(260, flip ? above : below))}px`;
-      list.style.top = `${flip ? rect.top - gap - list.offsetHeight : rect.bottom + gap}px`;
+      if (withinWorkspace) {
+        list.dataset.side = flip ? "above" : "below";
+      } else {
+        const width = Math.min(Math.max(rect.width, 160), right - left);
+        list.style.width = `${width}px`;
+        list.style.left = `${Math.max(left, Math.min(rect.left, right - width))}px`;
+        list.style.top = `${flip ? rect.top - gap - list.offsetHeight : rect.bottom + gap}px`;
+      }
     }
 
     function dismissOutside(event: Event) {
@@ -70,7 +80,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
     viewport?.addEventListener("resize", place);
     viewport?.addEventListener("scroll", place);
     return () => {
-      list.hidePopover();
+      if (!withinWorkspace) list.hidePopover();
       observer.disconnect();
       document.removeEventListener("pointerdown", dismissOutside, true);
       document.removeEventListener("focusin", dismissOutside);
@@ -79,7 +89,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
     };
-  }, [open]);
+  }, [open, disabled, withinWorkspace]);
 
   useLayoutEffect(() => {
     const list = menu.current;
@@ -138,13 +148,15 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
     }
   }
 
-  return <span className="app-select-field">
+  const expanded = open && !disabled;
+  return <span className="app-select-field" data-within-workspace={withinWorkspace || undefined}>
     <button ref={trigger} id={id} type="button" className="app-select" role="combobox" aria-label={label} aria-describedby={describedBy}
-      aria-controls={listId} aria-expanded={open} aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
+      aria-controls={listId} aria-expanded={expanded} aria-activedescendant={expanded && active >= 0 ? `${listId}-${active}` : undefined}
       disabled={disabled} onClick={() => open ? setOpen(false) : show()} onKeyDown={handleKey}>
       <span className="app-select-value">{options[selected]?.label ?? "Choose an option"}</span><ChevronDown size={15} aria-hidden="true" />
     </button>
-    <span ref={menu} popover="manual" className="app-select-menu" id={listId} role="listbox" aria-label={label}>
+    <span ref={menu} popover={withinWorkspace ? undefined : "manual"} hidden={withinWorkspace ? !expanded : undefined}
+      className="app-select-menu" id={listId} role="listbox" aria-label={label}>
       {options.map((option, index) => <span key={option.value} id={`${listId}-${index}`} role="option"
         aria-selected={selected === index} aria-disabled={option.disabled || undefined} data-active={active === index}
         onPointerDown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}

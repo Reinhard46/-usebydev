@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useAccountSession } from "../auth/client";
 import type { Project } from "../build/project-data";
 import AppSelect from "../ui/app-select";
@@ -44,10 +44,12 @@ function useSupportResource<Data>(path: string | undefined, revision: number) {
     async function load() {
       if (loading) return;
       loading = true;
-      setError(undefined);
       try {
         const data = await supportRequest<Data>(resource, { signal: controller.signal });
-        if (!controller.signal.aborted) setSnapshot({ path: resource, data, updatedAt: new Date() });
+        if (!controller.signal.aborted) {
+          setSnapshot({ path: resource, data, updatedAt: new Date() });
+          setError(undefined);
+        }
       } catch (failure) {
         if (!controller.signal.aborted) setError({ path: resource, message: failure instanceof Error ? failure.message : "Support could not be loaded." });
       } finally {
@@ -68,6 +70,10 @@ function useSupportResource<Data>(path: string | undefined, revision: number) {
   return {
     snapshot: snapshot?.path === path ? snapshot : undefined,
     error: error?.path === path ? error?.message : undefined,
+    accept(resource: string, data: Data) {
+      setSnapshot({ path: resource, data, updatedAt: new Date() });
+      setError(undefined);
+    },
   };
 }
 
@@ -76,14 +82,14 @@ function TicketList({ tickets, asTeam = false, selected, disabled, onOpen }: {
   asTeam?: boolean;
   selected?: SelectedTicket;
   disabled: boolean;
-  onOpen: (selected: SelectedTicket) => void;
+  onOpen: (selected: SelectedTicket, trigger: HTMLButtonElement) => void;
 }) {
   const dates = workspaceDateFormatter({ dateStyle: "medium", timeStyle: "short" });
   return <ul className="support-ticket-list">
     {tickets.map((ticket) => <li key={ticket.id}>
       <button type="button" className="support-ticket" disabled={disabled}
         aria-pressed={selected?.id === ticket.id && selected.asTeam === asTeam}
-        onClick={() => onOpen({ id: ticket.id, asTeam })}>
+        onClick={(event) => onOpen({ id: ticket.id, asTeam }, event.currentTarget)}>
         <span className="support-ticket-label">
           <strong>{ticket.subject}</strong>
           <small>{["requester" in ticket && ticket.requester, ticket.project?.name].filter(Boolean).join(" · ") || "General support"}</small>
@@ -116,10 +122,13 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
   const ticketRequest = useRef<string | undefined>(undefined);
   const replyRequest = useRef<string | undefined>(undefined);
   const threadHeading = useRef<HTMLHeadingElement>(null);
+  const ticketsHeading = useRef<HTMLHeadingElement>(null);
+  const threadOpener = useRef<HTMLElement | null>(null);
   const inbox = useSupportResource<SupportInbox>(signedIn ? "" : undefined, revision);
   const thread = useSupportResource<SupportThread>(signedIn && selected ? `/${selected.id}` : undefined, revision);
   const threadId = thread.snapshot?.data.ticket.id;
   const dates = workspaceDateFormatter({ dateStyle: "medium", timeStyle: "short" });
+  const syncTime = workspaceDateFormatter({ hour: "2-digit", minute: "2-digit" });
   const usableProjects = projects?.filter(({ id, name }) => id.trim() && id.length <= supportProjectIdLimit && name.trim()) ?? [];
   const related = usableProjects.find(({ id }) => id === projectId);
   const formEnabled = signedIn && !pending;
@@ -129,6 +138,7 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
     function openLinkedTicket() {
       const id = window.location.hash.slice("#ticket-".length);
       if (window.location.hash.startsWith("#ticket-") && supportTicketIdPattern.test(id)) {
+        threadOpener.current = null;
         setSelected({ id, asTeam: false });
         setReply("");
         setReplyError("");
@@ -142,14 +152,40 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
 
   useEffect(() => {
     if (threadId) threadHeading.current?.focus();
-  }, [threadId]);
+  }, [threadId, selected?.asTeam]);
 
-  function openTicket(ticket?: SelectedTicket) {
+  function openTicket(ticket: SelectedTicket, trigger?: HTMLElement) {
+    if (ticket.id === selected?.id && ticket.asTeam === selected.asTeam) {
+      threadHeading.current?.focus();
+      return;
+    }
     if (window.location.hash.startsWith("#ticket-")) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    threadOpener.current = trigger ?? null;
     setSelected(ticket);
     setReply("");
     setReplyError("");
     replyRequest.current = undefined;
+  }
+
+  function closeTicket() {
+    if (window.location.hash.startsWith("#ticket-")) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    setSelected(undefined);
+    const opener = threadOpener.current;
+    (opener?.isConnected ? opener : ticketsHeading.current)?.focus();
+    threadOpener.current = null;
+  }
+
+  function applySavedThread(saved: SupportThread, own: boolean) {
+    const { ticket } = saved;
+    thread.accept(`/${ticket.id}`, saved);
+    const current = inbox.snapshot?.data;
+    if (current) {
+      const tickets = own || current.tickets.some(({ id }) => id === ticket.id)
+        ? [ticket, ...current.tickets.filter(({ id }) => id !== ticket.id)] : current.tickets;
+      const teamTickets = current.teamTickets?.map((entry) => entry.id === ticket.id ? { ...ticket, requester: entry.requester } : entry);
+      inbox.accept("", { tickets, teamTickets });
+    }
+    setRevision((value) => value + 1);
   }
 
   function changeDraft() {
@@ -166,7 +202,7 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
     setNotice("");
     try {
       ticketRequest.current ??= crypto.randomUUID();
-      const { ticket } = await supportRequest<SupportThread>("/create", { body: {
+      const saved = await supportRequest<SupportThread>("/create", { body: {
         requestId: ticketRequest.current, subject, message,
         project: related ? { id: related.id, name: related.name.slice(0, supportProjectNameLimit) } : null,
       } });
@@ -175,8 +211,8 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
       setProjectId("");
       ticketRequest.current = undefined;
       setNotice("Ticket submitted.");
-      openTicket({ id: ticket.id, asTeam: false });
-      setRevision((value) => value + 1);
+      openTicket({ id: saved.ticket.id, asTeam: false });
+      applySavedThread(saved, true);
     } catch (error) {
       setSubmissionError(error instanceof Error ? error.message : "Your ticket couldn’t be submitted. Try again.");
     } finally {
@@ -191,10 +227,10 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
     setReplyError("");
     try {
       replyRequest.current ??= crypto.randomUUID();
-      await supportRequest(`/${selected.id}/reply`, { body: { requestId: replyRequest.current, message: reply, asTeam: selected.asTeam } });
+      const saved = await supportRequest<SupportThread>(`/${selected.id}/reply`, { body: { requestId: replyRequest.current, message: reply, asTeam: selected.asTeam } });
       setReply("");
       replyRequest.current = undefined;
-      setRevision((value) => value + 1);
+      applySavedThread(saved, !selected.asTeam);
     } catch (error) {
       setReplyError(error instanceof Error ? error.message : "Your reply couldn’t be sent. Try again.");
     } finally {
@@ -205,34 +241,13 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
   const teamTickets = inbox.snapshot?.data.teamTickets;
   const ownTickets = inbox.snapshot?.data.tickets ?? [];
   const conversation = thread.snapshot?.data;
+  const signInDestination = selected ? `/settings/support#ticket-${selected.id}` : "/settings/support";
 
   return <div className="support-settings" data-page-reload-pending={loading || undefined}>
-    <section className="appearance-card support-card support-help" aria-labelledby="support-workspace-help">
-      <h2 id="support-workspace-help">Workspace help</h2>
-      <div className="support-help-topics">
-        <details>
-          <summary>Start or reopen a project</summary>
-          <p>Open Build to start a new project or choose one of your saved projects to continue working.</p>
-        </details>
-        <details>
-          <summary>Preview or publish a website</summary>
-          <p>Open the project in Build, review its preview, then use the project’s publish controls when it is ready.</p>
-        </details>
-        <details>
-          <summary>Restore a project backup</summary>
-          <p>Open Privacy &amp; Data to import a project backup file into this browser workspace.</p>
-        </details>
-      </div>
-      <div className="support-help-actions">
-        <Link className="secondary" href="/build">Open Build</Link>
-        <Link className="secondary" href="/settings/privacy">Privacy &amp; Data</Link>
-      </div>
-    </section>
-
-    <section className="appearance-card support-card" aria-labelledby="new-support-ticket">
+    <section className="appearance-card support-card support-new-ticket" aria-labelledby="new-support-ticket">
       <h2 id="new-support-ticket">New ticket</h2>
-      <p>Tell us what you need help with, such as a build, billing, or account access.</p>
-      <form className="support-form" aria-label="New ticket" onSubmit={(event) => void submitTicket(event)}>
+      <p>Describe your issue with billing, builds, account access, or anything else.</p>
+      <form className="support-form" aria-label="New ticket" noValidate onSubmit={(event) => void submitTicket(event)}>
         <div className="support-form-row">
           <div className="support-field">
             <label htmlFor={subjectId}>Subject</label><span aria-hidden="true">{subject.length}/{supportSubjectLimit}</span>
@@ -241,34 +256,34 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
           </div>
           <div className="support-field">
             <label htmlFor={projectFieldId}>Related project</label>
-            <AppSelect id={projectFieldId} label="Related project" value={related?.id ?? ""} disabled={!formEnabled}
+            <AppSelect id={projectFieldId} label="Related project" withinWorkspace value={related?.id ?? ""} disabled={!formEnabled || projects === undefined}
               onChange={(value) => { changeDraft(); setProjectId(value); }}
-              options={[{ value: "", label: "None" }, ...usableProjects.map(({ id, name }) => ({ value: id, label: name }))]} />
+              options={[{ value: "", label: "None" }, ...usableProjects.map(({ id, name }) => ({ value: id, label: `${name} · ${id.slice(0, 8)}` }))]} />
           </div>
         </div>
         <div className="support-field">
           <label htmlFor={messageId}>Message</label><span aria-hidden="true">{message.length}/{supportMessageLimit}</span>
           <textarea id={messageId} value={message} maxLength={supportMessageLimit} required disabled={!formEnabled}
-            placeholder="Tell us what happened, what you expected, and what you need." rows={6}
+            placeholder="Tell us what happened, what page you were on, what you expected, and what you need." rows={6}
             onChange={(event) => { changeDraft(); setMessage(event.target.value); }} />
         </div>
         <div className="support-form-footer">
           <p role="status" className="support-connection" data-connected={Boolean(inbox.snapshot && !inbox.error)}>
             {checking ? "Checking your sign-in…" : !signedIn ? "Sign in to submit a ticket."
               : inbox.error ? "Support connection interrupted." : inbox.snapshot
-                ? `Connected · synced ${dates.format(inbox.snapshot.updatedAt)}` : "Connecting to Support…"}
+                ? `Support connected · synced ${syncTime.format(inbox.snapshot.updatedAt)}` : "Connecting to Support…"}
           </p>
           {signedIn || checking ? <button type="submit" className="support-submit" disabled={!formEnabled || !subject.trim() || !message.trim()}>
             {pending === "ticket" ? "Submitting…" : "Submit ticket"}
-          </button> : <Link className="support-submit" href="/login?next=%2Fsettings%2Fsupport">Sign in</Link>}
+          </button> : <Link className="support-submit" href={`/login?next=${encodeURIComponent(signInDestination)}`}>Sign in</Link>}
         </div>
-        {notice && <p role="status">{notice}</p>}
+        <div role="status" className="support-feedback">{notice && <><Check size={16} aria-hidden="true" />{notice}</>}</div>
         {submissionError && <p role="alert" className="support-error">{submissionError}</p>}
       </form>
     </section>
 
     <section className="appearance-card support-card" aria-labelledby="your-support-tickets">
-      <h2 id="your-support-tickets">Your tickets</h2>
+      <h2 id="your-support-tickets" ref={ticketsHeading} tabIndex={-1}>Your tickets</h2>
       <p>Your conversations with the Usebydev team.</p>
       {inbox.error && <div className="support-retry"><p role="alert">{inbox.error}</p>
         <button type="button" className="secondary" onClick={() => setRevision((value) => value + 1)}>Retry loading tickets</button>
@@ -294,7 +309,7 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
     {signedIn && selected && <section className="appearance-card support-card support-thread" aria-labelledby="support-thread-heading">
       <div className="support-thread-heading">
         <h2 id="support-thread-heading" ref={threadHeading} tabIndex={-1}>{conversation?.ticket.subject ?? "Ticket conversation"}</h2>
-        <button type="button" className="secondary" disabled={Boolean(pending)} onClick={() => openTicket()}>Close ticket</button>
+        <button type="button" className="secondary" disabled={Boolean(pending)} onClick={closeTicket}>Close ticket</button>
       </div>
       {thread.error && <div className="support-retry"><p role="alert">{thread.error}</p>
         <button type="button" className="secondary" onClick={() => setRevision((value) => value + 1)}>Retry loading conversation</button>
@@ -309,7 +324,7 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
             <p>{entry.body}</p>
           </li>)}
         </ol>
-        <form className="support-form" aria-label="Reply to ticket" onSubmit={(event) => void submitReply(event)}>
+        <form className="support-form" aria-label="Reply to ticket" noValidate onSubmit={(event) => void submitReply(event)}>
           <div className="support-field">
             <label htmlFor={replyFieldId}>{selected.asTeam ? "Reply as Support" : "Reply"}</label>
             <span aria-hidden="true">{reply.length}/{supportMessageLimit}</span>
@@ -328,6 +343,28 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
         </div>
       </>}
     </section>}
+
+    <details className="support-help">
+      <summary>Workspace help</summary>
+      <div className="support-help-topics">
+        <details>
+          <summary>Start or reopen a project</summary>
+          <p>Open Build to start a new project or choose one of your saved projects to continue working.</p>
+        </details>
+        <details>
+          <summary>Preview or publish a website</summary>
+          <p>Open the project in Build, review its preview, then use the project’s publish controls when it is ready.</p>
+        </details>
+        <details>
+          <summary>Restore a project backup</summary>
+          <p>Open Privacy &amp; Data to import a project backup file into this browser workspace.</p>
+        </details>
+      </div>
+      <div className="support-help-actions">
+        <Link className="secondary" href="/build">Open Build</Link>
+        <Link className="secondary" href="/settings/privacy">Privacy &amp; Data</Link>
+      </div>
+    </details>
   </div>;
 }
 
