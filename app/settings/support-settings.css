@@ -40,7 +40,10 @@
   background: var(--inset);
   color: var(--text);
 }
-.support-field > :is(input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.support-field > :is(input, textarea):focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--muted) 70%, var(--line));
+  outline-offset: -1px;
+}
 .support-field > :is(input, textarea)::placeholder { color: var(--muted); }
 .support-field > input, .support-field .app-select { min-height: 38px; }
 .support-field > textarea { min-height: 7rem; resize: vertical; }
