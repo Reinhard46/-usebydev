@@ -1,0 +1,11 @@
+[Unit]
+Description=Check GitHub main for Usebydev releases
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=15s
+AccuracySec=2s
+Unit=usebydev-deploy.service
+
+[Install]
+WantedBy=timers.target

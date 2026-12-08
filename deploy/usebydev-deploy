@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 022
+
+base=/srv/usebydev
+releases=$base/releases
+state=/var/lib/usebydev-deploy
+builder=usebydev-build
+runtime=/opt/usebydev-node-v24.23.0/bin
+repository=https://github.com/Reinhard46/-usebydev.git
+archive=https://codeload.github.com/Reinhard46/-usebydev/tar.gz
+origin=http://127.0.0.1:3217
+
+exec 9<>"$base/.deploy.lock"
+flock -n 9 || exit 0
+
+revision=$(timeout 12s git ls-remote --exit-code "$repository" refs/heads/main | cut -f1)
+[[ $revision =~ ^[0-9a-f]{40}$ ]]
+active=$(readlink -f -- "$base/current")
+[[ $active == "$releases/"* && -f $active/.next/BUILD_ID ]]
+if [[ -f $active/.deploy-commit && $(<"$active/.deploy-commit") == "$revision" ]]; then
+  exit 0
+fi
+
+# Keep the working release available if a candidate fails, and retry it at most every five minutes.
+if [[ -f $state/failed ]] && read -r failed retry_at < "$state/failed" &&
+   [[ $failed == "$revision" && $retry_at =~ ^[0-9]+$ ]] && (( $(date +%s) < retry_at )); then
+  exit 0
+fi
+printf '%s %s\n' "$revision" "$(( $(date +%s) + 300 ))" > "$state/failed"
+
+# Leave enough space for the build, the running release, and a rollback.
+available=$(df -Pk "$releases" | awk 'NR == 2 {print $4}')
+if (( available < 1800000 )); then
+  echo "Deployment paused: less than 1.8 GB free on the release filesystem."
+  exit 1
+fi
+
+stage=$(mktemp -d "$releases/.github-build.XXXXXXXX")
+candidate=$releases/github-$revision
+link_dir=$(mktemp -d "$base/.deploy-link.XXXXXXXX")
+
+cleanup() {
+  if [[ -d $stage ]]; then rm -rf --one-file-system -- "$stage"; fi
+  if [[ -d $link_dir ]]; then rm -rf --one-file-system -- "$link_dir"; fi
+}
+trap cleanup EXIT
+
+switch_release() {
+  local target=$1 pointer=$2
+  ln -sfn -- "$target" "$link_dir/link" && mv -Tf -- "$link_dir/link" "$base/$pointer"
+}
+
+healthy() {
+  local release=$1 pid
+  for ((attempt = 0; attempt < 15; attempt++)); do
+    pid=$(systemctl show -p MainPID --value usebydev.service)
+    if [[ $pid =~ ^[1-9][0-9]*$ && $(readlink -f "/proc/$pid/cwd" 2>/dev/null) == "$release" ]] &&
+       curl -fsS --max-time 3 "$origin/settings/support" -o /dev/null 2>/dev/null &&
+       curl -fsS --max-time 3 "$origin/api/auth/availability" 2>/dev/null | grep -Eq '"configured"[[:space:]]*:[[:space:]]*true'; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+if [[ ! -d $candidate ]]; then
+  echo "Building $revision from GitHub main."
+  chown "$builder:$builder" "$stage"
+  # Package scripts and the Next.js build run without access to the app account or its runtime environment.
+  runuser -u "$builder" -- env -i HOME="$state/build" PATH="$runtime:/usr/bin:/bin" \
+    NEXT_TELEMETRY_DISABLED=1 NEXT_DEPLOYMENT_ID="$revision" \
+    bash -euo pipefail -c '
+      cd "$1"
+      curl --fail --silent --show-error --location --max-time 60 "$2" |
+        tar -xz --strip-components=1 --no-same-owner --no-same-permissions
+      npm ci --include=dev --no-audit --no-fund --prefer-offline
+      npm run build
+      test -s .next/BUILD_ID
+    ' build "$stage" "$archive/$revision"
+  [[ -d $stage/.next && ! -L $stage/.next && ! -L $stage/.next/BUILD_ID && ! -L $stage/.next/cache ]]
+  printf '%s\n' "$revision" > "$link_dir/commit"
+  mv -Tf -- "$link_dir/commit" "$stage/.deploy-commit"
+  chown -hR root:usebydev -- "$stage"
+  chmod 0750 "$stage"
+  install -d -o usebydev -g usebydev -m 0750 "$stage/.next/cache"
+  chown -hR usebydev:usebydev -- "$stage/.next/cache"
+  mv -T -- "$stage" "$candidate"
+fi
+
+[[ -s $candidate/.next/BUILD_ID && $(<"$candidate/.deploy-commit") == "$revision" ]]
+if ! switch_release "$candidate" current || ! systemctl restart usebydev.service || ! healthy "$candidate"; then
+  echo "Release $revision failed to start. Restoring $active."
+  switch_release "$active" current
+  systemctl restart usebydev.service
+  healthy "$active"
+  exit 1
+fi
+
+switch_release "$active" previous
+rm -f -- "$state/failed"
+echo "Deployed $revision and verified Support and account availability."
+
+# Keep the running release and one rollback. Legacy releases are outside this rotation.
+for old in "$releases"/github-*; do
+  [[ -d $old && ! -L $old && ${old##*/} =~ ^github-[0-9a-f]{40}$ ]] || continue
+  [[ $old == "$candidate" || $old == "$active" ]] && continue
+  [[ -f $old/.deploy-commit ]] && rm -rf --one-file-system -- "$old"
+done
