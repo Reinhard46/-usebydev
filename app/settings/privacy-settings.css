@@ -1,0 +1,100 @@
+.workspace-settings-page.privacy-page { width: min(100%, 780px); }
+.privacy-page .appearance-heading { padding-inline: .2rem; }
+.privacy-settings { --privacy-positive: light-dark(#1b6c4d, #a8dfbd); }
+.privacy-settings .privacy-card { min-width: 0; padding: var(--appearance-space, 1.25rem); }
+.privacy-card h3, .privacy-card .setting-label { font-size: .875rem; font-weight: 650; }
+.privacy-card .privacy-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .6rem 1.15rem;
+  padding-block: .85rem;
+}
+.privacy-card .privacy-row + .privacy-row { border-top: 1px solid var(--line); }
+.privacy-card .privacy-row:last-child { padding-bottom: 0; }
+.privacy-card > h2 + .privacy-row { padding-top: 0; }
+.privacy-card .privacy-card-description { margin-bottom: .1rem; }
+.privacy-card .privacy-row > .app-select-field { width: clamp(9rem, 17vw, 15.5rem); }
+.privacy-card .privacy-row > .secondary { white-space: nowrap; }
+.privacy-segments {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--inset);
+}
+.privacy-segments button {
+  padding: .36rem .8rem;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.privacy-segments button[aria-pressed="true"] { color: var(--text); background: var(--selected); }
+.privacy-segments button:not(:disabled):hover { color: var(--text); }
+.privacy-card .setting-row-text { align-items: start; padding: 0; gap: 1rem; }
+.privacy-card .setting-row-text small { margin-top: .25rem; font-size: .875rem; line-height: 1.6; }
+.privacy-card .setting-switch { width: 42px; height: 25px; border-radius: 30px; background: var(--selected); }
+.privacy-card .setting-switch::before { width: 17px; height: 17px; }
+.privacy-card .setting-toggle input:checked + .setting-switch { background: var(--selected); }
+.privacy-card .setting-toggle input:checked + .setting-switch::before { transform: translateX(17px); background: var(--privacy-positive); }
+.privacy-links, .privacy-cookie-actions { display: flex; gap: .5rem .9rem; flex-wrap: wrap; }
+.privacy-links { font-size: .8125rem; }
+.privacy-card :is(.privacy-links, .privacy-account-status) { margin-top: .6rem; }
+.privacy-links a, .privacy-account-status a, .privacy-directory a {
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.privacy-account-status button { margin-top: .45rem; }
+
+.privacy-cookie-panel {
+  padding: .9rem;
+  margin-block: 0 .7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--inset);
+}
+.privacy-cookie-panel > h3:focus { outline: none; }
+.privacy-cookie-panel .setting-row-text {
+  padding-block: .65rem;
+  border-bottom: 1px solid var(--line);
+}
+.privacy-cookie-panel .setting-row-text:first-of-type { margin-top: .25rem; }
+.privacy-cookie-actions { justify-content: flex-end; margin-top: .8rem; }
+.privacy-cookie-actions .privacy-cookie-save { color: var(--text); background: var(--selected); }
+.privacy-cookie-summary { border-top: 1px solid var(--line); padding-top: .75rem; }
+.privacy-cookie-summary ul { display: flex; flex-wrap: wrap; gap: .4rem; }
+.privacy-cookie-summary li {
+  padding: .16rem .52rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--inset);
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 650;
+}
+.privacy-cookie-summary li[data-enabled="true"] {
+  background: color-mix(in srgb, var(--surface), var(--privacy-positive) 12%);
+  color: var(--privacy-positive);
+}
+.privacy-cookie-summary .privacy-cookie-date { margin-top: .55rem; font-size: .775rem; }
+.privacy-directory { margin: 2rem auto; padding-inline: 1rem; }
+.privacy-directory .appearance-card { margin-top: .7rem; }
+.privacy-directory h1 { font-size: 1.3rem; font-weight: 700; overflow-wrap: anywhere; }
+.privacy-directory ul { margin-top: .75rem; display: grid; gap: .45rem; overflow-wrap: anywhere; }
+.privacy-directory-search { margin-block: .65rem; }
+.privacy-directory-search > div { margin-top: .35rem; display: flex; gap: .5rem; }
+.privacy-directory-search input {
+  min-width: 0;
+  flex: 1;
+  padding: .35rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--inset);
+}
+@media (max-width: 600px) {
+  .privacy-card .privacy-row { grid-template-columns: minmax(0, 1fr); }
+  .privacy-card .privacy-row > :is(.privacy-segments, .secondary) { justify-self: start; }
+  .privacy-card .privacy-row > .app-select-field { width: 100%; }
+}

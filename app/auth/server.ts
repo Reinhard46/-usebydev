@@ -10,6 +10,7 @@ import { accountNotifications, initialiseNotifications, loadAccountNotificationP
 import { inQuietHours } from "../settings/notification-preferences";
 import { accountSessionManagement } from "./account-session-management";
 import { accountSupport, initialiseSupport } from "./account-support";
+import { accountPrivacy, findPublicProfiles, initialisePrivacy, readPublicProfile } from "./account-privacy";
 import { initialiseSessionHistory } from "./session-history";
 import { accountConfig, accountMailConfig } from "./config";
 
@@ -98,6 +99,7 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
         `${action} on your Usebydev account. Review your account and signed-in devices at ${config.baseURL}/settings/security.`, "required") : undefined),
       accountNotifications(database),
       accountSupport(database),
+      accountPrivacy(database),
     ],
   });
   return { auth, database, sendNotice };
@@ -118,6 +120,7 @@ function accountServices() {
       initialiseAccountAudit(database);
       initialiseNotifications(database);
       initialiseSupport(database);
+      initialisePrivacy(database);
       return services;
     } catch (error) {
       database.close();
@@ -132,6 +135,16 @@ function accountServices() {
 
 export async function usebydevAuth() {
   return (await accountServices())?.auth;
+}
+
+export async function publicProfile(id: string) {
+  const services = await accountServices();
+  return services && readPublicProfile(services.database, id);
+}
+
+export async function searchPublicProfiles(name: string) {
+  const services = await accountServices();
+  return services ? findPublicProfiles(services.database, name) : [];
 }
 
 export async function notifyProjectPublished(headers: Headers, title: string) {

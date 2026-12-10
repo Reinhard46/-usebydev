@@ -3,13 +3,13 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { AccountSessionsSettings } from "../auth/account-sessions";
 import AppSelect from "../ui/app-select";
-import ProjectBackupControls from "../build/project-backup-controls";
 import AccountSecuritySettings from "./account-security-settings";
 import type { Project } from "../build/project-data";
 import type { ProfileDetails } from "./profile-details";
 import { settingsPageLabels } from "./settings-pages";
 import type { SettingsPage } from "./settings-pages";
 import NotificationSettings from "./notification-settings";
+import PrivacySettings from "./privacy-settings";
 import SupportSettings from "./support-settings";
 import type { WorkspaceNotifications } from "./use-workspace-notifications";
 import TeamSettings from "./team-settings";
@@ -25,7 +25,7 @@ const descriptions: Record<Exclude<AdditionalSection, "security">, string> = {
   audit: "Review account actions and project activity by date, action, or search term.",
   notifications: "Choose which alerts you receive and when you receive them.",
   support: "Contact the Usebydev team in-app. Replies appear here and in your notifications.",
-  privacy: "Manage copies of the project data saved in this browser.",
+  privacy: "Control how your profile is shared and manage your data, retention, and cookie preferences.",
   legal: "Find the legal documents available for this workspace.",
   "source-control": "Review the repositories linked to your projects.",
   region: "Choose a date and time format for workspace activity and chat.",
@@ -108,10 +108,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
       case "support":
         return <SupportSettings projects={projects} />;
       case "privacy":
-        return <SettingsCard title="Workspace data">
-          <p>Export a copy of your projects or add projects from a backup file. Your profile and projects are stored in this browser.</p>
-          {projects && <ProjectBackupControls projectCount={projects.length} onProjectsRestored={onProjectsRestored} />}
-        </SettingsCard>;
+        return <PrivacySettings projects={projects} onProjectsRestored={onProjectsRestored} />;
       case "legal":
         return <SettingsCard title="Workspace policies">
           <p>Site terms and a privacy policy are currently unavailable here.</p>
@@ -150,7 +147,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
     }
   }
 
-  return <main className={`appearance-page settings-detail-page workspace-settings-page workspace-detail-page${section === "support" ? " support-page" : ""}`} aria-labelledby="workspace-detail-title">
+  return <main className={`appearance-page settings-detail-page workspace-settings-page workspace-detail-page ${section}-page`} aria-labelledby="workspace-detail-title">
     <header className="appearance-heading">
       <h1 id="workspace-detail-title">{settingsPageLabels[section]}</h1>
       <p>{descriptions[section]}</p>
