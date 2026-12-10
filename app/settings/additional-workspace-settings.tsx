@@ -9,6 +9,7 @@ import type { ProfileDetails } from "./profile-details";
 import { settingsPageLabels } from "./settings-pages";
 import type { SettingsPage } from "./settings-pages";
 import NotificationSettings from "./notification-settings";
+import LegalSettings from "./legal-settings";
 import PrivacySettings from "./privacy-settings";
 import SupportSettings from "./support-settings";
 import type { WorkspaceNotifications } from "./use-workspace-notifications";
@@ -26,7 +27,7 @@ const descriptions: Record<Exclude<AdditionalSection, "security">, string> = {
   notifications: "Choose which alerts you receive and when you receive them.",
   support: "Contact the Usebydev team in-app. Replies appear here and in your notifications.",
   privacy: "Control how your profile is shared and manage your data, retention, and cookie preferences.",
-  legal: "Find the legal documents available for this workspace.",
+  legal: "Read Usebydev’s legal documents and check your Terms of Service acceptance.",
   "source-control": "Review the repositories linked to your projects.",
   region: "Choose a date and time format for workspace activity and chat.",
   billing: "Review usage for projects saved in this browser.",
@@ -110,10 +111,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
       case "privacy":
         return <PrivacySettings projects={projects} onProjectsRestored={onProjectsRestored} />;
       case "legal":
-        return <SettingsCard title="Workspace policies">
-          <p>Site terms and a privacy policy are currently unavailable here.</p>
-          <div className="workspace-detail-actions">{sectionButton("privacy", "View workspace data controls")}</div>
-        </SettingsCard>;
+        return <LegalSettings onOpenPrivacy={() => onOpenSection("privacy")} onOpenSupport={() => onOpenSection("support")} />;
       case "source-control": {
         const linked = projects?.filter((project) => Boolean(project.repository));
         return <SettingsCard title="GitHub repositories">

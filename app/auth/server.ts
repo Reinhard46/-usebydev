@@ -10,6 +10,7 @@ import { accountNotifications, initialiseNotifications, loadAccountNotificationP
 import { inQuietHours } from "../settings/notification-preferences";
 import { accountSessionManagement } from "./account-session-management";
 import { accountSupport, initialiseSupport } from "./account-support";
+import { accountLegal, initialiseLegal } from "./account-legal";
 import { accountPrivacy, findPublicProfiles, initialisePrivacy, readPublicProfile } from "./account-privacy";
 import { initialiseSessionHistory } from "./session-history";
 import { accountConfig, accountMailConfig } from "./config";
@@ -99,6 +100,7 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
         `${action} on your Usebydev account. Review your account and signed-in devices at ${config.baseURL}/settings/security.`, "required") : undefined),
       accountNotifications(database),
       accountSupport(database),
+      accountLegal(database),
       accountPrivacy(database),
     ],
   });
@@ -120,6 +122,7 @@ function accountServices() {
       initialiseAccountAudit(database);
       initialiseNotifications(database);
       initialiseSupport(database);
+      initialiseLegal(database);
       initialisePrivacy(database);
       return services;
     } catch (error) {
