@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { legalDocumentFromSlug, legalDocumentTitles } from "../../settings/legal-data";
+import { legalDocumentFromSlug, legalDocumentTitles, legalDraftIds } from "../../settings/legal-data";
 import { directPackageLicenses, publishedLegalDocuments } from "../../settings/legal-documents.server";
 import { legalSections } from "../legal-sections";
 import DocumentContents from "../document-contents";
@@ -72,7 +72,7 @@ export default async function LegalDocumentPage({ params }: Props) {
           <div><p className="legal-panel-label">Legal</p><h1 id="legal-document-title">{title}</h1></div>
         </div>
         {document && <p className="legal-document-version">Version {document.version}{id === "cookies" ? " · Informational" : ""}</p>}
-        {guide && <p className="legal-document-version">{id === "terms" || id === "privacy" ? "Draft · Pending approval" : "Product information · Official document awaiting publication"}</p>}
+        {guide && <p className="legal-document-version">{legalDraftIds.has(id) ? "Draft · Pending approval" : "Product information · Official document awaiting publication"}</p>}
       </header>
 
       <details className="legal-mobile-nav">

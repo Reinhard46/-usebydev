@@ -60,11 +60,48 @@ Use Support to contact the team if you believe a child has provided personal inf
 
 ## 12. Where to find updates
 Legal & Terms lists available documents and shows their version when published. This page will display the approved Usebydev Privacy Policy once it is available.`,
-  dpa: `## Account records and project files
-Usebydev stores account settings and support conversations for signed-in users. The builder saves workspace projects in the current browser. Publishing a website sends its published content to Usebydev so it can be served at the published link.
+  dpa: `## 1. Which data this addendum covers
+These proposed terms cover personal data the Usebydev operator handles on a customer’s behalf to provide the services covered by their agreement. In that role, the operator acts as a processor or subprocessor. The customer acts as a controller or as a processor authorised to give instructions for another controller.
 
-## Data requests
-Use Privacy & Data to export your account records and make a project backup. For deletion requests or a copy of the applicable Data Processing Addendum, contact Support.`,
+The Privacy Policy covers personal data the operator uses for its own purposes, such as managing customer accounts and handling support enquiries.
+
+## 2. How projects are handled
+Draft projects are saved in the customer’s browser. Publishing sends the content selected for publication to Usebydev so the server can store it and display the website to visitors with its link. The customer decides what to include and is responsible for having permission to publish it.
+
+| Processing detail | Proposed scope |
+| --- | --- |
+| Purpose and activities | Receive, store and serve the website content the customer chooses to publish. Investigate project issues when the customer asks for support and supplies relevant material. |
+| People and data involved | Individuals identified in content the customer submits, such as staff or people featured on a website. The data may include names, work contact details, images and text supplied by the customer. |
+| Duration | For the period needed to provide the agreed services, followed by the return and deletion schedule confirmed in the signed agreement. |
+
+## 3. Instructions, confidentiality and security
+The operator will follow the customer’s documented instructions, including for any transfers, unless the law requires other processing. It will tell the customer about that requirement before processing unless the law prohibits disclosure. If an instruction appears to breach applicable data protection law, the operator will tell the customer promptly.
+
+The customer is responsible for giving lawful instructions and providing any required notices to individuals. The operator will limit access to authorised people bound by confidentiality and maintain technical and organisational safeguards appropriate to the risks. The signed agreement will identify the safeguards that apply to the covered services.
+
+## 4. Providers and overseas processing
+The operator will obtain written authorisation before engaging a subprocessor. Where the customer gives general authorisation, the operator will give advance notice of additions or replacements and time to object on data protection grounds. The operator will require equivalent protections in writing and remain responsible to the customer for its subprocessors’ performance.
+
+Provider and processing location details belong in the agreed schedule. The customer may also connect services such as GitHub under its own account. The role of each provider depends on who engages it and what it does with the data.
+
+Before any restricted international transfer, the parties will document a lawful transfer mechanism and complete any required assessments and annexes. They will select the applicable safeguards based on the data flow and their roles.
+
+## 5. Requests, incidents and audits
+Taking account of the processing and information available, the operator will help the customer respond to requests from individuals and meet duties relating to security, impact assessments and regulator consultation.
+
+If the operator becomes aware of a breach involving covered personal data, it will notify the customer without undue delay and share information as it becomes available to help the customer respond.
+
+The operator will provide the information the customer reasonably needs to verify compliance and cooperate with audits and inspections by the customer or its appointed auditor. The parties will coordinate timing, confidentiality and access to protect other customers’ data.
+
+## 6. Returning and removing data
+Project backups in Privacy & Data export projects saved in the current browser. For copies held by Usebydev, including published website files, contact Support and provide the relevant project or published link.
+
+At the end of the covered services, the operator will return or delete covered personal data as the customer directs and delete remaining copies, except where the law requires retention. The signed agreement will set out the timing and how backups are handled.
+
+## 7. Approval and contact
+The effective agreement will identify the customer, the legal entity operating Usebydev, the covered services and an effective date. Once agreed, the addendum will govern any conflict with the main agreement about covered processing, subject to the precedence of applicable mandatory transfer clauses.
+
+Contact Usebydev Support for a data processing question, to discuss the applicable agreement, or to request provider and processing location details.`,
   subprocessors: `## Hosting
 Usebydev runs on Vultr infrastructure.
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BookOpen } from "lucide-react";
-import { legalDocumentHref, legalDocumentIds, legalDocumentTitles, loadLegalData } from "./legal-data";
+import { legalDocumentHref, legalDocumentIds, legalDocumentTitles, legalDraftIds, loadLegalData } from "./legal-data";
 import type { LegalDocumentCatalog } from "./legal-data";
 import { useTermsAcceptance } from "./use-terms-acceptance";
 import "./legal-settings.css";
@@ -42,7 +42,7 @@ export default function LegalSettings() {
         const label = legalDocumentTitles[id];
         const document = catalog?.published[id];
         const hasInventory = id === "licenses" && Boolean(catalog?.packages.length);
-        const hasDraft = (id === "terms" || id === "privacy") && Boolean(catalog) && !document;
+        const hasDraft = legalDraftIds.has(id) && Boolean(catalog) && !document;
         const acceptedAt = id === "terms" ? terms.acceptedAt : undefined;
         const description = document ? `Version ${document.version}` : hasInventory ? "Package license inventory" : "";
         const status = !catalog ? loadError ? "Unavailable" : "Loading"

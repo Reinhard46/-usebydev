@@ -10,6 +10,7 @@ export const legalDocumentTitles = {
 export type LegalDocumentId = keyof typeof legalDocumentTitles;
 
 export const legalDocumentIds = Object.keys(legalDocumentTitles) as LegalDocumentId[];
+export const legalDraftIds: ReadonlySet<LegalDocumentId> = new Set(["terms", "privacy", "dpa"]);
 
 const legalDocumentSlugs = {
   terms: "terms-of-service",
