@@ -285,6 +285,7 @@ html:has(.legal-document-page) { background: #f3f5f8; }
   scroll-margin-top: var(--legal-sticky-top);
   font-size: .9375rem;
   line-height: 1.75;
+  overflow-wrap: anywhere;
 }
 
 .legal-document-section h2 {
@@ -319,6 +320,12 @@ html:has(.legal-document-page) { background: #f3f5f8; }
 .legal-document-section > p,
 .legal-package-list pre {
   white-space: pre-wrap;
+}
+
+.legal-document-section :is(p, li, td) a:not([class]) {
+  color: var(--legal-accent);
+  text-decoration: underline;
+  text-underline-offset: .15em;
 }
 
 .legal-document-section ul:not(.legal-package-list) {

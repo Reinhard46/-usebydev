@@ -8,42 +8,71 @@ import { workspaceDateFormatter } from "./workspace-region";
 
 export const termsAcceptancePath = "/api/auth/workspace-legal/terms";
 
+type AcceptanceState = {
+  userId: string;
+  digest: string;
+  revision: number;
+} & ({ result: TermsAcceptance; error?: never } | { error: string; result?: never });
+
 export function useTermsAcceptance(digest: string | undefined, revision = 0) {
   const session = useAccountSession();
   const userId = session.data?.user.id;
-  const [acceptance, setAcceptance] = useState<{ userId: string; revision: number; result: TermsAcceptance }>();
-  const [failure, setFailure] = useState<{ userId: string; revision: number; digest: string; message: string }>();
+  const [acceptance, setAcceptance] = useState<AcceptanceState>();
 
   useEffect(() => {
     if (!userId || !digest) return;
-    const abort = new AbortController();
-    loadLegalData<TermsAcceptance>(termsAcceptancePath, "Could not check your terms acceptance.", { signal: abort.signal })
-      .then((result) => {
+    const key = { userId, digest, revision };
+    let request: AbortController | undefined;
+
+    async function checkAcceptance() {
+      request?.abort();
+      const abort = new AbortController();
+      request = abort;
+      try {
+        const result = await loadLegalData<TermsAcceptance>(termsAcceptancePath, "Could not check your terms acceptance.", { signal: abort.signal });
         if (abort.signal.aborted) return;
         if (result.digest !== digest) throw new Error("The terms have changed. Reload to review the current version.");
-        setAcceptance({ userId, revision, result });
-      })
-      .catch((error: Error) => {
-        if (!abort.signal.aborted) setFailure({ userId, revision, digest, message: error.message });
-      });
-    return () => abort.abort();
+        setAcceptance((current) => (
+          current?.userId === key.userId && current.digest === key.digest && current.revision === key.revision
+          && current.result?.acceptedAt && !result.acceptedAt ? current : { ...key, result }
+        ));
+      } catch (error) {
+        if (!abort.signal.aborted) {
+          setAcceptance({ ...key, error: error instanceof Error ? error.message : "Could not check your terms acceptance." });
+        }
+      }
+    }
+
+    function refreshOnFocus() {
+      if (document.visibilityState === "visible") void checkAcceptance();
+    }
+
+    void checkAcceptance();
+    window.addEventListener("focus", refreshOnFocus);
+    return () => {
+      request?.abort();
+      window.removeEventListener("focus", refreshOnFocus);
+    };
   }, [userId, digest, revision]);
 
-  const status = acceptance && acceptance.userId === userId && acceptance.revision === revision
-    && acceptance.result.digest === digest ? acceptance.result : undefined;
-  const error = failure && failure.userId === userId && failure.revision === revision && failure.digest === digest
-    ? failure.message : "";
+  const current = acceptance?.userId === userId && acceptance?.digest === digest && acceptance?.revision === revision
+    ? acceptance : undefined;
+  const status = current?.result;
 
   return {
     userId,
     checkingSession: session.isPending,
+    sessionError: session.error,
+    refetchSession: session.refetch,
     status,
-    error,
+    error: current?.error,
     acceptedAt: status?.acceptedAt
       ? workspaceDateFormatter({ dateStyle: "medium", timeStyle: "short" }).format(new Date(status.acceptedAt))
       : undefined,
     recordAcceptance(result: TermsAcceptance) {
-      if (userId && result.digest === digest) setAcceptance({ userId, revision, result });
+      if (userId && digest && result.digest === digest && result.acceptedAt) {
+        setAcceptance({ userId, digest, revision, result });
+      }
     },
   };
 }

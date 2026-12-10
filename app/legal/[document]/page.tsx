@@ -24,6 +24,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${legalDocumentTitles[id]} · usebydev.com` };
 }
 
+function DocumentInline({ text }: { text: string }) {
+  const tokens = text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^\s()]+\))/g);
+  return tokens.map((token, index) => {
+    if (index % 2 === 0) return token;
+    if (token.startsWith("`")) return <code key={index}>{token.slice(1, -1)}</code>;
+    if (token.startsWith("**")) return <strong key={index}>{token.slice(2, -2)}</strong>;
+    const link = /^\[([^\]]+)\]\(([^\s()]+)\)$/.exec(token);
+    if (!link) return token;
+    const [, label, href] = link;
+    const safeHref = /^(?:https?:\/\/|mailto:|#|\/(?![\/\\]))/i.test(href);
+    return safeHref ? <a key={index} href={href}>{label}</a> : label;
+  });
+}
+
 function DocumentBlock({ text }: { text: string }) {
   const lines = text.split("\n");
   const table = lines.map((line) => /^\s*\|(.+)\|\s*$/.exec(line)?.[1].split("|").map((cell) => cell.trim()));
@@ -32,19 +46,17 @@ function DocumentBlock({ text }: { text: string }) {
     && divider.every((cell) => /^:?-{3,}:?$/.test(cell))
     && rows.every((row) => row?.length === headers.length)) {
     return <table className="legal-document-table">
-      <thead><tr>{headers.map((cell, index) => <th key={index} scope="col">{cell}</th>)}</tr></thead>
+      <thead><tr>{headers.map((cell, index) => <th key={index} scope="col"><DocumentInline text={cell} /></th>)}</tr></thead>
       <tbody>{rows.map((row, index) => <tr key={index}>
-        {row.map((cell, column) => <td key={column}>{cell.split(/`([^`]+)`/).map((part, offset) =>
-          offset % 2 ? <code key={offset}>{part}</code> : part)}</td>)}
+        {row.map((cell, column) => <td key={column}><DocumentInline text={cell} /></td>)}
       </tr>)}</tbody>
     </table>;
   }
   const bullets = lines.map((line) => /^\s*[-*•]\s+(.+)$/.exec(line)?.[1]);
   if (bullets.every((bullet) => bullet !== undefined)) {
-    return <ul>{bullets.map((bullet, index) => <li key={index}>{bullet.split(/\*\*([^*]+)\*\*/).map((part, offset) =>
-      offset % 2 ? <strong key={offset}>{part}</strong> : part)}</li>)}</ul>;
+    return <ul>{bullets.map((bullet, index) => <li key={index}><DocumentInline text={bullet} /></li>)}</ul>;
   }
-  return <p>{text}</p>;
+  return <p><DocumentInline text={text} /></p>;
 }
 
 export default async function LegalDocumentPage({ params }: Props) {
@@ -57,7 +69,11 @@ export default async function LegalDocumentPage({ params }: Props) {
   const guide = document ? undefined : usebydevLegalGuides[id];
   const sections = legalSections(document?.text ?? guide ?? "");
   const contents: DocumentSectionLink[] = sections.map(({ id, title, blocks }) => ({ id, title, text: blocks.join("\n") }));
-  if (packages.length) contents.push({ id: "package-licenses", title: "Package licenses" });
+  if (packages.length) contents.push({
+    id: "package-licenses",
+    title: "Package licenses",
+    text: packages.map(({ name, license }) => `${name} ${license}`).join("\n"),
+  });
   if (id === "terms" && document) contents.push({ id: "accept-terms", title: "Terms acceptance" });
 
   return <div className="legal-document-layout">
@@ -71,8 +87,9 @@ export default async function LegalDocumentPage({ params }: Props) {
           <span className="legal-nav-icon"><Icon size={24} aria-hidden="true" /></span>
           <div><p className="legal-panel-label">Legal</p><h1 id="legal-document-title">{title}</h1></div>
         </div>
-        {document && <p className="legal-document-version">Version {document.version}{id === "cookies" ? " · Informational" : ""}</p>}
-        {guide && <p className="legal-document-version">{legalDraftIds.has(id) ? "Draft · Pending approval" : "Product information · Official document awaiting publication"}</p>}
+        {document && <p className="legal-document-version">Version {document.version}{id === "terms" ? " · Acceptance recorded per account" : ""}</p>}
+        {guide && <p className="legal-document-version">{legalDraftIds.has(id) ? "Draft · Awaiting approval" : "Provider overview · Official list awaiting publication"}</p>}
+        {packages.length > 0 && <p className="legal-document-version">{packages.length} direct dependencies in the current release</p>}
       </header>
 
       <details className="legal-mobile-nav">
@@ -107,7 +124,7 @@ export default async function LegalDocumentPage({ params }: Props) {
         <p>This document is awaiting publication in Usebydev. Contact Support for the applicable document.</p>
         <p><a className="legal-action" href="/settings/support">Contact Support</a></p>
       </section>}
-      {(guide || id === "cookies") && <section className="legal-document-section legal-guide-actions" aria-label="Privacy settings and support">
+      {(guide || id === "cookies") && <section className="legal-document-section legal-guide-actions" aria-label="Related actions">
         {id === "cookies"
           ? <a className="legal-action" href="/settings/privacy#cookie-preferences">Open cookie preferences</a>
           : <a className="legal-action" href="/settings/privacy">Open Privacy &amp; Data</a>}

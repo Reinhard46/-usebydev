@@ -1,26 +1,32 @@
 import type { LegalDocumentId } from "../settings/legal-data";
 
 export const usebydevLegalGuides: Partial<Record<LegalDocumentId, string>> = {
-  terms: `## 1. About the workspace
-Usebydev lets you create and edit projects, preview the result, and publish a website. Open Build to start a project or resume one you’ve saved.
+  terms: `## 1. The Usebydev service
+Usebydev is a workspace for creating, editing, previewing, and publishing projects. The draft below describes how the service works and the responsibilities involved in using it. The approved agreement will identify the operator, the parties it applies to, and when it comes into effect.
 
-## 2. Access and account settings
-Use Account & Security to manage your sign-in details and two-factor authentication. Sessions & sign-ins shows devices with access to your account.
+## 2. Accounts and workspace access
+Keep your account details current and use invitations to give other people access to your workspace. If you suspect that someone else has accessed your account, review active sessions in [Sessions & sign-ins](/settings/sessions) and contact [Support](/settings/support).
 
-## 3. Project files and backups
-The builder saves workspace projects in your current browser. You can export a backup or restore from a backup file through Privacy & Data.
+## 3. Project materials and generated output
+Use materials you have permission to upload, edit, and publish. Review generated code, text, and images before using them in a live project. Check whether any third-party libraries, fonts, images, or other materials carry their own licence terms.
 
-## 4. Publishing and sharing
-Preview your project before publishing it. Publishing sends the website files to Usebydev and creates an address you can share. Visitors with that address can open the published website.
+## 4. Saving, backing up, and publishing
+The builder saves workspace projects in your current browser. You can export a backup or restore from a backup file through [Privacy & Data](/settings/privacy). Publishing sends the selected website files to Usebydev so visitors can open the site at its published address. Review the preview before publishing, especially any material you intend to keep private.
 
-## 5. Connected services
-When you link a GitHub repository, you can manage the connection from the project. The provider’s own terms govern your use of its service.
+## 5. Responsible use
+Use the workspace in ways that respect other people’s rights and the security of their systems. The service is intended for lawful projects. Keep credentials and private data out of material you publish, and use [Support](/settings/support) to report misuse or a security concern.
 
-## 6. Help with your account or project
-Open a ticket in Support if you have a question about an account, project, or the applicable agreement. You can choose a related project when submitting your message.
+## 6. Linked repositories and external services
+Use your GitHub account to link repositories you are authorised to manage. You can manage the connection from the project. Check the provider’s separate terms and licence requirements when using its services.
 
-## 7. Publication and acceptance
-Legal & Terms shows the version of a document once it is published. The Terms acceptance control appears when approved Terms are available.`,
+## 7. Changes, plans, and service availability
+The approved agreement will cover changes to the service and explain any applicable fees, renewals, cancellations, and availability commitments. Use the terms for the version and plan that apply to your account when reviewing an offer.
+
+## 8. Leaving the service and resolving issues
+Export a backup of any browser projects you want to keep before clearing your browser data or closing your account. Use [Support](/settings/support) for help with published copies or a dispute. The approved agreement will specify how suspension, termination, liability, and disputes are handled.
+
+## 9. Reviewing and accepting a version
+[Legal & Terms](/settings/legal) displays the version available for review and shows acceptance for the signed-in account once the approved Terms of Service are published. Cookie choices are managed in [Privacy & Data](/settings/privacy#cookie-preferences).`,
   privacy: `## 1. Usebydev and how to reach us
 Usebydev provides a workspace for building, previewing, and publishing projects. Use the in-app Support page to contact the Usebydev team about your data. The operator’s legal name and privacy contact are pending confirmation.
 
@@ -50,7 +56,7 @@ Use Privacy & Data to save preferences for chat history and code snapshots. For 
 Usebydev provides account protections including two-factor authentication, active session management, sign-in rate limits, and an account audit log. Review your active devices in Sessions & sign-ins.
 
 ## 9. Managing and exporting your data
-You can update your profile, change cookie preferences, and download a JSON copy of your account records from Privacy & Data. Contact Support for help with access, correction, or deletion requests.
+You can update your profile and change cookie preferences. To export your account records, open [Privacy & Data](/settings/privacy), choose **Request export**, then **Download export** when it is available. Contact Support for help with access, correction, or deletion requests.
 
 ## 10. Raising a privacy concern
 To raise a privacy concern with the Usebydev team, open a ticket in Support. The approved policy will provide details of the relevant privacy contact and complaint channels.
@@ -102,12 +108,12 @@ At the end of the covered services, the operator will return or delete covered p
 The effective agreement will identify the customer, the legal entity operating Usebydev, the covered services and an effective date. Once agreed, the addendum will govern any conflict with the main agreement about covered processing, subject to the precedence of applicable mandatory transfer clauses.
 
 Contact Usebydev Support for a data processing question, to discuss the applicable agreement, or to request provider and processing location details.`,
-  subprocessors: `## Hosting
-Usebydev runs on Vultr infrastructure.
+  subprocessors: `## 1. Infrastructure
+Usebydev runs on Vultr infrastructure. The applicable provider schedule will identify the services used for customer processing, their locations, and any applicable transfer arrangements.
 
-## Optional source control
-The GitHub connector lets you link a repository to a project when you choose to connect it. You can manage that connection from the project’s GitHub menu.
+## 2. Services you connect
+The GitHub connector lets you link a repository you choose from your GitHub account. Manage the connection from the project’s GitHub menu. A service you connect under your own account may have its own terms and privacy notice.
 
-## Subprocessor details
-Contact Support for the applicable subprocessor list and details about the services used for your workspace.`,
+## 3. Provider enquiries
+Use [Support](/settings/support) to request the subprocessor schedule for your agreement or ask which services are used for your workspace. The [Data Processing Addendum](/legal/data-processing-addendum) explains how provider changes and overseas processing are addressed in the proposed agreement.`,
 };

@@ -40,6 +40,11 @@ export type LegalDocumentCatalog = {
   packages: { name: string; version: string; license: string; notices: { file: string; text: string }[] }[];
 };
 
+export type LegalDocumentSummary = {
+  documents: Partial<Record<LegalDocumentId, Omit<PublishedLegalDocument, "text">>>;
+  packageCount: number;
+};
+
 export type TermsAcceptance = {
   digest: string | null;
   acceptedAt: string | null;
