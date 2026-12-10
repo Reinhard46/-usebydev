@@ -2,10 +2,9 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import packageLock from "../../package-lock.json";
-import { legalDocumentTitles } from "./legal-data";
+import { legalDocumentIds } from "./legal-data";
 import type { LegalDocumentCatalog, LegalDocumentId } from "./legal-data";
 
-const documentIds = Object.keys(legalDocumentTitles) as LegalDocumentId[];
 const maximumFileSize = 512 * 1024;
 
 export function publishedLegalDocuments() {
@@ -18,7 +17,7 @@ export function publishedLegalDocuments() {
     if (!info.isFile() || info.size > maximumFileSize) return published;
     const data: Partial<Record<LegalDocumentId, { version?: unknown; text?: unknown }>> =
       JSON.parse(readFileSync(path, "utf8"));
-    for (const id of documentIds) {
+    for (const id of legalDocumentIds) {
       const document = data?.[id];
       if (typeof document?.version !== "string" || !document.version.trim() || document.version.length > 80
         || typeof document.text !== "string" || !document.text.trim()) continue;

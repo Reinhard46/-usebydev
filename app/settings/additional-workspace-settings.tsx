@@ -111,7 +111,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
       case "privacy":
         return <PrivacySettings projects={projects} onProjectsRestored={onProjectsRestored} />;
       case "legal":
-        return <LegalSettings onOpenPrivacy={() => onOpenSection("privacy")} onOpenSupport={() => onOpenSection("support")} />;
+        return <LegalSettings />;
       case "source-control": {
         const linked = projects?.filter((project) => Boolean(project.repository));
         return <SettingsCard title="GitHub repositories">
