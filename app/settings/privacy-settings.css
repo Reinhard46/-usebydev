@@ -56,36 +56,41 @@
 .privacy-account-status button { margin-top: .45rem; }
 
 .privacy-cookie-panel {
-  padding: .9rem;
-  margin-block: 0 .7rem;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--inset);
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--line);
 }
-.privacy-cookie-panel > h3:focus { outline: none; }
-.privacy-cookie-panel .setting-row-text {
-  padding-block: .65rem;
+.privacy-cookie-essential {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 1rem;
+  margin-top: .6rem;
+  padding-block: .85rem;
   border-bottom: 1px solid var(--line);
 }
-.privacy-cookie-panel .setting-row-text:first-of-type { margin-top: .25rem; }
-.privacy-cookie-actions { justify-content: flex-end; margin-top: .8rem; }
-.privacy-cookie-actions .privacy-cookie-save { color: var(--text); background: var(--selected); }
-.privacy-cookie-summary { border-top: 1px solid var(--line); padding-top: .75rem; }
-.privacy-cookie-summary ul { display: flex; flex-wrap: wrap; gap: .4rem; }
-.privacy-cookie-summary li {
-  padding: .16rem .52rem;
-  border: 1px solid var(--line);
+.privacy-cookie-essential h4 { font-size: .875rem; font-weight: 650; }
+.privacy-cookie-essential > span {
+  padding: .2rem .55rem;
   border-radius: 1rem;
-  background: var(--inset);
-  color: var(--muted);
+  background: color-mix(in srgb, var(--surface), var(--privacy-positive) 14%);
+  color: var(--privacy-positive);
   font-size: .75rem;
   font-weight: 650;
+  white-space: nowrap;
 }
-.privacy-cookie-summary li[data-enabled="true"] {
-  background: color-mix(in srgb, var(--surface), var(--privacy-positive) 12%);
-  color: var(--privacy-positive);
+.privacy-cookie-panel .setting-row-text {
+  padding-block: .85rem;
+  border-bottom: 1px solid var(--line);
 }
-.privacy-cookie-summary .privacy-cookie-date { margin-top: .55rem; font-size: .775rem; }
+.privacy-cookie-panel .setting-toggle input:not(:checked) + .setting-switch::before {
+  background: light-dark(#a85155, #efb8b9);
+}
+.privacy-cookie-panel .setting-toggle input:focus-visible + .setting-switch {
+  outline-color: light-dark(#226aca, #6caeff);
+}
+.privacy-cookie-actions { justify-content: flex-end; margin-top: .9rem; }
+.privacy-cookie-panel .privacy-cookie-date { margin-top: .7rem; font-size: .775rem; }
+.privacy-cookie-panel [role="alert"] { color: var(--error); }
 .privacy-directory { margin: 2rem auto; padding-inline: 1rem; }
 .privacy-directory .appearance-card { margin-top: .7rem; }
 .privacy-directory h1 { font-size: 1.3rem; font-weight: 700; overflow-wrap: anywhere; }

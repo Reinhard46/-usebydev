@@ -1,22 +1,22 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, X } from "lucide-react";
+import "./notification-switch-toast.css";
 
-export type SwitchConfirmation = {
+export type PreferenceConfirmation = {
   id: number;
-  label: string;
-  enabled: boolean;
-  input: HTMLInputElement;
+  message: string;
+  label?: string;
+  trigger: HTMLElement;
 };
 
 export default function NotificationSwitchToast({ confirmation, onDismiss }: {
-  confirmation: SwitchConfirmation;
+  confirmation: PreferenceConfirmation;
   onDismiss: (id: number) => void;
 }) {
-  const { id, label, enabled, input } = confirmation;
+  const { id, label, message, trigger } = confirmation;
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [copied, setCopied] = useState<"success" | "failure">();
-  const message = enabled ? "Turned on" : "Turned off";
   const copyLabel = copied === "success" ? "Copied" : copied === "failure" ? "Couldn’t copy. Try again" : "Copy confirmation";
 
   useEffect(() => {
@@ -26,13 +26,13 @@ export default function NotificationSwitchToast({ confirmation, onDismiss }: {
   }, [focused, hovered, id, onDismiss]);
 
   function dismiss() {
-    if (focused) input.focus({ preventScroll: true });
+    if (focused) trigger.focus({ preventScroll: true });
     onDismiss(id);
   }
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(`${label}: ${message.toLowerCase()}.`);
+      await navigator.clipboard.writeText(label ? `${label}: ${message.toLowerCase()}.` : message);
       setCopied("success");
     } catch {
       setCopied("failure");
@@ -48,7 +48,7 @@ export default function NotificationSwitchToast({ confirmation, onDismiss }: {
       dismiss();
     }}>
     <Check size={17} aria-hidden="true" />
-    <span className="notification-switch-toast-message" title={label}><span className="sr-only">{label}: </span>{message}</span>
+    <span className="notification-switch-toast-message" title={label}>{label && <span className="sr-only">{label}: </span>}{message}</span>
     <button type="button" className="icon-button" aria-label={copyLabel} title={copyLabel} onClick={() => void copy()}>
       {copied === "success" ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
     </button>

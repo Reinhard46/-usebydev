@@ -9,7 +9,7 @@ import { useAccountAvailability } from "../auth/availability";
 import type { Project } from "../build/project-data";
 import AppSelect from "../ui/app-select";
 import NotificationSwitchToast from "./notification-switch-toast";
-import type { SwitchConfirmation } from "./notification-switch-toast";
+import type { PreferenceConfirmation } from "./notification-switch-toast";
 import SettingSwitch from "./setting-switch";
 import type { SwitchKey, WorkspaceNotice } from "./notification-preferences";
 import type { WorkspaceNotifications } from "./use-workspace-notifications";
@@ -69,7 +69,7 @@ export default function NotificationSettings({ settings, projects, alertIds, onD
 }) {
   const availability = useAccountAvailability();
   const { preferences, busy, ready } = settings;
-  const [confirmations, setConfirmations] = useState<SwitchConfirmation[]>([]);
+  const [confirmations, setConfirmations] = useState<PreferenceConfirmation[]>([]);
   const nextConfirmation = useRef(0);
   const dismissConfirmation = useCallback((id: number) => {
     setConfirmations((items) => items.filter((item) => item.id !== id));
@@ -79,7 +79,7 @@ export default function NotificationSettings({ settings, projects, alertIds, onD
 
   async function changeSwitch(key: SwitchKey, label: string, enabled: boolean, input: HTMLInputElement) {
     if (!await settings.save(key, enabled)) return;
-    const confirmation = { id: ++nextConfirmation.current, label, enabled, input };
+    const confirmation = { id: ++nextConfirmation.current, label, message: enabled ? "Turned on" : "Turned off", trigger: input };
     setConfirmations((items) => [...items.slice(-2), confirmation]);
   }
 
