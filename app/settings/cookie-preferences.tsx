@@ -86,8 +86,12 @@ export default function CookiePreferences() {
   function change({ key, label }: Category, checked: boolean, trigger: HTMLInputElement) {
     const marketingTurnedOff = key === "doNotShare" && checked && effective.marketing;
     setDraft({ ...draft, [key]: checked, ...(marketingTurnedOff ? { marketing: false } : {}) });
-    const message = `${key === "doNotShare" ? "Sale and sharing opt-out" : label} turned ${checked ? "on" : "off"}`;
-    const confirmation = { id: ++nextConfirmation.current, message, trigger };
+    const confirmation = {
+      id: ++nextConfirmation.current,
+      label: key === "doNotShare" ? "Sale and sharing opt-out" : label,
+      message: checked ? "Turned on" : "Turned off",
+      trigger,
+    };
     setConfirmations((items) => [...items.slice(-2), confirmation]);
     setSaveStatus(undefined);
   }
