@@ -15,6 +15,10 @@
 .privacy-card > h2 + .privacy-row { padding-top: 0; }
 .privacy-card .privacy-card-description { margin-bottom: .1rem; }
 .privacy-card .privacy-row > .app-select-field { width: clamp(9rem, 17vw, 15.5rem); }
+.privacy-retention-row .app-select:is(:focus-visible, [aria-expanded="true"]) {
+  outline: 2px solid color-mix(in srgb, var(--muted) 70%, var(--line));
+  outline-offset: 1px;
+}
 .privacy-card .privacy-row > .secondary { white-space: nowrap; }
 .privacy-segments {
   display: flex;
