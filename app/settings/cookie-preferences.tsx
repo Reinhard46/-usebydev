@@ -31,13 +31,20 @@ function readRecord(): CookieRecord | undefined {
   } catch { /* Preference storage may be unavailable in this browser. */ }
 }
 
+function effectiveChoices(choices: Choices, gpc: boolean): Choices {
+  const doNotShare = choices.doNotShare || gpc;
+  return { ...choices, doNotShare, marketing: choices.marketing && !doNotShare };
+}
+
 export default function CookiePreferences() {
   const [record, setRecord] = useState<CookieRecord>();
   const [gpc, setGpc] = useState(false);
   const [ready, setReady] = useState(false);
+  const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Partial<Choices>>({});
-  const [saveError, setSaveError] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<"saved" | "rejected" | "failed">();
   const [confirmations, setConfirmations] = useState<PreferenceConfirmation[]>([]);
+  const manage = useRef<HTMLButtonElement>(null);
   const nextConfirmation = useRef(0);
   const dismissConfirmation = useCallback((id: number) => {
     setConfirmations((items) => items.filter((item) => item.id !== id));
@@ -61,30 +68,36 @@ export default function CookiePreferences() {
     doNotShare: record?.choices.doNotShare ?? false,
   };
   const choices = { ...saved, ...draft };
-  const optedOut = choices.doNotShare || gpc;
-  const effective = { ...choices, marketing: choices.marketing && !optedOut, doNotShare: optedOut };
+  const effective = effectiveChoices(choices, gpc);
+  const summary = effectiveChoices(saved, gpc);
   const dirty = categories.some(({ key }) => choices[key] !== saved[key]);
   const date = workspaceDateFormatter({ dateStyle: "short", timeStyle: "medium" });
   const reviewDate = workspaceDateFormatter({ dateStyle: "short" });
+  const savedDate = record && expiresAt !== undefined && !expired
+    ? `Recorded ${date.format(record.recordedAt)} · Review after ${reviewDate.format(expiresAt)}`
+    : "Save your choices to record them in this browser.";
+
+  function close() {
+    setOpen(false);
+    setConfirmations([]);
+    manage.current?.focus();
+  }
 
   function change({ key, label }: Category, checked: boolean, trigger: HTMLInputElement) {
     const marketingTurnedOff = key === "doNotShare" && checked && effective.marketing;
     setDraft({ ...draft, [key]: checked, ...(marketingTurnedOff ? { marketing: false } : {}) });
-    const messages = [
-      `${key === "doNotShare" ? "Sale and sharing opt-out" : label} turned ${checked ? "on" : "off"} · Save to apply`,
-      ...(marketingTurnedOff ? ["Marketing turned off · Save to apply"] : []),
-    ];
-    const feedback = messages.map((message) => ({ id: ++nextConfirmation.current, message, trigger }));
-    setConfirmations((items) => [...items, ...feedback].slice(-3));
-    setSaveError(false);
+    const message = `${key === "doNotShare" ? "Sale and sharing opt-out" : label} turned ${checked ? "on" : "off"}`;
+    const confirmation = { id: ++nextConfirmation.current, message, trigger };
+    setConfirmations((items) => [...items.slice(-2), confirmation]);
+    setSaveStatus(undefined);
   }
 
-  function save(trigger: HTMLButtonElement, optional?: boolean) {
+  function save(optional?: boolean) {
     const requested = optional === undefined ? choices : {
       ...choices, functional: optional, analytics: optional, marketing: optional,
     };
     const next = {
-      choices: { ...requested, marketing: requested.marketing && !optedOut },
+      choices: { ...requested, marketing: requested.marketing && !effective.doNotShare },
       recordedAt: Date.now(),
       version: policyVersion,
     };
@@ -92,43 +105,63 @@ export default function CookiePreferences() {
       localStorage.setItem(preferenceKey, JSON.stringify(next));
       setRecord(next);
       setDraft({});
-      setSaveError(false);
-      const message = optional === false ? "Non-essential cookies rejected" : "Cookie preferences saved";
-      setConfirmations([{ id: ++nextConfirmation.current, message, trigger }]);
+      setSaveStatus(optional === false ? "rejected" : "saved");
     } catch {
-      setSaveError(true);
+      setSaveStatus("failed");
     }
   }
 
-  return <section className="privacy-cookie-panel" aria-labelledby="privacy-cookie-title">
-    <h3 id="privacy-cookie-title">Cookie preferences</h3>
-    <p>Choose which optional cookies to allow in this browser. Changes take effect when you save.</p>
-    <div className="privacy-cookie-essential">
+  return <>
+    <div className="privacy-row">
       <div>
-        <h4>Essential</h4>
-        <p>Keeps you signed in, helps protect your account, and remembers your cookie choices.</p>
+        <h3>Cookie preferences</h3>
+        <p>Choose which optional cookies to allow in this browser.</p>
       </div>
-      <span>Always on</span>
+      <button ref={manage} type="button" className="secondary" aria-expanded={open} aria-controls="privacy-cookie-panel"
+        onClick={() => open ? close() : setOpen(true)}>Manage cookies</button>
     </div>
-    {categories.map((category) => <SettingSwitch key={category.key}
-      label={category.label} description={category.description} checked={effective[category.key]}
-      onChange={ready && !(category.key === "doNotShare" && gpc) && !(category.key === "marketing" && optedOut)
-        ? (checked, input) => change(category, checked, input)
-        : undefined} />)}
-    {gpc && <p>Your browser’s Global Privacy Control signal keeps the opt-out on and marketing off.</p>}
-    <p className="privacy-cookie-date">{dirty
-      ? "You have unsaved changes."
-      : record && expiresAt !== undefined && !expired
-        ? `Recorded ${date.format(record.recordedAt)} · Review after ${reviewDate.format(expiresAt)}`
-        : "Save your choices to record them in this browser."}</p>
-    <div className="privacy-cookie-actions">
-      <button className="secondary" type="button" disabled={!ready} onClick={(event) => save(event.currentTarget, false)}>Reject non-essential</button>
-      <button className="secondary" type="button" disabled={!ready} onClick={(event) => save(event.currentTarget, true)}>Accept all</button>
-      <button className="secondary" type="button" disabled={!ready} onClick={(event) => save(event.currentTarget)}>Save preferences</button>
-    </div>
-    {saveError && <p role="alert">This browser could not save your cookie preferences.</p>}
-    <ul className="notification-switch-toasts" aria-label="Cookie preference updates" aria-live="polite" aria-relevant="additions">
-      {confirmations.map((confirmation) => <NotificationSwitchToast key={confirmation.id} confirmation={confirmation} onDismiss={dismissConfirmation} />)}
-    </ul>
-  </section>;
+    {!open && <div className="privacy-cookie-summary">
+      <ul aria-label="Saved cookie preferences">
+        {categories.map(({ key, label }) => <li key={key} data-enabled={summary[key]}>
+          {key === "doNotShare" ? "Do not sell/share" : label}: {summary[key] ? "On" : "Off"}
+        </li>)}
+      </ul>
+      <p className="privacy-cookie-date">{dirty ? "You have unsaved changes." : savedDate}</p>
+    </div>}
+    <section id="privacy-cookie-panel" className="privacy-cookie-panel" aria-labelledby="privacy-cookie-title" hidden={!open}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        close();
+      }}>
+      <h3 id="privacy-cookie-title">Cookie preferences</h3>
+      <p>Changes take effect when you save.</p>
+      <div className="privacy-cookie-essential">
+        <div>
+          <h4>Essential</h4>
+          <p>Keeps you signed in, helps protect your account, and remembers your cookie choices.</p>
+        </div>
+        <span>Always on</span>
+      </div>
+      {categories.map((category) => <SettingSwitch key={category.key}
+        label={category.label} description={category.description} checked={effective[category.key]}
+        onChange={ready && !(category.key === "doNotShare" && gpc) && !(category.key === "marketing" && effective.doNotShare)
+          ? (checked, input) => change(category, checked, input)
+          : undefined} />)}
+      {gpc && <p>Your browser’s Global Privacy Control signal keeps the opt-out on and marketing off.</p>}
+      <p className="privacy-cookie-date">{dirty ? "You have unsaved changes." : savedDate}</p>
+      <div className="privacy-cookie-actions">
+        <button className="secondary" type="button" disabled={!ready} onClick={() => save(false)}>Reject non-essential</button>
+        <button className="secondary" type="button" disabled={!ready} onClick={() => save(true)}>Accept all</button>
+        <button className="secondary" type="button" disabled={!ready} onClick={() => save()}>Save preferences</button>
+      </div>
+      {saveStatus === "failed" && <p role="alert">This browser could not save your cookie preferences.</p>}
+      {saveStatus && saveStatus !== "failed" && <p role="status">
+        {saveStatus === "rejected" ? "Non-essential cookies rejected." : "Cookie preferences saved."}
+      </p>}
+      <ul className="notification-switch-toasts" aria-label="Cookie preference updates" aria-live="polite" aria-relevant="additions">
+        {confirmations.map((confirmation) => <NotificationSwitchToast key={confirmation.id} confirmation={confirmation} onDismiss={dismissConfirmation} />)}
+      </ul>
+    </section>
+  </>;
 }
