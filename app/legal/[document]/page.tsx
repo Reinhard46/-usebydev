@@ -1,27 +1,16 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { BookOpen, Cookie, FileText, Headphones, Scale, ScrollText, Server, ShieldCheck } from "lucide-react";
-import { legalDocumentFromSlug, legalDocumentHref, legalDocumentIds, legalDocumentTitles } from "../../settings/legal-data";
-import type { LegalDocumentId } from "../../settings/legal-data";
+import { legalDocumentFromSlug, legalDocumentTitles } from "../../settings/legal-data";
 import { directPackageLicenses, publishedLegalDocuments } from "../../settings/legal-documents.server";
 import { legalSections } from "../legal-sections";
 import DocumentContents from "../document-contents";
 import type { DocumentSectionLink } from "../document-contents";
+import { documentIcons, ReaderNavigation, ReaderRelatedLinks } from "../reader-navigation";
 import LegalTermsAcceptance from "../terms-acceptance";
 import { usebydevLegalGuides } from "../usebydev-legal-guides";
 
 type Props = { params: Promise<{ document: string }> };
-
-const documentIcons = {
-  terms: ScrollText,
-  privacy: ShieldCheck,
-  cookies: Cookie,
-  dpa: FileText,
-  subprocessors: Server,
-  licenses: Scale,
-};
 
 async function documentId(params: Props["params"]) {
   const { document } = await params;
@@ -35,25 +24,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${legalDocumentTitles[id]} · usebydev.com` };
 }
 
-function DocumentsNavigation({ current }: { current: LegalDocumentId }) {
-  return <nav aria-label="Legal documents">
-    <ul className="legal-nav-list">
-      {legalDocumentIds.map((id) => {
-        const Icon = documentIcons[id];
-        return <li key={id}><Link href={legalDocumentHref(id)} prefetch={false} aria-current={id === current ? "page" : undefined}>
-          <span className="legal-nav-icon"><Icon size={17} aria-hidden="true" /></span>
-          <span>{legalDocumentTitles[id]}</span>
-        </Link></li>;
-      })}
-    </ul>
-  </nav>;
-}
-
 function DocumentBlock({ text }: { text: string }) {
   const lines = text.split("\n");
   const bullets = lines.map((line) => /^\s*[-*•]\s+(.+)$/.exec(line)?.[1]);
   if (bullets.every((bullet) => bullet !== undefined)) {
-    return <ul>{bullets.map((bullet, index) => <li key={index}>{bullet}</li>)}</ul>;
+    return <ul>{bullets.map((bullet, index) => <li key={index}>{bullet.split(/\*\*([^*]+)\*\*/).map((part, offset) =>
+      offset % 2 ? <strong key={offset}>{part}</strong> : part)}</li>)}</ul>;
   }
   return <p>{text}</p>;
 }
@@ -73,23 +49,22 @@ export default async function LegalDocumentPage({ params }: Props) {
 
   return <div className="legal-document-layout">
     <aside className="legal-document-panel legal-document-navigation">
-      <p className="legal-panel-label">Legal documents</p>
-      <DocumentsNavigation current={id} />
+      <ReaderNavigation current={id} />
     </aside>
 
-    <main className="legal-document-panel legal-document-article">
+    <main key={id} className="legal-document-panel legal-document-article" aria-labelledby="legal-document-title" tabIndex={0}>
       <header className="legal-document-heading">
         <div className="legal-heading-title">
           <span className="legal-nav-icon"><Icon size={24} aria-hidden="true" /></span>
-          <div><p className="legal-panel-label">Legal</p><h1>{title}</h1></div>
+          <div><p className="legal-panel-label">Legal</p><h1 id="legal-document-title">{title}</h1></div>
         </div>
         {document && <p className="legal-document-version">Version {document.version}</p>}
-        {guide && <p className="legal-document-version">Product information · Official document awaiting publication</p>}
+        {guide && <p className="legal-document-version">{id === "terms" || id === "privacy" ? "Draft · Pending approval" : "Product information · Official document awaiting publication"}</p>}
       </header>
 
       <details className="legal-mobile-nav">
-        <summary>Legal documents</summary>
-        <DocumentsNavigation current={id} />
+        <summary>Browse documents and help</summary>
+        <ReaderNavigation current={id} />
       </details>
       {contents.length > 0 && <details className="legal-mobile-nav legal-mobile-contents">
         <summary>On this page</summary>
@@ -132,14 +107,7 @@ export default async function LegalDocumentPage({ params }: Props) {
         <p className="legal-panel-label">On this page</p>
         <DocumentContents sections={contents} />
       </>}
-      <p className="legal-panel-label">Quick links</p>
-      <nav aria-label="Quick links">
-        <ul className="legal-nav-list">
-          <li><a href="/settings/legal"><span className="legal-nav-icon"><BookOpen size={17} aria-hidden="true" /></span>Legal &amp; Terms</a></li>
-          <li><a href="/settings/privacy"><span className="legal-nav-icon"><ShieldCheck size={17} aria-hidden="true" /></span>Privacy &amp; Data</a></li>
-          <li><a href="/settings/support"><span className="legal-nav-icon"><Headphones size={17} aria-hidden="true" /></span>Contact Support</a></li>
-        </ul>
-      </nav>
+      <ReaderRelatedLinks current={id} />
     </aside>
   </div>;
 }

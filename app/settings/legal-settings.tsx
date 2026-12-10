@@ -42,9 +42,11 @@ export default function LegalSettings() {
         const label = legalDocumentTitles[id];
         const document = catalog?.published[id];
         const hasInventory = id === "licenses" && Boolean(catalog?.packages.length);
+        const hasDraft = (id === "terms" || id === "privacy") && Boolean(catalog) && !document;
         const acceptedAt = id === "terms" ? terms.acceptedAt : undefined;
         const description = document ? `Version ${document.version}` : hasInventory ? "Package license inventory" : "";
         const status = !catalog ? loadError ? "Unavailable" : "Loading"
+          : hasDraft ? "Draft"
           : !document && !hasInventory ? "Awaiting publication"
           : id !== "terms" ? "Current"
           : acceptedAt ? "Accepted"

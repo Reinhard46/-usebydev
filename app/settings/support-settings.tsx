@@ -349,15 +349,27 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
       <div className="support-help-topics">
         <details>
           <summary>Start or reopen a project</summary>
-          <p>Open Build to start a new project or choose one of your saved projects to continue working.</p>
+          <p id="start-a-project"><Link href="/build">Open Build</Link> to start a new project or choose one of your saved projects to continue working.</p>
         </details>
         <details>
           <summary>Preview or publish a website</summary>
-          <p>Open the project in Build, review its preview, then use the project’s publish controls when it is ready.</p>
+          <p id="publish-a-website">Open the project in Build, review its preview, then use the project’s publish controls when it is ready.</p>
         </details>
         <details>
           <summary>Restore a project backup</summary>
-          <p>Open Privacy &amp; Data to import a project backup file into this browser workspace.</p>
+          <p id="restore-a-backup">Open <Link href="/settings/privacy">Privacy &amp; Data</Link> and use Project backups to export or import a project backup file.</p>
+        </details>
+        <details>
+          <summary>Preview on a phone</summary>
+          <p id="preview-on-a-phone">Choose Mobile in the project editor to preview a smaller screen. To open a published website on a phone, use Website QR code and scan it with the phone’s camera.</p>
+        </details>
+        <details>
+          <summary>Open a project database</summary>
+          <p id="project-database">Open a project in Build and choose VeldronDB from its project tools to manage its database.</p>
+        </details>
+        <details>
+          <summary>Manage a project’s website address</summary>
+          <p id="project-domains">Open the project’s App hosting panel and choose Domains to review or update its website address.</p>
         </details>
       </div>
       <div className="support-help-actions">
