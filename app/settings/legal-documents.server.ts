@@ -2,13 +2,21 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import packageLock from "../../package-lock.json";
+import { cookiePolicy } from "./cookie-policy";
 import { legalDocumentIds } from "./legal-data";
-import type { LegalDocumentCatalog, LegalDocumentId } from "./legal-data";
+import type { LegalDocumentCatalog, LegalDocumentId, PublishedLegalDocument } from "./legal-data";
 
 const maximumFileSize = 512 * 1024;
 
+function publishedDocument(id: LegalDocumentId, version: string, text: string): PublishedLegalDocument {
+  const digest = createHash("sha256").update(JSON.stringify([id, version, text])).digest("hex");
+  return { version, text, digest };
+}
+
 export function publishedLegalDocuments() {
-  const published: LegalDocumentCatalog["published"] = {};
+  const published: LegalDocumentCatalog["published"] = {
+    cookies: publishedDocument("cookies", cookiePolicy.version, cookiePolicy.text),
+  };
   const path = process.env.USEBYDEV_LEGAL_DOCUMENTS_FILE;
   if (!path) return published;
 
@@ -22,8 +30,7 @@ export function publishedLegalDocuments() {
       if (typeof document?.version !== "string" || !document.version.trim() || document.version.length > 80
         || typeof document.text !== "string" || !document.text.trim()) continue;
       const { version, text } = document;
-      const digest = createHash("sha256").update(JSON.stringify([id, version, text])).digest("hex");
-      published[id] = { version, text, digest };
+      published[id] = publishedDocument(id, version, text);
     }
   } catch {
     console.error("Usebydev could not read its published legal documents.");

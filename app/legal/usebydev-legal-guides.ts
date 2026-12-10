@@ -60,14 +60,6 @@ Use Support to contact the team if you believe a child has provided personal inf
 
 ## 12. Where to find updates
 Legal & Terms lists available documents and shows their version when published. This page will display the approved Usebydev Privacy Policy once it is available.`,
-  cookies: `## Essential storage
-Usebydev uses essential cookies for account sign-in. The workspace also saves your cookie preferences in this browser so you can review them later.
-
-## Optional preferences
-Functional, Analytics, and Marketing choices are available under Manage cookies. Usebydev records the choices in this browser. No analytics or marketing trackers are currently connected.
-
-## Change your choices
-From Privacy & Data, open Manage cookies. Choose Accept all, Reject non-essential, or set each switch and click Save preferences. The panel also displays your Do not sell or share preference and applies the browser’s Global Privacy Control signal when it is available.`,
   dpa: `## Account records and project files
 Usebydev stores account settings and support conversations for signed-in users. The builder saves workspace projects in the current browser. Publishing a website sends its published content to Usebydev so it can be served at the published link.
 

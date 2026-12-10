@@ -26,6 +26,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function DocumentBlock({ text }: { text: string }) {
   const lines = text.split("\n");
+  const table = lines.map((line) => /^\s*\|(.+)\|\s*$/.exec(line)?.[1].split("|").map((cell) => cell.trim()));
+  const [headers, divider, ...rows] = table;
+  if (headers && divider && rows.length > 0 && divider.length === headers.length
+    && divider.every((cell) => /^:?-{3,}:?$/.test(cell))
+    && rows.every((row) => row?.length === headers.length)) {
+    return <table className="legal-document-table">
+      <thead><tr>{headers.map((cell, index) => <th key={index} scope="col">{cell}</th>)}</tr></thead>
+      <tbody>{rows.map((row, index) => <tr key={index}>
+        {row.map((cell, column) => <td key={column}>{cell.split(/`([^`]+)`/).map((part, offset) =>
+          offset % 2 ? <code key={offset}>{part}</code> : part)}</td>)}
+      </tr>)}</tbody>
+    </table>;
+  }
   const bullets = lines.map((line) => /^\s*[-*•]\s+(.+)$/.exec(line)?.[1]);
   if (bullets.every((bullet) => bullet !== undefined)) {
     return <ul>{bullets.map((bullet, index) => <li key={index}>{bullet.split(/\*\*([^*]+)\*\*/).map((part, offset) =>
@@ -58,7 +71,7 @@ export default async function LegalDocumentPage({ params }: Props) {
           <span className="legal-nav-icon"><Icon size={24} aria-hidden="true" /></span>
           <div><p className="legal-panel-label">Legal</p><h1 id="legal-document-title">{title}</h1></div>
         </div>
-        {document && <p className="legal-document-version">Version {document.version}</p>}
+        {document && <p className="legal-document-version">Version {document.version}{id === "cookies" ? " · Informational" : ""}</p>}
         {guide && <p className="legal-document-version">{id === "terms" || id === "privacy" ? "Draft · Pending approval" : "Product information · Official document awaiting publication"}</p>}
       </header>
 
@@ -94,8 +107,10 @@ export default async function LegalDocumentPage({ params }: Props) {
         <p>This document is awaiting publication in Usebydev. Contact Support for the applicable document.</p>
         <p><a className="legal-action" href="/settings/support">Contact Support</a></p>
       </section>}
-      {guide && <section className="legal-document-section legal-guide-actions" aria-label="Privacy settings and support">
-        <a className="legal-action" href="/settings/privacy">Open Privacy &amp; Data</a>
+      {(guide || id === "cookies") && <section className="legal-document-section legal-guide-actions" aria-label="Privacy settings and support">
+        {id === "cookies"
+          ? <a className="legal-action" href="/settings/privacy#cookie-preferences">Open cookie preferences</a>
+          : <a className="legal-action" href="/settings/privacy">Open Privacy &amp; Data</a>}
         <a className="legal-back" href="/settings/support">Contact Support</a>
       </section>}
 

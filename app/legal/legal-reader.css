@@ -293,8 +293,27 @@ html:has(.legal-document-page) { background: #f3f5f8; }
   line-height: 1.35;
 }
 
-.legal-document-section > :is(p, ul, .legal-terms-error) {
+.legal-document-section > :is(p, ul, table, .legal-terms-error) {
   margin-top: .8rem;
+}
+
+.legal-document-table {
+  width: 100%;
+  table-layout: fixed;
+  font-size: .8125rem;
+  line-height: 1.55;
+  text-align: start;
+}
+
+.legal-document-table :is(th, td) {
+  padding: .5rem;
+  border: 1px solid var(--legal-border);
+  vertical-align: top;
+}
+
+.legal-document-table th {
+  background: var(--legal-bg);
+  text-align: inherit;
 }
 
 .legal-document-section > p,

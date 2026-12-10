@@ -123,7 +123,7 @@ export default function CookiePreferences() {
   }
 
   return <>
-    <div className="privacy-row">
+    <div className="privacy-row" id="cookie-preferences">
       <div>
         <h3>Cookie preferences</h3>
         <p>Choose which optional cookies to allow in this browser.</p>
