@@ -9,9 +9,10 @@ export type PreferenceConfirmation = {
   trigger: HTMLElement;
 };
 
-export default function NotificationSwitchToast({ confirmation, onDismiss }: {
+export default function NotificationSwitchToast({ confirmation, onDismiss, autoDismiss = true }: {
   confirmation: PreferenceConfirmation;
   onDismiss: (id: number) => void;
+  autoDismiss?: boolean;
 }) {
   const { id, label, message, trigger } = confirmation;
   const [hovered, setHovered] = useState(false);
@@ -20,10 +21,10 @@ export default function NotificationSwitchToast({ confirmation, onDismiss }: {
   const copyLabel = copied === "success" ? "Copied" : copied === "failure" ? "Couldn’t copy. Try again" : "Copy confirmation";
 
   useEffect(() => {
-    if (hovered || focused) return;
+    if (!autoDismiss || hovered || focused) return;
     const timer = window.setTimeout(() => onDismiss(id), 5500);
     return () => window.clearTimeout(timer);
-  }, [focused, hovered, id, onDismiss]);
+  }, [autoDismiss, focused, hovered, id, onDismiss]);
 
   function dismiss() {
     if (focused) trigger.focus({ preventScroll: true });

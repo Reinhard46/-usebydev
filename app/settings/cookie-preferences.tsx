@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import NotificationSwitchToast from "./notification-switch-toast";
 import type { PreferenceConfirmation } from "./notification-switch-toast";
 import SettingSwitch from "./setting-switch";
@@ -45,10 +45,17 @@ export default function CookiePreferences() {
   const [saveStatus, setSaveStatus] = useState<"saved" | "rejected" | "failed">();
   const [confirmations, setConfirmations] = useState<PreferenceConfirmation[]>([]);
   const manage = useRef<HTMLButtonElement>(null);
+  const toastList = useRef<HTMLUListElement>(null);
   const nextConfirmation = useRef(0);
+  const latestConfirmationId = confirmations.at(-1)?.id;
   const dismissConfirmation = useCallback((id: number) => {
     setConfirmations((items) => items.filter((item) => item.id !== id));
   }, []);
+
+  useLayoutEffect(() => {
+    const list = toastList.current;
+    if (list && latestConfirmationId !== undefined) list.scrollTop = list.scrollHeight;
+  }, [latestConfirmationId]);
 
   useEffect(() => {
     setRecord(readRecord());
@@ -92,7 +99,7 @@ export default function CookiePreferences() {
       message: checked ? "Turned on" : "Turned off",
       trigger,
     };
-    setConfirmations((items) => [...items.slice(-2), confirmation]);
+    setConfirmations((items) => [...items, confirmation]);
     setSaveStatus(undefined);
   }
 
@@ -163,8 +170,10 @@ export default function CookiePreferences() {
       {saveStatus && saveStatus !== "failed" && <p role="status">
         {saveStatus === "rejected" ? "Non-essential cookies rejected." : "Cookie preferences saved."}
       </p>}
-      <ul className="notification-switch-toasts" aria-label="Cookie preference updates" aria-live="polite" aria-relevant="additions">
-        {confirmations.map((confirmation) => <NotificationSwitchToast key={confirmation.id} confirmation={confirmation} onDismiss={dismissConfirmation} />)}
+      <ul ref={toastList} className="notification-switch-toasts privacy-cookie-toasts" aria-label="Cookie preference updates"
+        aria-live="polite" aria-relevant="additions">
+        {confirmations.map((confirmation) => <NotificationSwitchToast key={confirmation.id} confirmation={confirmation}
+          onDismiss={dismissConfirmation} autoDismiss={false} />)}
       </ul>
     </section>
   </>;

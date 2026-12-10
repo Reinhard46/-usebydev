@@ -109,6 +109,13 @@
 .privacy-cookie-actions { justify-content: flex-end; margin-top: .9rem; }
 :is(.privacy-cookie-panel, .privacy-cookie-summary) .privacy-cookie-date { margin-top: .7rem; font-size: .775rem; }
 .privacy-cookie-panel [role="alert"] { color: var(--error); }
+.notification-switch-toasts.privacy-cookie-toasts:not(:empty) {
+  width: min(268px, calc(100vw - 28px));
+  max-height: 60dvh;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .privacy-directory { margin: 2rem auto; padding-inline: 1rem; }
 .privacy-directory .appearance-card { margin-top: .7rem; }
 .privacy-directory h1 { font-size: 1.3rem; font-weight: 700; overflow-wrap: anywhere; }
@@ -127,4 +134,5 @@
   .privacy-card .privacy-row { grid-template-columns: minmax(0, 1fr); }
   .privacy-card .privacy-row > :is(.privacy-segments, .secondary) { justify-self: start; }
   .privacy-card .privacy-row > .app-select-field { width: 100%; }
+  .notification-switch-toasts.privacy-cookie-toasts:not(:empty) { max-height: 40dvh; }
 }
