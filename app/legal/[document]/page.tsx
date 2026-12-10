@@ -2,16 +2,18 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowLeft, BookOpen, Cookie, FileText, Headphones, List, Scale, ScrollText, Server, ShieldCheck } from "lucide-react";
+import { ArrowLeft, BookOpen, Cookie, FileText, Headphones, Scale, ScrollText, Server, ShieldCheck } from "lucide-react";
 import { legalDocumentFromSlug, legalDocumentHref, legalDocumentIds, legalDocumentTitles } from "../../settings/legal-data";
 import type { LegalDocumentId } from "../../settings/legal-data";
 import { directPackageLicenses, publishedLegalDocuments } from "../../settings/legal-documents.server";
 import { legalSections } from "../legal-sections";
+import DocumentContents from "../document-contents";
+import type { DocumentSectionLink } from "../document-contents";
 import LegalTermsAcceptance from "../terms-acceptance";
+import { usebydevDataGuides } from "../usebydev-data-guides";
 import "../legal-reader.css";
 
 type Props = { params: Promise<{ document: string }> };
-type SectionLink = { id: string; title: string };
 
 const documentIcons = {
   terms: ScrollText,
@@ -48,16 +50,6 @@ function DocumentsNavigation({ current }: { current: LegalDocumentId }) {
   </nav>;
 }
 
-function ContentsNavigation({ sections, label }: { sections: SectionLink[]; label: string }) {
-  return <nav aria-label={label}>
-    <ul className="legal-nav-list legal-contents-list">
-      {sections.map(({ id, title }) => <li key={id}>
-        <a href={`#${id}`}><List size={16} aria-hidden="true" />{title}</a>
-      </li>)}
-    </ul>
-  </nav>;
-}
-
 function DocumentBlock({ text }: { text: string }) {
   const lines = text.split("\n");
   const bullets = lines.map((line) => /^\s*[-*•]\s+(.+)$/.exec(line)?.[1]);
@@ -74,8 +66,9 @@ export default async function LegalDocumentPage({ params }: Props) {
   const packages = id === "licenses" && !document ? directPackageLicenses() : [];
   const title = legalDocumentTitles[id];
   const Icon = documentIcons[id];
-  const sections = document ? legalSections(document.text) : [];
-  const contents: SectionLink[] = sections.map(({ id, title }) => ({ id, title }));
+  const guide = document ? undefined : usebydevDataGuides[id];
+  const sections = legalSections(document?.text ?? guide ?? "");
+  const contents: DocumentSectionLink[] = sections.map(({ id, title, blocks }) => ({ id, title, text: blocks.join("\n") }));
   if (packages.length) contents.push({ id: "package-licenses", title: "Package licenses" });
   if (id === "terms" && document) contents.push({ id: "accept-terms", title: "Terms acceptance" });
 
@@ -103,15 +96,16 @@ export default async function LegalDocumentPage({ params }: Props) {
             <div><p className="legal-panel-label">Legal</p><h1>{title}</h1></div>
           </div>
           {document && <p className="legal-document-version">Version {document.version}</p>}
+          {guide && <p className="legal-document-version">Product information · Policy awaiting publication</p>}
         </header>
 
         <details className="legal-mobile-nav">
           <summary>Legal documents</summary>
           <DocumentsNavigation current={id} />
         </details>
-        {contents.length > 0 && <details className="legal-mobile-nav">
+        {contents.length > 0 && <details className="legal-mobile-nav legal-mobile-contents">
           <summary>On this page</summary>
-          <ContentsNavigation sections={contents} label="On this page" />
+          <DocumentContents sections={contents} />
         </details>}
 
         {sections.map((section) => <section key={section.id} id={section.id} className="legal-document-section">
@@ -132,10 +126,14 @@ export default async function LegalDocumentPage({ params }: Props) {
           </ul>
         </section>}
 
-        {!document && !packages.length && <section className="legal-document-section">
+        {!document && !guide && !packages.length && <section className="legal-document-section">
           <h2>Awaiting publication</h2>
           <p>This document is awaiting publication in Usebydev. Contact Support for the applicable document.</p>
           <p><a className="legal-action" href="/settings/support">Contact Support</a></p>
+        </section>}
+        {guide && <section className="legal-document-section legal-guide-actions" aria-label="Privacy settings and support">
+          <a className="legal-action" href="/settings/privacy">Open Privacy &amp; Data</a>
+          <a className="legal-back" href="/settings/support">Contact Support</a>
         </section>}
 
         {id === "terms" && document && <LegalTermsAcceptance digest={document.digest} version={document.version} />}
@@ -144,7 +142,7 @@ export default async function LegalDocumentPage({ params }: Props) {
       <aside className="legal-document-panel legal-document-sidebar">
         {contents.length > 0 && <>
           <p className="legal-panel-label">On this page</p>
-          <ContentsNavigation sections={contents} label="On this page" />
+          <DocumentContents sections={contents} />
         </>}
         <p className="legal-panel-label">Quick links</p>
         <nav aria-label="Quick links">

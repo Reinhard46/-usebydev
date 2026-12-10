@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { legalDocumentHref } from "../settings/legal-data";
 import { supportTicketIdPattern } from "../settings/support-data";
 import { useAccountAvailability } from "./availability";
 import ChangeCredentials from "./change-credentials";
@@ -27,7 +28,8 @@ function settingsReturn() {
   if (!next) return "/build";
   const supportTicketPrefix = "/settings/support#ticket-";
   if (next.startsWith(supportTicketPrefix) && supportTicketIdPattern.test(next.slice(supportTicketPrefix.length))) return next;
-  const accountPages = ["/settings/security", "/settings/sessions", "/settings/audit", "/settings/support", "/settings/privacy", "/settings/legal"];
+  const accountPages = ["/settings/security", "/settings/sessions", "/settings/audit", "/settings/support", "/settings/privacy",
+    "/settings/legal", legalDocumentHref("terms")];
   return accountPages.includes(next) || /^\/projects\/[A-Za-z0-9_-]{1,128}$/.test(next) ? next : "/build";
 }
 
