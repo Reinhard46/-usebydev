@@ -16,9 +16,12 @@
 .privacy-card .privacy-card-description { margin-bottom: .1rem; }
 .privacy-card .privacy-row > .app-select-field { width: clamp(9rem, 17vw, 15.5rem); }
 .privacy-retention-row .app-select:is(:focus-visible, [aria-expanded="true"]) {
-  outline: 2px solid color-mix(in srgb, var(--muted) 70%, var(--line));
-  outline-offset: 1px;
+  border-color: light-dark(#226aca, #6caeff);
+  box-shadow: 0 0 0 2px light-dark(#226aca26, #6caeff33);
+  outline: 2px solid transparent;
+  outline-offset: 0;
 }
+.privacy-retention-row .app-select:is(:focus-visible, [aria-expanded="true"]) svg { color: light-dark(#226aca, #8dc1ff); }
 .privacy-card .privacy-row > .secondary { white-space: nowrap; }
 .privacy-segments {
   display: flex;
