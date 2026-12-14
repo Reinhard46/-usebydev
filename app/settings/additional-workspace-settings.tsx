@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { AccountSessionsSettings } from "../auth/account-sessions";
+import { GitHubMark } from "../github/mark";
 import AppSelect from "../ui/app-select";
 import AccountSecuritySettings from "./account-security-settings";
 import type { Project } from "../build/project-data";
@@ -28,6 +29,7 @@ const descriptions: Record<Exclude<AdditionalSection, "security">, string> = {
   support: "Contact the Usebydev team in-app. Replies appear here and in your notifications.",
   privacy: "Control how your profile is shared and manage your data, retention, and cookie preferences.",
   legal: "Read Usebydev’s legal documents and check your Terms of Service acceptance.",
+  connectors: "Link GitHub repositories and choose external APIs for your projects.",
   "source-control": "GitHub is optional. You can build, preview, and publish without it.",
   region: "Choose a date and time format for workspace activity and chat.",
   billing: "Review usage for projects saved in this browser.",
@@ -76,12 +78,13 @@ function DateAndRegionSettings() {
   </SettingsCard>;
 }
 
-export default function AdditionalWorkspaceSettings({ section, profile, projects, currentProjectId, onReturnToProject, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProfileSaved, onProjectsRestored }: {
+export default function AdditionalWorkspaceSettings({ section, profile, projects, currentProjectId, onReturnToProject, onManageGitHub, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProfileSaved, onProjectsRestored }: {
   section: AdditionalSection | "team";
   profile: ProfileDetails;
   projects: Project[] | undefined;
   currentProjectId?: string;
   onReturnToProject?: () => void;
+  onManageGitHub?: () => void;
   notificationSettings: WorkspaceNotifications;
   notificationIds: string[];
   onDismissNotification: (id: string) => void;
@@ -110,6 +113,26 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
         return <PrivacySettings projects={projects} onProjectsRestored={onProjectsRestored} />;
       case "legal":
         return <LegalSettings />;
+      case "connectors":
+        return <>
+          <SettingsCard title="GitHub">
+            <p>Paste a GitHub repository URL to link it to a project.</p>
+            <div className="workspace-detail-actions">
+              {onManageGitHub
+                ? <button type="button" className="secondary" aria-haspopup="dialog" onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  onManageGitHub();
+                }}>
+                  <GitHubMark size={16} aria-hidden="true" /> Manage GitHub repository
+                </button>
+                : sectionButton("source-control", "Open Source Control")}
+            </div>
+          </SettingsCard>
+          <SettingsCard title="External APIs">
+            <p>To use an external API, name the provider, describe what your app should do with it, and include its documentation link in your project brief.</p>
+            <p>Keep private API keys in your app’s server configuration.</p>
+          </SettingsCard>
+        </>;
       case "source-control":
         return <SettingsCard title="GitHub repositories">
           <p>In a project’s toolbar, choose GitHub to add, change, or remove its repository link.</p>

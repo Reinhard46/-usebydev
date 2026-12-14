@@ -12,6 +12,7 @@ export const settingsPageLabels = {
   knowledge: "Knowledge",
   skills: "Skills",
   stacks: "Build Defaults",
+  connectors: "Connectors",
   deployment: "Deployment",
   "source-control": "Source Control",
   region: "Language & Region",

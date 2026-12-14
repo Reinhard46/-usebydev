@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
-import { Apple, Atom, BookOpen, BriefcaseBusiness, Camera, Check, ChevronRight, CodeXml, Folder, Layers3, Monitor, Paperclip, Plus, Rocket, ScrollText, SlidersHorizontal, X } from "lucide-react";
+import { Apple, Atom, BookOpen, BriefcaseBusiness, Camera, Check, ChevronRight, CodeXml, Folder, Grid2X2, Layers3, Monitor, Paperclip, Plus, Rocket, ScrollText, SlidersHorizontal, X } from "lucide-react";
 import { captureBriefImage, readBriefImage, referencePhotoLimit } from "../../build/brief-images";
 import type { BriefImage } from "../../build/brief-images";
 import { readBriefText } from "../../build/brief-text";
@@ -227,6 +227,7 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
           <span className="project-add-icon" aria-hidden="true"><ScrollText /></span>
           <span>Skills</span><ChevronRight size={15} aria-hidden="true" />
         </button>
+        <Row icon={<Grid2X2 />} label={settingsPageLabels.connectors} opensDialog onClick={() => openTool("connectors")} />
       </div>
       <div className="project-add-group">
         <button ref={knowledgeTrigger} type="button" className="project-add-row" aria-expanded={activeFlyout === "knowledge"}

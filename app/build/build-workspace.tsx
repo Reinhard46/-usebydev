@@ -57,7 +57,7 @@ const helpGuides = [
 const settingsIcons = {
   profile: UserRound, team: Users, security: ShieldCheck, sessions: Monitor, audit: ScrollText, appearance: Palette,
   notifications: Bell, support: Headphones, privacy: Hand, legal: ScrollText,
-  knowledge: BookOpen, skills: ScrollText, stacks: CodeXml, deployment: Rocket,
+  knowledge: BookOpen, skills: ScrollText, stacks: CodeXml, connectors: Grid2X2, deployment: Rocket,
   "source-control": GitBranch, region: Globe2, billing: CreditCard, plans: Zap, about: Info,
 };
 const settingsPages = (Object.keys(settingsPageLabels) as SettingsPage[]).map((id) => ({ id, label: settingsPageLabels[id], icon: settingsIcons[id] }));
@@ -79,12 +79,13 @@ export default function StandaloneBuildWorkspace({ initialSettingsPage, knowledg
     settingsProjectId={knowledgeProjectId} addKnowledge={addKnowledge} />;
 }
 
-export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, onReturnToProject, onSettingsPageChange, settingsProjectId, addKnowledge = false, addSkill = false }: {
+export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, onReturnToProject, onSettingsPageChange, onManageGitHub, settingsProjectId, addKnowledge = false, addSkill = false }: {
   initialSettingsPage?: SettingsPage;
   appearance: ReturnType<typeof useAppearance>;
   projectStack?: ProjectStackSelection;
   onReturnToProject?: () => void;
   onSettingsPageChange?: (page: SettingsPage) => void;
+  onManageGitHub?: () => void;
   settingsProjectId?: string;
   addKnowledge?: boolean;
   addSkill?: boolean;
@@ -284,6 +285,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   function openSettingsPage(page: SettingsPage) {
     if (onReturnToProject) {
+      if (page === "source-control") setProjects(loadProjects().projects);
       setProjectSettingsPage(page);
       onSettingsPageChange?.(page);
     } else if (page !== settingsPage) {
@@ -556,7 +558,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           : settingsPage === "stacks" ? <StacksSettings projectStack={projectStack} />
           : settingsPage === "deployment" ? <DeploymentSettings />
           : settingsPage ? <AdditionalWorkspaceSettings key={settingsPage} section={settingsPage} profile={profile} projects={loadedProjects}
-            currentProjectId={settingsProjectId} onReturnToProject={onReturnToProject}
+            currentProjectId={settingsProjectId} onReturnToProject={onReturnToProject} onManageGitHub={onManageGitHub}
             notificationSettings={notifications} notificationIds={publishNotifications} onDismissNotification={(id) => setPublishNotifications(setPublishNotification(id, false))}
             onOpenSection={openSettingsPage} onProfileSaved={setProfile} onProjectsRestored={setProjects} />
           : <main className="build" aria-label="Build content" tabIndex={0}>

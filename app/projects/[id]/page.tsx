@@ -62,7 +62,7 @@ const headerIntegrations = [
 type ElementAction = "copy" | "todo" | "duplicate";
 
 function isWorkspaceSettingsTool(tool: string | undefined): tool is WorkspaceSettingsTool {
-  return tool === "deployment" || tool === "stacks" || tool === "knowledge" || tool === "skills";
+  return tool === "deployment" || tool === "stacks" || tool === "knowledge" || tool === "skills" || tool === "connectors";
 }
 
 function workspaceSettingsEntry(projectId: string): { page: WorkspaceSettingsTool; section: SettingsPage; addItem: boolean } | undefined {
@@ -1393,7 +1393,7 @@ export default function ProjectPage() {
       : isWorkspaceSettingsTool(tool) ? <ProjectWorkspaceSettings key={tool} initialPage={workspaceSettingsEntry(id)?.section ?? tool}
         projectId={id} projectStack={{ target: primaryPlatform?.id, select: selectProjectStack }}
         addKnowledge={tool === "knowledge" && startAddingSettingsItem} addSkill={tool === "skills" && startAddingSettingsItem}
-        appearance={{ appearance, choose }} dialog={toolDialog}
+        appearance={{ appearance, choose }} dialog={toolDialog} githubPanel={toolPanelProps}
         onBack={backFromWorkspaceSettings} onPageChange={rememberWorkspaceSettingsSection} />
       : tool && <ProjectToolsPanel key={`${id}-${tool}`} {...toolPanelProps} tool={tool} dialog={toolDialog} shareAnchor={accessAnchor}
         headerAnchor={headerAnchor?.dataset.projectHeaderTool === headerTool ? headerAnchor : undefined} onClose={() => setTool(undefined)} />}
