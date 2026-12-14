@@ -1,9 +1,27 @@
-.source-control-list > li { gap: .75rem 1rem; }
+.source-control-picker {
+  display: grid;
+  gap: .4rem;
+  max-width: 31rem;
+  margin-block-start: 1rem;
+}
+.source-control-picker label { font-size: .875rem; font-weight: 650; }
+.source-control-repository {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1rem;
+  margin-block-start: .9rem;
+  padding: .85rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--inset);
+}
 .source-control-project { flex: 1 1 13rem; min-width: 0; }
-.source-control-project h3 { font-size: .9375rem; font-weight: 650; }
-.source-control-list .source-control-project h3 a { text-decoration: none; }
-.source-control-list .source-control-project h3 a:hover { text-decoration: underline; }
-.source-control-list .source-control-project p { margin: .2rem 0 0; font-size: .8125rem; }
+.source-control-project h3 { margin: 0; font-size: .9375rem; font-weight: 650; overflow-wrap: anywhere; }
+.source-control-project h3 a { text-decoration: none; }
+.source-control-project h3 a:hover { text-decoration: underline; }
+.appearance-card .source-control-project p { margin: .2rem 0 0; font-size: .8125rem; }
+.source-control-repository-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .75rem; }
 .repository-text-link {
   color: var(--text);
   text-decoration: underline;
@@ -11,11 +29,11 @@
   overflow-wrap: anywhere;
 }
 .repository-text-link svg { display: inline; vertical-align: -.14em; }
-.source-control-list .repository-text-link { display: inline-block; margin-top: .2rem; }
-.source-control-page .appearance-card .source-control-feedback:empty { margin: 0; }
+.appearance-card .source-control-feedback:empty { margin: 0; }
 
 .repository-dialog { width: min(34rem, calc(100% - 1.5rem)); }
 .repository-dialog-project { overflow-wrap: anywhere; }
+.repository-dialog-project span { display: block; margin-top: .2rem; color: var(--muted); font-size: .8125rem; }
 .repository-dialog-form { display: grid; gap: .5rem; margin-top: 1rem; }
 .repository-dialog-form label { font-size: .875rem; font-weight: 650; }
 .repository-dialog-form input {

@@ -5,9 +5,9 @@ import type { KeyboardEvent } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import "./app-select.css";
 
-type Option<Value extends string> = { value: Value; label: string; disabled?: boolean };
+type Option<Value extends string> = { value: Value; label: string; description?: string; disabled?: boolean };
 
-export default function AppSelect<Value extends string>({ id, label, value, options, onChange, disabled, describedBy, withinWorkspace = false }: {
+export default function AppSelect<Value extends string>({ id, label, value, options, onChange, disabled, describedBy, withinWorkspace = false, searchPlaceholder }: {
   id?: string;
   label: string;
   value: Value;
@@ -16,14 +16,27 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
   disabled?: boolean;
   describedBy?: string;
   withinWorkspace?: boolean;
+  searchPlaceholder?: string;
 }) {
   const listId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLSpanElement>(null);
+  const results = useRef<HTMLSpanElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const search = useRef({ text: "", time: 0 });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [query, setQuery] = useState("");
   const selected = options.findIndex((option) => option.value === value);
+  const searchable = Boolean(searchPlaceholder);
+  const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const matches = searchable && !open ? [] : options.map((option, index) => ({ option, index })).filter(({ option }) => {
+    if (!searchable || !terms.length) return true;
+    const text = `${option.label} ${option.description ?? ""} ${option.value}`.toLocaleLowerCase();
+    return terms.every((term) => text.includes(term));
+  });
+  const enabledMatches = searchable ? matches.filter(({ option }) => !option.disabled).map(({ index }) => index) : [];
+  const current = searchable && !enabledMatches.includes(active) ? enabledMatches[0] ?? -1 : active;
 
   useLayoutEffect(() => {
     const button = trigger.current;
@@ -53,7 +66,8 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
       }
       const below = bottom - rect.bottom - gap;
       const above = rect.top - top - gap;
-      const flip = below < Math.min(240, list.scrollHeight) && above > below;
+      const contentHeight = searchable ? (searchInput.current?.offsetHeight ?? 0) + (results.current?.scrollHeight ?? 0) + 16 : list.scrollHeight;
+      const flip = below < Math.min(240, contentHeight) && above > below;
       list.style.maxHeight = `${Math.max(0, Math.min(260, flip ? above : below))}px`;
       if (withinWorkspace) {
         list.dataset.side = flip ? "above" : "below";
@@ -70,6 +84,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
     }
 
     place();
+    searchInput.current?.focus({ preventScroll: true });
     const observer = new ResizeObserver(place);
     observer.observe(button);
     if (owner) observer.observe(owner);
@@ -89,16 +104,17 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
     };
-  }, [open, disabled, withinWorkspace]);
+  }, [open, disabled, withinWorkspace, searchable]);
 
   useLayoutEffect(() => {
-    const list = menu.current;
-    const option = list?.children[active] as HTMLElement | undefined;
+    const list = searchable ? results.current : menu.current;
+    const option = document.getElementById(`${listId}-${current}`);
     if (!open || !list || !option) return;
-    if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop;
-    const end = option.offsetTop + option.offsetHeight;
-    if (end > list.scrollTop + list.clientHeight) list.scrollTop = end - list.clientHeight;
-  }, [active, open]);
+    const bounds = list.getBoundingClientRect();
+    const row = option.getBoundingClientRect();
+    if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
+    if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
+  }, [current, listId, open, query, searchable]);
 
   function choose(index: number) {
     const option = options[index];
@@ -108,6 +124,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
   }
 
   function show() {
+    setQuery("");
     search.current.text = "";
     setActive(options[selected] && !options[selected].disabled ? selected : options.findIndex((option) => !option.disabled));
     setOpen(true);
@@ -149,23 +166,59 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
   }
 
   const expanded = open && !disabled;
+  const activeId = expanded && current >= 0 ? `${listId}-${current}` : undefined;
+  const optionRows = matches.map(({ option, index }) => <span key={option.value} id={`${listId}-${index}`} role="option"
+    aria-selected={selected === index} aria-disabled={option.disabled || undefined} data-active={current === index}
+    onPointerDown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}
+    onClick={(event) => {
+      event.preventDefault();
+      if (!option.disabled) choose(index);
+    }}>
+    <span>{option.label}{option.description && <span className="app-select-description">{option.description}</span>}</span>
+    {selected === index && <Check size={14} aria-hidden="true" />}
+  </span>);
   return <span className="app-select-field" data-within-workspace={withinWorkspace || undefined}>
-    <button ref={trigger} id={id} type="button" className="app-select" role="combobox" aria-label={label} aria-describedby={describedBy}
-      aria-controls={listId} aria-expanded={expanded} aria-activedescendant={expanded && active >= 0 ? `${listId}-${active}` : undefined}
-      disabled={disabled} onClick={() => open ? setOpen(false) : show()} onKeyDown={handleKey}>
+    <button ref={trigger} id={id} type="button" className="app-select" role={searchable ? undefined : "combobox"}
+      aria-label={searchable && options[selected] ? `${label}: ${options[selected].label}` : label} aria-describedby={describedBy}
+      aria-controls={listId} aria-expanded={expanded} aria-haspopup={searchable ? "listbox" : undefined}
+      aria-activedescendant={searchable ? undefined : activeId} disabled={disabled}
+      onClick={() => open ? setOpen(false) : show()} onKeyDown={searchable ? (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          if (!open) show();
+        }
+      } : handleKey}>
       <span className="app-select-value">{options[selected]?.label ?? "Choose an option"}</span><ChevronDown size={15} aria-hidden="true" />
     </button>
     <span ref={menu} popover={withinWorkspace ? undefined : "manual"} hidden={withinWorkspace ? !expanded : undefined}
-      className="app-select-menu" id={listId} role="listbox" aria-label={label}>
-      {options.map((option, index) => <span key={option.value} id={`${listId}-${index}`} role="option"
-        aria-selected={selected === index} aria-disabled={option.disabled || undefined} data-active={active === index}
-        onPointerDown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}
-        onClick={(event) => {
-          event.preventDefault();
-          if (!option.disabled) choose(index);
-        }}>
-        <span>{option.label}</span>{selected === index && <Check size={14} aria-hidden="true" />}
-      </span>)}
+      className="app-select-menu" data-searchable={searchable || undefined} id={searchable ? undefined : listId}
+      role={searchable ? undefined : "listbox"} aria-label={searchable ? undefined : label}>
+      {searchable ? <>
+        <input ref={searchInput} type="text" role="combobox" aria-label={searchPlaceholder} placeholder={searchPlaceholder}
+          autoComplete="off" aria-controls={listId} aria-expanded={expanded} aria-autocomplete="list" aria-activedescendant={activeId}
+          value={query} onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(-1);
+            if (results.current) results.current.scrollTop = 0;
+          }} onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              setOpen(false);
+              trigger.current?.focus({ preventScroll: true });
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              if (current >= 0) choose(current);
+            } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              const next = enabledMatches.indexOf(current) + (event.key === "ArrowDown" ? 1 : -1);
+              setActive(enabledMatches[Math.min(Math.max(next, 0), enabledMatches.length - 1)] ?? -1);
+            }
+          }} />
+        <span ref={results} className="app-select-results" id={listId} role="listbox" aria-label={label}>{optionRows}</span>
+        {expanded && !matches.length && <span className="app-select-empty" role="status">No matching options.</span>}
+      </> : optionRows}
     </span>
   </span>;
 }

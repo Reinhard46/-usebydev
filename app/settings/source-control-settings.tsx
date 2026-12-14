@@ -1,18 +1,20 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { ExternalLink, X } from "lucide-react";
-import { loadProjects, saveProject } from "../build/project-data";
+import { loadProjects, projectPlatforms, saveProject } from "../build/project-data";
 import type { Project } from "../build/project-data";
 import { addWorkspaceNotice } from "../build/workspace-notices";
 import { GitHubMark } from "../github/mark";
 import { githubRepository } from "../github/repository-url";
+import AppSelect from "../ui/app-select";
 import SourceControlRepositoryPicker from "./source-control-repository-picker";
 import "./account-security-settings.css";
 import "./source-control-settings.css";
 
-function RepositoryDialog({ project, browseOnOpen, result, onClose, onSave }: {
+function RepositoryDialog({ project, description, browseOnOpen, result, onClose, onSave }: {
   project: Project;
+  description: string;
   browseOnOpen?: boolean;
   result?: string;
   onClose: () => void;
@@ -62,7 +64,10 @@ function RepositoryDialog({ project, browseOnOpen, result, onClose, onSave }: {
       <h2 id={`${id}-title`}>{existing ? "Manage repository link" : "Link a repository"}</h2>
       <button type="button" className="icon-button" aria-label="Close dialog" onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true" /></button>
     </header>
-    <p className="repository-dialog-project">{project.name}</p>
+    <p className="repository-dialog-project">
+      {project.name}
+      <span>{description}</span>
+    </p>
     <button type="button" className="secondary" aria-expanded={browse} aria-controls={`${id}-picker`} onClick={() => setBrowse(!browse)}>
       <GitHubMark size={16} aria-hidden="true" /> Browse GitHub repositories
     </button>
@@ -89,10 +94,29 @@ export default function SourceControlSettings({ projects, currentProjectId, onPr
   currentProjectId?: string;
   onProjectsChange: (projects: Project[]) => void;
 }) {
-  const [selection, setSelection] = useState<{ project: Project; browse?: boolean; result?: string }>();
+  const [projectId, setProjectId] = useState<string>();
+  const [dialog, setDialog] = useState<{ projectId: string; browse?: boolean; result?: string }>();
   const [feedback, setFeedback] = useState("");
   const [temporaryLinks, setTemporaryLinks] = useState<Set<string>>(new Set());
-  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const action = useRef<HTMLButtonElement>(null);
+  const pickerId = useId();
+  const projectOptions = useMemo(() => {
+    const prefixCounts = new Map<string, number>();
+    for (const { id } of projects ?? []) {
+      const prefix = id.slice(0, 8);
+      prefixCounts.set(prefix, (prefixCounts.get(prefix) ?? 0) + 1);
+    }
+    return (projects ?? []).map((project) => {
+      const prefix = project.id.slice(0, 8);
+      const displayId = prefixCounts.get(prefix) === 1 ? prefix : project.id;
+      const platforms = projectPlatforms(project).map(({ name }) => name).join(", ");
+      return { value: project.id, label: project.name, description: `${platforms} · ${displayId}`, project };
+    });
+  }, [projects]);
+  const selected = projectOptions.find(({ value }) => value === projectId)
+    ?? projectOptions.find(({ value }) => value === currentProjectId)
+    ?? projectOptions[0];
+  const dialogProject = dialog && projectOptions.find(({ value }) => value === dialog.projectId);
 
   useEffect(() => {
     if (!projects || currentProjectId) return;
@@ -103,10 +127,9 @@ export default function SourceControlSettings({ projects, currentProjectId, onPr
     url.searchParams.delete("githubProject");
     url.searchParams.delete("result");
     window.history.replaceState(window.history.state, "", url);
-    const project = projects.find((item) => item.id === id);
-    if (project) {
-      buttons.current.get(id)?.focus({ preventScroll: true });
-      setSelection({ project, browse: true, result });
+    if (projects.some((project) => project.id === id)) {
+      setProjectId(id);
+      setDialog({ projectId: id, browse: true, result });
     } else setFeedback("The project for this GitHub connection is no longer available in this browser.");
   }, [currentProjectId, projects]);
 
@@ -122,38 +145,48 @@ export default function SourceControlSettings({ projects, currentProjectId, onPr
     return true;
   }
 
+  const repository = githubRepository(selected?.project.repository);
+  const repositoryName = repository?.slice("https://github.com/".length);
+
   return <section className="appearance-card" aria-labelledby="project-repositories-heading">
     <h2 id="project-repositories-heading">Project repositories</h2>
     <p>Each project can link to one GitHub repository.</p>
-    {!projects ? <p role="status">Loading projects…</p> : projects.length ? <ul className="workspace-detail-list source-control-list">
-      {projects.map((project) => {
-        const repository = githubRepository(project.repository);
-        const name = repository?.slice("https://github.com/".length);
-        return <li key={project.id}>
-          <div className="source-control-project">
-            <h3>{project.id === currentProjectId ? project.name : <Link href={`/projects/${encodeURIComponent(project.id)}`}>{project.name}</Link>}</h3>
-            {repository && <a className="repository-text-link" href={repository} rel="noreferrer" aria-label={`${name} on GitHub`}>
-              {name} <ExternalLink size={14} aria-hidden="true" />
+    {!projects ? <p role="status">Loading projects…</p> : selected ? <>
+      <div className="source-control-picker">
+        <label htmlFor={pickerId}>Project</label>
+        <AppSelect id={pickerId} label="Project" value={selected.value} options={projectOptions} withinWorkspace
+          searchPlaceholder="Search projects" describedBy={`${pickerId}-description`} onChange={(value) => {
+            setProjectId(value);
+            setFeedback("");
+          }} />
+      </div>
+      <div className="source-control-repository">
+        <div className="source-control-project">
+          <h3>{selected.value === currentProjectId ? selected.label
+            : <Link href={`/projects/${encodeURIComponent(selected.value)}`}>{selected.label}</Link>}</h3>
+          <p id={`${pickerId}-description`}>{selected.description}</p>
+          <p className="source-control-repository-status">
+            {repository && <a className="repository-text-link" href={repository} rel="noreferrer" aria-label={`${repositoryName} on GitHub`}>
+              {repositoryName} <ExternalLink size={14} aria-hidden="true" />
             </a>}
-            <p>{repository ? temporaryLinks.has(project.id) ? "Linked for this visit" : "Repository link saved" : "No repository linked"}</p>
-          </div>
-          <button ref={(node) => {
-            if (node) buttons.current.set(project.id, node);
-            else buttons.current.delete(project.id);
-          }} type="button" className="secondary" aria-haspopup="dialog" aria-label={`${repository ? "Manage link" : "Link repository"} for ${project.name}`}
-            onClick={(event) => {
-              event.currentTarget.focus({ preventScroll: true });
-              setFeedback("");
-              setSelection({ project });
-            }}>{repository ? "Manage link" : "Link repository"}</button>
-        </li>;
-      })}
-    </ul> : <>
+            <span>{repository ? temporaryLinks.has(selected.value) ? "Linked for this visit" : "Repository link saved" : "No repository linked"}</span>
+          </p>
+        </div>
+        <button ref={action} type="button" className="secondary" aria-haspopup="dialog"
+          aria-label={`${repository ? "Manage link" : "Link repository"} for ${selected.label}`} onClick={() => {
+            setFeedback("");
+            setDialog({ projectId: selected.value });
+          }}>{repository ? "Manage link" : "Link repository"}</button>
+      </div>
+    </> : <>
       <p>No projects yet.</p>
       <div className="workspace-detail-actions"><Link className="secondary" href="/build">Open Build</Link></div>
     </>}
     <p className="source-control-feedback" role="status">{feedback}</p>
-    {selection && <RepositoryDialog project={selection.project} browseOnOpen={selection.browse} result={selection.result}
-      onClose={() => setSelection(undefined)} onSave={(repository) => saveLink(selection.project.id, repository)} />}
+    {dialog && dialogProject && <RepositoryDialog key={dialog.projectId} project={dialogProject.project} description={dialogProject.description}
+      browseOnOpen={dialog.browse} result={dialog.result} onClose={() => {
+        setDialog(undefined);
+        action.current?.focus({ preventScroll: true });
+      }} onSave={(value) => saveLink(dialog.projectId, value)} />}
   </section>;
 }
