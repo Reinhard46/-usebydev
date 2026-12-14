@@ -19,7 +19,7 @@ import { loadWorkspaceDateFormat, workspaceDateFormatKey, workspaceDateFormats }
 import "./settings-detail.css";
 import "./additional-workspace-settings.css";
 
-type AdditionalSection = Exclude<SettingsPage, "profile" | "appearance" | "knowledge" | "skills" | "stacks" | "connectors" | "deployment" | "team">;
+type AdditionalSection = Exclude<SettingsPage, "profile" | "appearance" | "knowledge" | "skills" | "stacks" | "deployment" | "team">;
 
 const descriptions: Record<Exclude<AdditionalSection, "security">, string> = {
   sessions: "Review the devices signed in to your Usebydev account.",
@@ -28,7 +28,7 @@ const descriptions: Record<Exclude<AdditionalSection, "security">, string> = {
   support: "Contact the Usebydev team in-app. Replies appear here and in your notifications.",
   privacy: "Control how your profile is shared and manage your data, retention, and cookie preferences.",
   legal: "Read Usebydev’s legal documents and check your Terms of Service acceptance.",
-  "source-control": "Review the repositories linked to your projects.",
+  "source-control": "GitHub is optional. You can build, preview, and publish without it.",
   region: "Choose a date and time format for workspace activity and chat.",
   billing: "Review usage for projects saved in this browser.",
   plans: "Review what is available in this workspace.",
@@ -40,10 +40,6 @@ function SettingsCard({ title, children }: { title: string; children: ReactNode 
     <h2>{title}</h2>
     {children}
   </section>;
-}
-
-function ProjectLink({ project, children }: { project: Project; children?: ReactNode }) {
-  return <Link href={`/projects/${encodeURIComponent(project.id)}`}>{children ?? project.name}</Link>;
 }
 
 function DateAndRegionSettings() {
@@ -80,10 +76,12 @@ function DateAndRegionSettings() {
   </SettingsCard>;
 }
 
-export default function AdditionalWorkspaceSettings({ section, profile, projects, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProfileSaved, onProjectsRestored }: {
+export default function AdditionalWorkspaceSettings({ section, profile, projects, currentProjectId, onReturnToProject, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProfileSaved, onProjectsRestored }: {
   section: AdditionalSection | "team";
   profile: ProfileDetails;
   projects: Project[] | undefined;
+  currentProjectId?: string;
+  onReturnToProject?: () => void;
   notificationSettings: WorkspaceNotifications;
   notificationIds: string[];
   onDismissNotification: (id: string) => void;
@@ -112,16 +110,21 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
         return <PrivacySettings projects={projects} onProjectsRestored={onProjectsRestored} />;
       case "legal":
         return <LegalSettings />;
-      case "source-control": {
-        const linked = projects?.filter((project) => Boolean(project.repository));
+      case "source-control":
         return <SettingsCard title="GitHub repositories">
-          <p>Open a project and use its GitHub menu to connect or change a repository.</p>
-          {!linked ? <p>Loading repositories…</p> : linked.length ? <ul className="workspace-detail-list">
-            {linked.map((project) => <li key={project.id}><div><ProjectLink project={project} /><p>{project.repository}</p></div></li>)}
-          </ul> : <p>No repositories linked yet.</p>}
-          <div className="workspace-detail-actions">{sectionButton("connectors")}</div>
+          <p>In a project’s toolbar, choose GitHub to add, change, or remove its repository link.</p>
+          {projects === undefined ? <p role="status">Loading projects…</p> : projects.length ? <ul className="workspace-detail-list">
+            {projects.map((project) => <li key={project.id}>
+              <div><strong>{project.name}</strong><p>{project.repository || "No repository linked"}</p></div>
+              {project.id === currentProjectId && onReturnToProject
+                ? <button type="button" className="secondary" onClick={onReturnToProject}>Back to project</button>
+                : <Link className="secondary" href={`/projects/${encodeURIComponent(project.id)}`} aria-label={`Open project: ${project.name}`}>Open project</Link>}
+            </li>)}
+          </ul> : <>
+            <p>No projects yet.</p>
+            <div className="workspace-detail-actions"><Link className="secondary" href="/build">Open Build</Link></div>
+          </>}
         </SettingsCard>;
-      }
       case "region":
         return <DateAndRegionSettings />;
       case "billing":

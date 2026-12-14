@@ -33,8 +33,6 @@ import { closeAnimatedPanel } from "./project-popover";
 import ProjectPreview from "./project-preview";
 import ProjectSettings from "./project-settings";
 import { useProjectChatPreferences } from "../../settings/chat-preferences";
-import type { ProjectConnector } from "../../settings/connectors/connectors-settings";
-import VeldronDBMark from "../../settings/connectors/veldrondb-mark";
 import { isSettingsPage } from "../../settings/settings-pages";
 import type { SettingsPage } from "../../settings/settings-pages";
 import ProjectSplit from "./project-split";
@@ -59,13 +57,12 @@ const headerIntegrations = [
   { tool: "source", label: "Code", icon: CodeXml },
   { tool: "repository", label: "GitHub", icon: GitHubMark },
   { tool: "storage", label: "App hosting", icon: Server },
-  { tool: "database", label: "VeldronDB", icon: VeldronDBMark },
 ] as const;
 
 type ElementAction = "copy" | "todo" | "duplicate";
 
 function isWorkspaceSettingsTool(tool: string | undefined): tool is WorkspaceSettingsTool {
-  return tool === "deployment" || tool === "stacks" || tool === "knowledge" || tool === "connectors" || tool === "skills";
+  return tool === "deployment" || tool === "stacks" || tool === "knowledge" || tool === "skills";
 }
 
 function workspaceSettingsEntry(projectId: string): { page: WorkspaceSettingsTool; section: SettingsPage; addItem: boolean } | undefined {
@@ -105,7 +102,6 @@ export default function ProjectPage() {
   const [codeActions, setCodeActions] = useState<HTMLDivElement | null>(null);
   const [previewRevision, setPreviewRevision] = useState(0);
   const [tool, setTool] = useState<ProjectTool | "restore" | "knowledge-notes" | "audit" | "settings" | "team" | WorkspaceSettingsTool>();
-  const [settingsConnector, setSettingsConnector] = useState<ProjectConnector>();
   const [startAddingSettingsItem, setStartAddingSettingsItem] = useState(false);
   const [headerAnchor, setHeaderAnchor] = useState<HTMLButtonElement>();
   const [audit, setAudit] = useState<AuditResults>();
@@ -137,7 +133,6 @@ export default function ProjectPage() {
   const composerPlanning = useRef<HTMLDetailsElement>(null);
   const editorHeader = useRef<HTMLElement>(null);
   const toolDialog = useRef<HTMLDialogElement>(null);
-  const settingsConnectorDialog = useRef<HTMLDialogElement>(null);
   const returningFromSettings = useRef(false);
   const viewport = useRef<HTMLDivElement>(null);
   const nativePreview = useRef<HTMLDivElement>(null);
@@ -201,7 +196,6 @@ export default function ProjectPage() {
 
   const syncWorkspaceSettingsHistory = useEffectEvent(() => {
     returningFromSettings.current = false;
-    setSettingsConnector(undefined);
     const remembered = workspaceSettingsEntry(id);
     if (remembered) {
       if (tool !== remembered.page) switchPanel(() => {
@@ -234,7 +228,6 @@ export default function ProjectPage() {
     const entry = workspaceSettingsEntry(id);
     setStartAddingSettingsItem(entry?.addItem ?? false);
     setTool(entry?.page);
-    setSettingsConnector(undefined);
     returningFromSettings.current = false;
     setHeaderAnchor(undefined);
     setSection("");
@@ -961,7 +954,6 @@ export default function ProjectPage() {
 
   function dismissWorkspaceSettings() {
     const panel = toolDialog.current;
-    setSettingsConnector(undefined);
     function finish() {
       // Forward can restore this page before its exit animation has finished.
       const entry = workspaceSettingsEntry(id);
@@ -1101,7 +1093,6 @@ export default function ProjectPage() {
     viewport,
     previewPath,
     fileCount: previewFiles?.length,
-    storageWarning,
     navigationWarning: codeDirty ? "Save your code changes before leaving this project." : textEditor ? "Finish editing the selected text before leaving this project." : undefined,
     onOpen: openTool,
     onPreview: () => switchPanel(() => {
@@ -1155,7 +1146,7 @@ export default function ProjectPage() {
             data-tooltip-placement="bottom" onClick={() => openTool(item)}>
             <Icon size={17} aria-hidden="true" />
             <span>{label}</span>
-            {(item === "repository" || item === "database") && <ChevronDown className="project-header-caret" size={13} aria-hidden="true" />}
+            {item === "repository" && <ChevronDown className="project-header-caret" size={13} aria-hidden="true" />}
             {item === "storage" && <span className="project-tool-dot" data-published={Boolean(project.publishedSite)} aria-hidden="true" />}
           </button>)}
         </div>}
@@ -1403,15 +1394,9 @@ export default function ProjectPage() {
         projectId={id} projectStack={{ target: primaryPlatform?.id, select: selectProjectStack }}
         addKnowledge={tool === "knowledge" && startAddingSettingsItem} addSkill={tool === "skills" && startAddingSettingsItem}
         appearance={{ appearance, choose }} dialog={toolDialog}
-        onBack={backFromWorkspaceSettings} onPageChange={rememberWorkspaceSettingsSection} onOpenConnector={(connector) => {
-          if (connector === "database") setHeaderAnchor(editorHeader.current?.querySelector<HTMLButtonElement>('[data-project-header-tool="database"]') ?? undefined);
-          setSettingsConnector(connector);
-        }} />
+        onBack={backFromWorkspaceSettings} onPageChange={rememberWorkspaceSettingsSection} />
       : tool && <ProjectToolsPanel key={`${id}-${tool}`} {...toolPanelProps} tool={tool} dialog={toolDialog} shareAnchor={accessAnchor}
         headerAnchor={headerAnchor?.dataset.projectHeaderTool === headerTool ? headerAnchor : undefined} onClose={() => setTool(undefined)} />}
-    {isWorkspaceSettingsTool(tool) && settingsConnector && <ProjectToolsPanel key={settingsConnector} {...toolPanelProps} tool={settingsConnector}
-      dialog={settingsConnectorDialog} headerAnchor={settingsConnector === "database" ? headerAnchor : undefined}
-      onClose={() => setSettingsConnector(undefined)} />}
     <ControlTooltips />
   </div>;
 }

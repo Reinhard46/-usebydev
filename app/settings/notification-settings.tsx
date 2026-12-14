@@ -20,7 +20,7 @@ type Preference = readonly [SwitchKey, string, string?];
 const accountPreferences: Preference[] = [
   ["security", "Security", "Sign-ins, failed attempts, password and two-factor changes."],
   ["account", "Account changes", "Email and profile updates."],
-  ["connectors", "Connectors", "Links to GitHub repositories and workspace services."],
+  ["connectors", "GitHub repositories", "Repository links added to or removed from your projects."],
   ["projects", "Projects", "Drafts, preview updates, and publishing activity."],
   ["billing", "Billing", "Invoices, payment failures, and plan changes."],
   ["team", "Messages from the team", "Support replies and direct workspace messages."],
@@ -44,7 +44,7 @@ const timeOptions = Array.from({ length: 96 }, (_, index) => {
 export function workspaceNoticeLink(notice: WorkspaceNotice) {
   if (notice.ticketId) return `/settings/support#ticket-${encodeURIComponent(notice.ticketId)}`;
   return notice.projectId ? `/projects/${encodeURIComponent(notice.projectId)}`
-    : notice.topic === "connectors" ? "/settings/connectors" : notice.id.startsWith("account-") ? "/settings/audit" : "/settings/profile";
+    : notice.topic === "connectors" ? "/settings/source-control" : notice.id.startsWith("account-") ? "/settings/audit" : "/settings/profile";
 }
 
 export function workspaceNoticeDetail(notice: WorkspaceNotice) {

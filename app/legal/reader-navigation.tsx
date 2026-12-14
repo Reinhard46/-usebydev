@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
-  BookOpen, BookOpenCheck, CodeXml, Cookie, CreditCard, Database, Download, FileText,
-  Globe, Headphones, Layers, Lock, Plug, Rocket, Scale, ScrollText, Server, ShieldCheck,
+  BookOpen, BookOpenCheck, CodeXml, Cookie, CreditCard, Download, FileText, GitBranch,
+  Globe, Headphones, Layers, Lock, Rocket, Scale, ScrollText, Server, ShieldCheck,
   Smartphone, UserRound, Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -40,8 +40,7 @@ const workspaceGroups = [
     { label: "Native apps", href: "/settings/deployment#mobile-credentials-title", icon: Smartphone },
     phonePreview,
     { label: "Team", href: "/settings/team", icon: Users },
-    { label: "Connectors", href: "/settings/connectors", icon: Plug },
-    { label: "Project database", href: "/settings/support#project-database", icon: Database },
+    { label: settingsPageLabels["source-control"], href: "/settings/source-control", icon: GitBranch },
     { label: "Project backups", href: "/settings/support#restore-a-backup", icon: Download },
   ] },
   { label: "Account & help", links: [

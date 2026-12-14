@@ -9,7 +9,6 @@ html[data-theme="light"] .stacks-settings { --stacks-green: #186349; }
   padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--inset); font-size: .875rem;
 }
 .stacks-row[data-platform="desktop"] { --platform-color: #285a8b; --platform-tint: #8fc5ff; }
-.stacks-database { --platform-color: #186349; --platform-tint: #84e3ba; }
 .stacks-icon {
   display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 8px;
   color: var(--platform-tint);
@@ -25,4 +24,3 @@ html[data-theme="light"] .stacks-icon { color: var(--platform-color); }
 }
 .stacks-selected { display: inline-flex; align-items: center; gap: 4px; color: var(--project-ready, var(--accent)); }
 .stacks-row button { min-height: 30px; padding: 3px 8px; font-size: .75rem; }
-.stacks-subheading { margin: 1.15rem 0 .5rem; font-size: .875rem; font-weight: 650; }

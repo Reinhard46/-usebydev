@@ -6,7 +6,7 @@ import { ArrowDownToLine, Check, ChevronDown, ChevronLeft, Copy, ExternalLink, F
 import qrcode from "qrcode-generator";
 import { GitHubMark } from "../../github/mark";
 import { DemoPlanSections } from "../../build/demo-chat";
-import { downloadProject, loadProjects, workspaceSteps } from "../../build/project-data";
+import { downloadJson, downloadProject, loadProjects, workspaceSteps } from "../../build/project-data";
 import type { Project, ProjectWorkspace } from "../../build/project-data";
 import { addWorkspaceNotice, playWorkspaceTone } from "../../build/workspace-notices";
 import { setPublishNotification } from "../../build/publish-notifications";
@@ -21,11 +21,10 @@ import { closeAnimatedPanel, useProjectPopover } from "./project-popover";
 import ProjectShare, { copyWebsiteLink, publicWebsiteAddress } from "./project-share";
 import type { ShareView } from "./project-share";
 import ProjectToolTabs from "./project-tool-tabs";
-import ProjectVeldronDB from "./project-veldrondb";
 
 const titles = {
   projects: "Projects", share: "Share project", source: "Website code", repository: "GitHub integration",
-  storage: "App hosting", domains: "App hosting", database: "VeldronDB", publish: "Publish website",
+  storage: "App hosting", domains: "App hosting", publish: "Publish website",
   history: "Chat history", plan: "Applied plan", checks: "Build checks", more: "Project info", qr: "Open on your phone",
 };
 
@@ -87,7 +86,6 @@ type Props = {
   fileCount?: number;
   shareAnchor?: HTMLButtonElement;
   headerAnchor?: HTMLButtonElement;
-  storageWarning: string;
   navigationWarning?: string;
   onClose: () => void;
   onOpen: (tool: ProjectTool) => void;
@@ -97,7 +95,8 @@ type Props = {
   onChecklist: () => void;
 };
 
-export default function ProjectToolsPanel({ tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, storageWarning, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist }: Props) {
+export default function ProjectToolsPanel({ tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist }: Props) {
+  const repositoryField = useRef<HTMLInputElement>(null);
   const shareField = useRef<HTMLInputElement>(null);
   const shareQrDialog = useRef<HTMLDialogElement>(null);
   const moreShareButton = useRef<HTMLButtonElement>(null);
@@ -117,11 +116,10 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
 
   const projectInfo = tool === "more";
   const projectDrawer = tool === "projects";
-  const databasePanel = tool === "database";
-  const fromToolbar = Boolean(headerAnchor) && !projectInfo && !projectDrawer && !databasePanel;
-  const anchor = projectInfo ? undefined : headerAnchor ?? (databasePanel ? undefined : shareAnchor);
-  useProjectPopover(dialog, anchor, fromToolbar || tool === "share" || databasePanel,
-    fromToolbar ? "toolbar" : "modal", databasePanel ? 520 : tool === "repository" ? 420 : 405);
+  const fromToolbar = Boolean(headerAnchor) && !projectInfo && !projectDrawer;
+  const anchor = projectInfo ? undefined : headerAnchor ?? shareAnchor;
+  useProjectPopover(dialog, anchor, fromToolbar || tool === "share",
+    fromToolbar ? "toolbar" : "modal", tool === "repository" ? 420 : 405);
 
   const close = useCallback(() => {
     if (!publishingRequest.current) closeAnimatedPanel(dialog.current, onClose);
@@ -278,6 +276,14 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
     setFeedback(saved ? "Repository link saved." : "Repository link saved for this visit.");
   }
 
+  function removeRepository() {
+    repositoryField.current?.focus({ preventScroll: true });
+    const saved = onUpdate({ repository: undefined });
+    if (saved) addWorkspaceNotice({ topic: "connectors", title: "GitHub repository link removed", detail: project.name, projectId: project.id });
+    setRepository("");
+    setFeedback(saved ? "Repository link removed." : "Repository link removed for this visit.");
+  }
+
   function switchShareView(next: ShareView) {
     const panel = dialog.current;
     if (!panel?.open || panel.dataset.closing || next === shareView) return;
@@ -325,7 +331,7 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
     <button type="button" className="secondary project-publish-button" onClick={() => shareQrOpen ? closeShareQr(() => onOpen("publish")) : onOpen("publish")}>Publish website</button>
   </>;
 
-  return <><dialog ref={dialog} id="project-tool-panel" className="project-tool-panel" data-share={tool === "share"} data-toolbar-panel={fromToolbar} data-project-info={projectInfo} data-qr={tool === "qr"} data-github={tool === "repository"} data-veldrondb={databasePanel || undefined} aria-busy={publishing || undefined} aria-labelledby="project-tool-title" onCancel={(event) => { event.preventDefault(); close(); }} onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+  return <><dialog ref={dialog} id="project-tool-panel" className="project-tool-panel" data-share={tool === "share"} data-toolbar-panel={fromToolbar} data-project-info={projectInfo} data-qr={tool === "qr"} data-github={tool === "repository"} aria-busy={publishing || undefined} aria-labelledby="project-tool-title" onCancel={(event) => { event.preventDefault(); close(); }} onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
     <div className="project-tool-card">
       <header>
         {tool === "share" ? <div className="project-share-heading" data-detail={shareView !== "overview"}>
@@ -333,7 +339,6 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
           <h2 id="project-tool-title">{shareView === "email" ? "Choose email service" : shareView === "more" ? "More sharing options" : titles.share}</h2>
         </div>
           : <h2 id="project-tool-title">{tool === "qr" && <Smartphone size={17} aria-hidden="true" />}{titles[tool]}</h2>}
-        {databasePanel && <span className="veldrondb-tagline">Edge database platform</span>}
         <button type="button" className="icon-button" aria-label="Close panel" disabled={publishing} onClick={() => close()}><X size={18} aria-hidden="true" /></button>
       </header>
       <div className={tool === "share" ? "project-share-body" : "project-tool-content"}>
@@ -348,18 +353,18 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
           <div className="project-github-overview">
             <span className="project-github-mark"><GitHubMark size={38} aria-hidden="true" /></span>
             <h3 id="project-github-status">{connectedRepo ? "Repository link saved" : "Link a GitHub repository"}</h3>
-            <p className="project-github-help">Save a repository URL here, or choose a repository with Add from GitHub in the message composer.</p>
+            <p className="project-github-help">Linking a repository is optional. You can paste its URL directly.</p>
           </div>
           <div className="project-github-repository">
             <ProjectToolTabs label="Repository options" tabs={[
               { title: "Repository", content: <form className="project-panel-link" onSubmit={saveRepository}>
                 <label htmlFor="project-repository">Repository URL</label>
-                <input id="project-repository" type="url" value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="https://github.com/owner/repository" required />
+                <input ref={repositoryField} id="project-repository" type="url" value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="https://github.com/owner/repository" required />
                 <p>The repository link is saved with this project.</p>
                 <div className="project-panel-actions">
                   <button type="submit" className="secondary">Save repository</button>
                   {repositoryLink}
-                  {connectedRepo && <button type="button" className="secondary" onClick={() => { onUpdate({ repository: undefined }); addWorkspaceNotice({ topic: "connectors", title: "GitHub repository link removed", detail: project.name, projectId: project.id }); setRepository(""); setFeedback("Repository link removed."); }}>Remove link</button>}
+                  {connectedRepo && <button type="button" className="secondary" onClick={removeRepository}>Remove link</button>}
                 </div>
               </form> },
               { title: "Upload files", content: <>
@@ -391,7 +396,6 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
             </> },
           ]} />
         </>}
-        {databasePanel && <ProjectVeldronDB project={project} storageWarning={storageWarning} />}
         {tool === "publish" && <ProjectToolTabs label="Publish" tabs={[
           { title: "Publish", content: <>
             <p>Publish a snapshot of the saved website to this server.</p>
@@ -422,11 +426,11 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
             <button type="button" className="secondary" onClick={() => onOpen("source")}>Website code</button>
             <button type="button" className="secondary" onClick={() => onOpen("repository")}>GitHub integration</button>
             <button type="button" className="secondary" onClick={() => onOpen("storage")}>App hosting</button>
-            <button type="button" className="secondary" onClick={() => onOpen("database")}>VeldronDB</button>
             <button type="button" className="secondary" onClick={() => onOpen("share")}>Share project</button>
           </div> },
           { title: "Workspace", content: <div className="project-panel-actions">
             <button type="button" className="secondary" onClick={() => downloadProject(project)}><ArrowDownToLine size={16} aria-hidden="true" />Download brief</button>
+            <button type="button" className="secondary" onClick={() => downloadJson(project, "usebydev-project-data.json")}><ArrowDownToLine size={16} aria-hidden="true" />Export project data</button>
             <button type="button" className="secondary" onClick={() => onOpen("history")}>Chat history</button>
             <button type="button" className="secondary" onClick={() => onOpen("plan")}>Applied plan</button>
             <button type="button" className="secondary" onClick={() => onOpen("checks")}>Build checklist</button>

@@ -3,14 +3,13 @@
 import type { RefObject } from "react";
 import type { useAppearance } from "../../build/appearance";
 import { BuildWorkspace } from "../../build/build-workspace";
-import type { ProjectConnector } from "../../settings/connectors/connectors-settings";
 import type { SettingsPage } from "../../settings/settings-pages";
 import type { ProjectStackSelection } from "../../settings/stacks/stacks-settings";
 import { useProjectPopover } from "./project-popover";
 
-export type WorkspaceSettingsTool = "deployment" | "stacks" | "knowledge" | "connectors" | "skills";
+export type WorkspaceSettingsTool = "deployment" | "stacks" | "knowledge" | "skills";
 
-export default function ProjectWorkspaceSettings({ initialPage, projectId, projectStack, appearance, dialog, onBack, onPageChange, onOpenConnector, addKnowledge, addSkill }: {
+export default function ProjectWorkspaceSettings({ initialPage, projectId, projectStack, appearance, dialog, onBack, onPageChange, addKnowledge, addSkill }: {
   initialPage: SettingsPage;
   projectId: string;
   projectStack: ProjectStackSelection;
@@ -18,7 +17,6 @@ export default function ProjectWorkspaceSettings({ initialPage, projectId, proje
   dialog: RefObject<HTMLDialogElement | null>;
   onBack: () => void;
   onPageChange: (page: SettingsPage) => void;
-  onOpenConnector: (connector: ProjectConnector) => void;
   addKnowledge: boolean;
   addSkill: boolean;
 }) {
@@ -31,7 +29,7 @@ export default function ProjectWorkspaceSettings({ initialPage, projectId, proje
     <div className="project-tool-card">
       <BuildWorkspace initialSettingsPage={initialPage} projectStack={projectStack} appearance={appearance}
         settingsProjectId={projectId} addKnowledge={addKnowledge} addSkill={addSkill}
-        onReturnToProject={onBack} onSettingsPageChange={onPageChange} onOpenConnector={onOpenConnector} />
+        onReturnToProject={onBack} onSettingsPageChange={onPageChange} />
     </div>
   </dialog>;
 }

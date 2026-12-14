@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Database, ShieldCheck } from "lucide-react";
+import { Check, ShieldCheck } from "lucide-react";
 import AppSelect from "../../ui/app-select";
 import { targets } from "../../build/project-data";
 import type { Target } from "../../build/project-data";
@@ -86,12 +86,6 @@ export default function StacksSettings({ projectStack }: { projectStack?: Projec
             ]} />
         </div>
       </div>
-      <h3 className="stacks-subheading">Database</h3>
-      <div className="stacks-row stacks-database">
-        <span className="stacks-icon" aria-hidden="true"><Database size={18} /></span>
-        <span className="stacks-row-label"><strong>VeldronDB</strong><small>Managed per project</small></span>
-      </div>
-      <p>Open VeldronDB in the project builder to view your project’s connection options.</p>
     </section>
     <section className="appearance-card stacks-card" aria-labelledby="stacks-quality-title">
       <h2 id="stacks-quality-title">Build &amp; quality</h2>

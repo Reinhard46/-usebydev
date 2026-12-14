@@ -2,18 +2,16 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
-import { Apple, Atom, BookOpen, BriefcaseBusiness, Camera, Check, ChevronRight, CodeXml, Folder, Info, Layers3, LayoutGrid, Monitor, Paperclip, Plus, Rocket, ScrollText, SlidersHorizontal, X } from "lucide-react";
+import { Apple, Atom, BookOpen, BriefcaseBusiness, Camera, Check, ChevronRight, CodeXml, Folder, Layers3, Monitor, Paperclip, Plus, Rocket, ScrollText, SlidersHorizontal, X } from "lucide-react";
 import { captureBriefImage, readBriefImage, referencePhotoLimit } from "../../build/brief-images";
 import type { BriefImage } from "../../build/brief-images";
 import { readBriefText } from "../../build/brief-text";
 import type { Project, Target } from "../../build/project-data";
 import { listProjectSkills } from "../../build/project-skills";
-import VeldronDBMark from "../../settings/connectors/veldrondb-mark";
 import { settingsPageLabels } from "../../settings/settings-pages";
 import ProjectAddFlyout from "./project-add-flyout";
 import type { AddFlyout } from "./project-add-flyout";
 import { GitHubMark, githubRepository } from "./project-tools";
-import type { ProjectTool } from "./project-tools";
 import type { WorkspaceSettingsTool } from "./project-workspace-settings";
 
 const versions = [
@@ -24,7 +22,7 @@ const versions = [
 ] as const;
 const acceptedFiles = "image/*,.txt,.md,text/plain,text/markdown";
 
-type Destination = WorkspaceSettingsTool | Extract<ProjectTool, "repository" | "database"> | "settings";
+type Destination = WorkspaceSettingsTool | "repository" | "settings";
 
 type Props = {
   project: Project;
@@ -58,7 +56,6 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
   const projectTrigger = useRef<HTMLButtonElement>(null);
   const githubTrigger = useRef<HTMLButtonElement>(null);
   const skillsTrigger = useRef<HTMLButtonElement>(null);
-  const connectorsTrigger = useRef<HTMLButtonElement>(null);
   const knowledgeTrigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const toggledVersion = useRef<Target>(undefined);
@@ -104,7 +101,7 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
 
   function closeFlyout(kind: AddFlyout) {
     setFlyout(undefined);
-    const anchors = { versions: projectTrigger, github: githubTrigger, skills: skillsTrigger, connectors: connectorsTrigger, knowledge: knowledgeTrigger };
+    const anchors = { versions: projectTrigger, github: githubTrigger, skills: skillsTrigger, knowledge: knowledgeTrigger };
     anchors[kind].current?.focus({ preventScroll: true });
   }
 
@@ -230,11 +227,6 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
           <span className="project-add-icon" aria-hidden="true"><ScrollText /></span>
           <span>Skills</span><ChevronRight size={15} aria-hidden="true" />
         </button>
-        <button ref={connectorsTrigger} type="button" className="project-add-row" aria-expanded={activeFlyout === "connectors"}
-          aria-controls="project-connectors-options" onClick={() => activeFlyout === "connectors" ? closeFlyout("connectors") : setFlyout("connectors")}>
-          <span className="project-add-icon" aria-hidden="true"><LayoutGrid /></span>
-          <span>Connectors</span><ChevronRight size={15} aria-hidden="true" />
-        </button>
       </div>
       <div className="project-add-group">
         <button ref={knowledgeTrigger} type="button" className="project-add-row" aria-expanded={activeFlyout === "knowledge"}
@@ -271,8 +263,10 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
     <ProjectAddFlyout kind="github" label="Add from GitHub" open={activeFlyout === "github"} anchor={githubTrigger}
       parentMenu={panel} addButton={trigger} onBack={() => closeFlyout("github")}>
       <h3>Add GitHub</h3>
-      <p>Connect your account to choose a repository for this project.</p>
+      <p>Paste a repository URL or connect your GitHub account to choose one.</p>
       <div className="project-add-group">
+        <Row icon={<GitHubMark size={16} />} label={repository ? "Manage repository link" : "Link a repository"}
+          opensDialog onClick={() => openTool("repository")} />
         <a className="project-add-row" href={`/api/github/connect?project=${encodeURIComponent(project.id)}`}
           rel="noreferrer" onClick={close}>
           <span className="project-add-icon" aria-hidden="true"><GitHubMark size={16} /></span>
@@ -293,17 +287,6 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
       <div className="project-add-group">
         <Row icon={<BriefcaseBusiness />} label="Manage skills" opensDialog onClick={() => openTool("skills")} />
         <Row icon={<Plus />} label="Add skill" opensDialog onClick={() => openTool("skills", true)} />
-      </div>
-    </ProjectAddFlyout>
-    <ProjectAddFlyout kind="connectors" label="Connectors" open={activeFlyout === "connectors"} anchor={connectorsTrigger}
-      parentMenu={panel} addButton={trigger} onBack={() => closeFlyout("connectors")}>
-      <div className="project-add-group">
-        <Row icon={<GitHubMark size={16} />} label="GitHub" detail={repository ? "Repository link saved" : "Link a repository"}
-          opensDialog onClick={() => openTool("repository")} />
-        <Row icon={<VeldronDBMark size={16} />} label="VeldronDB" detail="Your database" opensDialog onClick={() => openTool("database")} />
-      </div>
-      <div className="project-add-group">
-        <Row icon={<Info />} label="More information" detail="Any API you want" opensDialog onClick={() => openTool("connectors")} />
       </div>
     </ProjectAddFlyout>
     <ProjectAddFlyout kind="knowledge" label="Knowledge" open={activeFlyout === "knowledge"} anchor={knowledgeTrigger}

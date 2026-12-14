@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 import { ChevronLeft } from "lucide-react";
 
-export type AddFlyout = "versions" | "github" | "skills" | "connectors" | "knowledge";
+export type AddFlyout = "versions" | "github" | "skills" | "knowledge";
 
 export default function ProjectAddFlyout({ kind, label, open, anchor, parentMenu, addButton, onBack, children }: {
   kind: AddFlyout;
@@ -33,7 +33,7 @@ export default function ProjectAddFlyout({ kind, label, open, anchor, parentMenu
       const screenRight = screenLeft + (viewport?.width ?? document.documentElement.clientWidth);
       const screenBottom = screenTop + (viewport?.height ?? window.innerHeight);
       const bounds = menu.getBoundingClientRect();
-      const width = Math.min(kind === "connectors" ? 248 : 272, screenRight - screenLeft - 2 * gap);
+      const width = Math.min(272, screenRight - screenLeft - 2 * gap);
       const right = bounds.right + gap;
       const left = bounds.left - width - gap;
       const side = right + width <= screenRight - gap ? right : left >= screenLeft + gap ? left : undefined;

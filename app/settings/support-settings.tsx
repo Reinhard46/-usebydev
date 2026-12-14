@@ -364,8 +364,8 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
           <p id="preview-on-a-phone">Choose Mobile in the project editor to preview a smaller screen. To open a published website on a phone, use Website QR code and scan it with the phone’s camera.</p>
         </details>
         <details>
-          <summary>Open a project database</summary>
-          <p id="project-database">Open a project in Build and choose VeldronDB from its project tools to manage its database.</p>
+          <summary>Link a GitHub repository</summary>
+          <p>Open a project from <Link href="/settings/source-control">Source Control</Link> and choose GitHub in the project toolbar to save its repository URL.</p>
         </details>
         <details>
           <summary>Manage a project’s website address</summary>
