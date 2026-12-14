@@ -4,17 +4,49 @@ export const dateFormats = [
   { value: "ymd", label: "YYYY-MM-DD" },
 ] as const;
 
-export const workspaceLanguages = [
-  { value: "en-GB", label: "🇬🇧  English (UK)" },
-  { value: "es", label: "🇪🇸  Español" },
-  { value: "fr", label: "🇫🇷  Français" },
-  { value: "de", label: "🇩🇪  Deutsch" },
-] as const;
+// The first seven English regions are the quick choices in the language menu.
+export const languageRegions = {
+  en: ["GB", "US", "AU", "CA", "IE", "NZ", "IN", "ZA", "SG", "PH", "NG", "KE", "GH", "HK", "MT", "MY", "JM", "TT", "BB", "UG", "ZW", "ZM", "NA", "TZ", "MU"],
+  es: ["ES", "MX", "AR", "BO", "CL", "CO", "CR", "CU", "DO", "EC", "SV", "GQ", "GT", "HN", "NI", "PA", "PY", "PE", "PR", "UY", "VE", "US"],
+  fr: ["FR", "BE", "CA", "CH", "LU", "MC", "DZ", "MA", "TN", "SN", "CI", "CM", "CD", "BF", "BJ", "MG", "ML", "NE", "GA", "CG", "HT", "RW", "TG", "MU", "RE"],
+  de: ["DE", "AT", "CH", "BE", "LU", "LI"],
+  pt: ["BR", "PT", "AO", "MZ", "CV", "GW", "ST", "TL"],
+  it: ["IT", "CH", "SM"],
+  nl: ["NL", "BE", "SR", "CW"],
+  sq: ["AL", "XK", "MK"],
+  zh: ["CN", "TW", "HK", "SG"],
+  ja: ["JP"],
+  ko: ["KR"],
+  pl: ["PL"],
+  ro: ["RO", "MD"],
+  tr: ["TR", "CY"],
+  hi: ["IN"],
+  el: ["GR", "CY"],
+  sv: ["SE", "FI"],
+  uk: ["UA"],
+  ar: ["EG", "SA", "AE", "MA", "IQ", "JO", "DZ", "QA", "KW", "BH", "OM", "LB", "TN"],
+} as const;
 
-export type WorkspaceLanguage = (typeof workspaceLanguages)[number]["value"];
+export type WorkspaceLanguage = keyof typeof languageRegions;
+type WorkspaceLocale = {
+  [L in WorkspaceLanguage]: `${L}-${(typeof languageRegions)[L][number]}`
+}[WorkspaceLanguage];
+
+function readLocale(value: unknown): WorkspaceLocale {
+  // Older preferences stored these languages without their region.
+  if (value === "es") return "es-ES";
+  if (value === "fr") return "fr-FR";
+  if (value === "de") return "de-DE";
+  if (typeof value === "string" && /^[a-z]{2}-[A-Z]{2}$/.test(value)) {
+    const [language, region] = value.split("-");
+    const regions: readonly string[] | undefined = languageRegions[language as WorkspaceLanguage];
+    if (regions?.includes(region)) return value as WorkspaceLocale;
+  }
+  return defaultWorkspaceRegion.locale;
+}
 
 export type WorkspaceRegion = {
-  locale: WorkspaceLanguage;
+  locale: WorkspaceLocale;
   dateFormat: (typeof dateFormats)[number]["value"];
   timeZone: string;
   weekStart: "monday" | "sunday";
@@ -60,7 +92,7 @@ export function loadWorkspaceRegion(): WorkspaceRegion {
     return {
       dateFormat: stored?.dateFormat && dateFormats.some(({ value }) => value === stored.dateFormat)
         ? stored.dateFormat : migrated,
-      locale: workspaceLanguages.find(({ value }) => value === stored?.locale)?.value ?? defaults.locale,
+      locale: readLocale(stored?.locale),
       timeZone: validTimeZone(stored?.timeZone) ? stored.timeZone : defaults.timeZone,
       weekStart: stored?.weekStart === "sunday" ? "sunday" : defaults.weekStart,
       currency: stored?.currency && currencies.has(stored.currency) ? stored.currency : defaults.currency,
@@ -83,9 +115,7 @@ export function workspaceDateFormatter(
   options: Intl.DateTimeFormatOptions = {},
   preferences = loadWorkspaceRegion(),
 ): Pick<Intl.DateTimeFormat, "format"> {
-  const locale = preferences.locale === "en-GB" && preferences.dateFormat === "mdy"
-    ? "en-US"
-    : preferences.locale;
+  const locale = preferences.locale;
   const timeZone = options.timeZone ?? preferences.timeZone;
   const numericDate = options.year && options.day && (options.month === "numeric" || options.month === "2-digit");
   if (options.dateStyle !== "short" && !numericDate) {

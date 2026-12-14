@@ -5,9 +5,13 @@ import type { KeyboardEvent } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import "./app-select.css";
 
-type Option<Value extends string> = { value: Value; label: string; description?: string; disabled?: boolean };
+type Option<Value extends string> = { value: Value; label: string; searchTerms?: string; description?: string; disabled?: boolean };
 
-export default function AppSelect<Value extends string>({ id, label, value, options, onChange, disabled, describedBy, withinWorkspace = false, searchPlaceholder, emptyMessage = "No matching options." }: {
+function searchText(value: string) {
+  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replaceAll("_", " ");
+}
+
+export default function AppSelect<Value extends string>({ id, label, value, options, onChange, disabled, describedBy, withinWorkspace = false, searchPlaceholder, menuMaxHeight = 260, emptyMessage = "No matching options." }: {
   id?: string;
   label: string;
   value: Value;
@@ -17,6 +21,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
   describedBy?: string;
   withinWorkspace?: boolean;
   searchPlaceholder?: string;
+  menuMaxHeight?: number;
   emptyMessage?: string;
 }) {
   const listId = useId();
@@ -30,10 +35,10 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
   const [query, setQuery] = useState("");
   const selected = options.findIndex((option) => option.value === value);
   const searchable = Boolean(searchPlaceholder);
-  const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const terms = searchText(query.trim()).split(/\s+/).filter(Boolean);
   const matches = searchable && !open ? [] : options.map((option, index) => ({ option, index })).filter(({ option }) => {
     if (!searchable || !terms.length) return true;
-    const text = `${option.label} ${option.description ?? ""} ${option.value}`.toLocaleLowerCase();
+    const text = searchText(`${option.label} ${option.description ?? ""} ${option.value} ${option.searchTerms ?? ""}`);
     return terms.every((term) => text.includes(term));
   });
   const enabledMatches = searchable ? matches.filter(({ option }) => !option.disabled).map(({ index }) => index) : [];
@@ -69,7 +74,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
       const above = rect.top - top - gap;
       const contentHeight = searchable ? (searchInput.current?.offsetHeight ?? 0) + (results.current?.scrollHeight ?? 0) + 16 : list.scrollHeight;
       const flip = below < Math.min(240, contentHeight) && above > below;
-      list.style.maxHeight = `${Math.max(0, Math.min(260, flip ? above : below))}px`;
+      list.style.maxHeight = `${Math.max(0, Math.min(menuMaxHeight, flip ? above : below))}px`;
       if (withinWorkspace) {
         list.dataset.side = flip ? "above" : "below";
       } else {
@@ -105,7 +110,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
     };
-  }, [open, disabled, withinWorkspace, searchable]);
+  }, [open, disabled, withinWorkspace, searchable, menuMaxHeight]);
 
   useLayoutEffect(() => {
     const list = searchable ? results.current : menu.current;
