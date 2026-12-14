@@ -26,7 +26,6 @@
   background: var(--inset);
   color: var(--text);
 }
-.repository-dialog-form input:focus { border-color: var(--muted); outline: 1px solid var(--muted); outline-offset: 0; }
 .repository-dialog-form .repository-error { margin: 0; color: light-dark(#9d2934, #ff9c9e); }
 .repository-dialog-actions { flex-wrap: wrap; gap: .5rem; }
 .repository-dialog .repository-remove { margin-inline-end: auto; }

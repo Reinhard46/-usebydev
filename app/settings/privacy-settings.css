@@ -15,13 +15,6 @@
 .privacy-card > h2 + .privacy-row { padding-top: 0; }
 .privacy-card .privacy-card-description { margin-bottom: .1rem; }
 .privacy-card .privacy-row > .app-select-field { width: clamp(9rem, 17vw, 15.5rem); }
-.privacy-retention-row .app-select:is(:focus-visible, [aria-expanded="true"]) {
-  border-color: light-dark(#226aca, #6caeff);
-  box-shadow: 0 0 0 2px light-dark(#226aca26, #6caeff33);
-  outline: 2px solid transparent;
-  outline-offset: 0;
-}
-.privacy-retention-row .app-select:is(:focus-visible, [aria-expanded="true"]) svg { color: light-dark(#226aca, #8dc1ff); }
 .privacy-card .privacy-row > .secondary { white-space: nowrap; }
 .privacy-segments {
   display: flex;
@@ -102,9 +95,6 @@
 }
 .privacy-cookie-panel .setting-toggle input:not(:checked) + .setting-switch::before {
   background: light-dark(#a85155, #efb8b9);
-}
-.privacy-cookie-panel .setting-toggle input:focus-visible + .setting-switch {
-  outline-color: light-dark(#226aca, #6caeff);
 }
 .privacy-cookie-actions { justify-content: flex-end; margin-top: .9rem; }
 :is(.privacy-cookie-panel, .privacy-cookie-summary) .privacy-cookie-date { margin-top: .7rem; font-size: .775rem; }

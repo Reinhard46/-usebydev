@@ -11,10 +11,6 @@
   font-weight: 650;
 }
 .skills-project-picker .settings-detail-select { min-width: 0; }
-.skills-project-picker .app-select:is(:focus, [aria-expanded="true"]) {
-  outline: 1px solid light-dark(#535a64, #fff);
-  outline-offset: 2px;
-}
 .skills-settings-heading, .skill-row-actions, .skill-form-actions {
   display: flex;
   align-items: center;
@@ -90,10 +86,6 @@
   color: var(--text);
   font: inherit;
   font-size: .875rem;
-}
-.skill-form :is(input, textarea):focus {
-  outline: 1px solid light-dark(#535a64, #fff);
-  outline-offset: -1px;
 }
 .skill-form textarea { resize: vertical; }
 .skills-settings-card .skill-save-feedback { margin: 0; font-size: .75rem; }

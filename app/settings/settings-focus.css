@@ -1,0 +1,76 @@
+.shell[data-settings] {
+  --settings-hover-line: color-mix(in srgb, var(--muted) 56%, var(--line));
+  --settings-focus-line: var(--muted);
+  --settings-select-line: light-dark(#226aca, #6caeff);
+}
+
+.shell[data-settings] :where(.deployment-target-select, .privacy-retention-row, .support-field) {
+  --settings-select-shadow: 0 0 0 2px color-mix(in srgb, var(--settings-select-line) 20%, transparent);
+}
+
+.shell[data-settings] :where(.knowledge-note-form, .skills-project-picker, .skill-form) {
+  --settings-field-line: light-dark(#535a64, #fff);
+  --settings-select-line: var(--settings-field-line);
+}
+
+.shell[data-settings] .support-field {
+  --settings-field-line: color-mix(in srgb, var(--muted) 70%, var(--line));
+  --settings-field-outline-offset: -1px;
+}
+
+.shell[data-settings] .privacy-cookie-panel {
+  --settings-switch-line: var(--settings-select-line);
+}
+
+.shell[data-settings] :where(button:not(.scrim), a[href], summary):focus-visible,
+.shell[data-settings] :where(.theme-option, .appearance-choices label):has(:focus-visible) {
+  outline: 2px solid var(--settings-focus-line);
+  outline-offset: -2px;
+}
+
+.shell[data-settings] :where(a[href]:not(.nav-item, .icon-button, .secondary, .create), summary):focus-visible { outline-offset: 2px; }
+
+.shell[data-settings] .setting-toggle input:focus-visible + .setting-switch {
+  outline: 2px solid var(--settings-switch-line, var(--settings-focus-line));
+  outline-offset: 2px;
+}
+
+.shell[data-settings] :where(input:not(.sr-only, [type="hidden"], [hidden]), textarea, select):enabled:focus {
+  border-color: var(--settings-field-line, var(--settings-focus-line));
+  outline: 1px solid var(--settings-field-line, var(--settings-focus-line));
+  outline-offset: var(--settings-field-outline-offset, 0px);
+}
+
+.shell[data-settings] .app-select:enabled:is(:focus-visible, [aria-expanded="true"]) {
+  border-color: var(--settings-select-line);
+  box-shadow: var(--settings-select-shadow, none);
+  outline: 1px solid var(--settings-select-line);
+  outline-offset: -1px;
+}
+
+.shell[data-settings] .app-select:enabled:is(:focus-visible, [aria-expanded="true"]) svg { color: var(--settings-select-line); }
+
+.shell[data-settings] .app-select-menu [role="option"][data-active="true"]:not([aria-disabled="true"]) {
+  outline: 1px solid var(--settings-focus-line);
+  outline-offset: -1px;
+}
+
+@media (hover: hover) {
+  .shell[data-settings] :where(button:not(.scrim), a[href], summary):hover:not(:disabled, [aria-disabled="true"], :focus-visible),
+  .shell[data-settings] :where(.theme-option, .appearance-choices label):hover:has(input:enabled:not(:focus-visible)),
+  .shell[data-settings] .app-select-menu [role="option"]:hover:not([aria-disabled="true"], [data-active="true"]) {
+    outline: 1px solid var(--settings-hover-line);
+    outline-offset: -1px;
+  }
+
+  .shell[data-settings] :where(a[href]:not(.nav-item, .icon-button, .secondary, .create), summary):hover:not(:focus-visible, [aria-disabled="true"]) { outline-offset: 2px; }
+
+  .shell[data-settings] :where(input:not(.sr-only, [type="hidden"], [hidden]), textarea, select):enabled:hover:not(:focus),
+  .shell[data-settings] :where(label.setting-row:hover, .setting-toggle:hover) input:enabled:not(:focus-visible) + .setting-switch {
+    border-color: var(--settings-hover-line);
+  }
+
+  .shell[data-settings] .deployment-target-select .app-select:enabled:hover:not([aria-expanded="true"], :focus-visible) {
+    outline-color: var(--settings-select-line);
+  }
+}

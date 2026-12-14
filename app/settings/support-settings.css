@@ -16,7 +16,6 @@
 .support-help-topics { margin-top: .35rem; }
 .support-help-topics details { border-bottom: 1px solid var(--line); }
 .support-help-topics summary { padding: .65rem 0; cursor: pointer; font-weight: 600; }
-.support-help-topics summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
 .support-help-topics details p { margin: 0 0 .75rem; color: var(--muted); }
 .support-help-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
 .support-help-actions a { text-decoration: none; }
@@ -40,10 +39,6 @@
   background: var(--inset);
   color: var(--text);
 }
-.support-field > :is(input, textarea):focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--muted) 70%, var(--line));
-  outline-offset: -1px;
-}
 .support-field > :is(input, textarea)::placeholder { color: var(--muted); }
 .support-field > input, .support-field .app-select { min-height: 38px; }
 .support-field > textarea { min-height: 7rem; resize: vertical; }
@@ -53,11 +48,6 @@
   padding-inline: .75rem;
   font-weight: 600;
 }
-.support-field .app-select[aria-expanded="true"] {
-  border-color: light-dark(#226aca, #6caeff);
-  box-shadow: 0 0 0 2px light-dark(#226aca26, #6caeff33);
-}
-.support-field .app-select[aria-expanded="true"] svg { color: light-dark(#226aca, #8dc1ff); }
 .support-field .app-select-menu {
   padding: .3rem;
   border-radius: 10px;

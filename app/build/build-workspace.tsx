@@ -16,6 +16,7 @@ import type { ProjectStackSelection } from "../settings/stacks/stacks-settings";
 import { loadStackPreferences } from "../settings/stacks/preferences";
 import { emptyProfile, loadProfile, profileStorageKey } from "../settings/profile-details";
 import { WorkspaceProfile } from "../settings/workspace-settings";
+import "../settings/settings-focus.css";
 import Appearance, { useAppearance } from "./appearance";
 import MicrophoneControls from "./microphone-controls";
 import { captureBriefImage, readBriefImage, referencePhotoLimit } from "./brief-images";
@@ -451,7 +452,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const hasNotifications = projectAlerts.length > 0 || notifications.notices.length > 0;
 
   return (
-    <div className={`shell ${sidebarHidden ? "sidebar-hidden" : ""}`} data-build={!inSettings || undefined} data-animate-sidebar={animateSidebar}
+    <div className={`shell ${sidebarHidden ? "sidebar-hidden" : ""}`} data-build={!inSettings || undefined} data-settings={inSettings || undefined} data-animate-sidebar={animateSidebar}
       data-page-reload-pending={!loadedProjects || undefined}>
       {mobileLayout && <button type="button" className="scrim" disabled={!mobileSidebar} aria-hidden={!mobileSidebar} aria-label="Close navigation" onClick={() => setMobileSidebar(false)} />}
       <aside id="workspace-sidebar" className={`sidebar ${mobileSidebar ? "mobile-open" : ""}`} inert={!sidebarOpen} aria-label={inSettings ? "Settings navigation" : "Workspace navigation"}>
