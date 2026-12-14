@@ -13,7 +13,7 @@ export default function SettingSwitch({ label, description, icon: Icon, checked,
     {Icon && <Icon size={17} aria-hidden="true" />}
     <span className="setting-label">{label}{description && <small>{description}</small>}</span>
     <span className="setting-toggle">
-      {showState && <span className="setting-switch-state" data-checked={checked} aria-hidden="true">{checked ? "On" : "Off"}</span>}
+      {showState && <span className="setting-switch-state" aria-hidden="true">{checked ? "On" : "Off"}</span>}
       <input type="checkbox" className="sr-only" role="switch" aria-label={label} checked={checked} disabled={!onChange}
         onChange={({ currentTarget }) => onChange?.(currentTarget.checked, currentTarget)} />
       <span className="setting-switch" aria-hidden="true" />
