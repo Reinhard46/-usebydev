@@ -9,6 +9,7 @@ import type { Project } from "../build/project-data";
 import AppSelect from "../ui/app-select";
 import { supportMessageLimit, supportProjectIdLimit, supportProjectNameLimit, supportSubjectLimit, supportTicketIdPattern } from "./support-data";
 import type { SupportInbox, SupportThread, SupportTicket, TeamSupportTicket } from "./support-data";
+import { SettingsLink } from "./settings-navigation";
 import { workspaceDateFormatter } from "./workspace-region";
 import "./support-settings.css";
 
@@ -357,7 +358,7 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
         </details>
         <details>
           <summary>Restore a project backup</summary>
-          <p id="restore-a-backup">Open <Link href="/settings/privacy">Privacy &amp; Data</Link> and use Project backups to export or import a project backup file.</p>
+          <p id="restore-a-backup">Open <SettingsLink href="/settings/privacy">Privacy &amp; Data</SettingsLink> and use Project backups to export or import a project backup file.</p>
         </details>
         <details>
           <summary>Preview on a phone</summary>
@@ -365,7 +366,7 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
         </details>
         <details>
           <summary>Link a GitHub repository</summary>
-          <p>Open a project from <Link href="/settings/source-control">Source Control</Link> and choose GitHub in the project toolbar to save its repository URL.</p>
+          <p>Open a project from <SettingsLink href="/settings/source-control">Source Control</SettingsLink> and choose GitHub in the project toolbar to save its repository URL.</p>
         </details>
         <details>
           <summary>Manage a project’s website address</summary>
@@ -374,7 +375,7 @@ function SupportDesk({ projects, signedIn, checking }: { projects?: Project[]; s
       </div>
       <div className="support-help-actions">
         <Link className="secondary" href="/build">Open Build</Link>
-        <Link className="secondary" href="/settings/privacy">Privacy &amp; Data</Link>
+        <SettingsLink className="secondary" href="/settings/privacy">Privacy &amp; Data</SettingsLink>
       </div>
     </details>
   </div>;

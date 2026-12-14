@@ -9,6 +9,7 @@ import { loadDeploymentTarget } from "../settings/deployment/preferences";
 import KnowledgeSettings from "../settings/knowledge/knowledge-settings";
 import { isSettingsPage, settingsPageLabels, settingsPageTitle } from "../settings/settings-pages";
 import type { SettingsPage } from "../settings/settings-pages";
+import { SettingsLink, SettingsNavigation, useSettingsNavigation } from "../settings/settings-navigation";
 import AdditionalWorkspaceSettings from "../settings/additional-workspace-settings";
 import SkillsSettings from "../settings/skills/skills-settings";
 import StacksSettings from "../settings/stacks/stacks-settings";
@@ -131,28 +132,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const headerPanel = useRef<HTMLDivElement>(null);
   const headerPanelTrigger = useRef<HTMLButtonElement>(null);
-  const workspace = useRef<HTMLDivElement>(null);
-  const previousSettingsPage = useRef(settingsPage);
+  const { workspace, navigate } = useSettingsNavigation(settingsPage);
   const visibleBrief = mergeBrief(prompt, spokenPreview);
   const sidebarOpen = mobileLayout ? mobileSidebar : !sidebarHidden;
   const sidebarAction = sidebarOpen ? "Close sidebar" : "Open sidebar";
   const linkedProject = loadedProjects?.find(({ id }) => id === settingsProjectId);
-
-  useLayoutEffect(() => {
-    const from = previousSettingsPage.current;
-    previousSettingsPage.current = settingsPage;
-    if (!settingsPage || from === settingsPage || (from !== "about" && settingsPage !== "about")) return;
-
-    const content = workspace.current?.querySelector(":scope > main");
-    if (!content) return;
-    content.classList.add("settings-page-enter");
-    // A link in the old panel has disappeared. Leave focus on the sidebar if it is still in use.
-    const title = content.querySelector("h1");
-    if (title && document.activeElement === document.body) {
-      title.tabIndex = -1;
-      title.focus({ preventScroll: true });
-    }
-  }, [settingsPage]);
 
   useEffect(() => {
     if (!onReturnToProject) document.title = settingsPage ? settingsPageTitle(settingsPage) : "Build · usebydev.com";
@@ -303,19 +287,20 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   function openSettingsPage(page: SettingsPage) {
-    if (onReturnToProject) {
-      if (page === "source-control") setProjects(loadProjects().projects);
-      setProjectSettingsPage(page);
-      onSettingsPageChange?.(page);
-    } else if (page !== settingsPage) {
-      const nextPath = `/settings/${page}`;
-      const openedFromBuild = !settingsPage || window.history.state?.usebydevBuildSettings === true;
-      if (settingsPage) window.history.replaceState({ usebydevBuildSettings: openedFromBuild }, "", nextPath);
-      else window.history.pushState({ usebydevBuildSettings: true }, "", nextPath);
-      setPanel(null);
-      window.scrollTo({ top: 0, behavior: "instant" });
-    }
     setMobileSidebar(false);
+    navigate(page, mobileSidebar, () => {
+      if (onReturnToProject) {
+        if (page === "source-control") setProjects(loadProjects().projects);
+        setProjectSettingsPage(page);
+        onSettingsPageChange?.(page);
+      } else {
+        const nextPath = `/settings/${page}`;
+        const openedFromBuild = !settingsPage || window.history.state?.usebydevBuildSettings === true;
+        if (settingsPage) window.history.replaceState({ usebydevBuildSettings: openedFromBuild }, "", nextPath);
+        else window.history.pushState({ usebydevBuildSettings: true }, "", nextPath);
+        setPanel(null);
+      }
+    });
   }
 
   function openSettings() {
@@ -469,7 +454,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     ? publishNotifications.flatMap((id) => projects.find((project) => project.id === id) ?? []) : [];
   const hasNotifications = projectAlerts.length > 0 || notifications.notices.length > 0;
 
-  return (
+  return <SettingsNavigation value={openSettingsPage}>
     <div className={`shell ${sidebarHidden ? "sidebar-hidden" : ""}`} data-build={!inSettings || undefined} data-settings={inSettings || undefined} data-animate-sidebar={animateSidebar}
       data-page-reload-pending={!loadedProjects || undefined}>
       {mobileLayout && <button type="button" className="scrim" disabled={!mobileSidebar} aria-hidden={!mobileSidebar} aria-label="Close navigation" onClick={() => setMobileSidebar(false)} />}
@@ -557,7 +542,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 {notifications.notices.map((notice) => <li key={notice.id}>
                   {notice.ticketId
                     ? <a href={workspaceNoticeLink(notice)} onClick={() => setPanel(null)}><strong>{notice.title}</strong><span>{workspaceNoticeDetail(notice)}</span></a>
-                    : <Link href={workspaceNoticeLink(notice)}><strong>{notice.title}</strong><span>{workspaceNoticeDetail(notice)}</span></Link>}
+                    : <SettingsLink href={workspaceNoticeLink(notice)}><strong>{notice.title}</strong><span>{workspaceNoticeDetail(notice)}</span></SettingsLink>}
                   <button type="button" className="icon-button" aria-label={`Dismiss ${notice.title}`} onClick={() => {
                     headerPanel.current?.focus({ preventScroll: true });
                     notifications.dismiss(notice.id);
@@ -780,5 +765,5 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       </div>
       <ControlTooltips />
     </div>
-  );
+  </SettingsNavigation>;
 }

@@ -146,7 +146,7 @@ export default function AboutSettings({ onOpenSection }: { onOpenSection: (page:
       <section className="ub-about-card ub-about-links">
         <h2>Legal &amp; privacy</h2>
         {documents.map(({ id, icon: Icon }) =>
-          <Link className="ub-about-row" key={id} href={legalDocumentHref(id)} prefetch={false}>
+          <Link className="ub-about-row" key={id} href={legalDocumentHref(id)} prefetch={true}>
             <Icon size={17} /> {legalDocumentTitles[id]} <ChevronRight size={16} />
           </Link>
         )}

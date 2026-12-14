@@ -13,6 +13,7 @@ import type { PreferenceConfirmation } from "./notification-switch-toast";
 import SettingSwitch from "./setting-switch";
 import type { SwitchKey, WorkspaceNotice } from "./notification-preferences";
 import type { WorkspaceNotifications } from "./use-workspace-notifications";
+import { SettingsLink } from "./settings-navigation";
 import { workspaceDateFormatter } from "./workspace-region";
 import "./notification-settings.css";
 
@@ -146,7 +147,7 @@ export default function NotificationSettings({ settings, projects, alertIds, onD
           <button type="button" className="secondary" aria-label={`Dismiss alert for ${project.name}`} onClick={() => onDismiss(project.id)}>Dismiss</button>
         </li>)}
         {settings.notices.map((notice) => <li key={notice.id}>
-          <div><Link href={workspaceNoticeLink(notice)}>{notice.title}</Link><p>{workspaceNoticeDetail(notice)}</p></div>
+          <div><SettingsLink href={workspaceNoticeLink(notice)}>{notice.title}</SettingsLink><p>{workspaceNoticeDetail(notice)}</p></div>
           <button type="button" className="secondary" aria-label={`Dismiss ${notice.title}`} onClick={() => settings.dismiss(notice.id)}>Dismiss</button>
         </li>)}
       </ul> : <p>{preferences.inApp ? "No notifications to show." : "In-app notifications are off."}</p>}

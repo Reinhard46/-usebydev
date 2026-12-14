@@ -124,12 +124,17 @@ html[data-theme="light"] .sidebar-projects-label { color: var(--muted); }
 .settings { margin-top: auto; }
 .workspace { min-width: 0; display: flex; flex-direction: column; overflow: clip; background: var(--bg); border: 1px solid var(--line); border-radius: var(--panel-radius); }
 @keyframes settings-page-enter {
-  from { opacity: .35; transform: translateY(7px); }
+  from { opacity: .15; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .workspace[data-settings] > .settings-page-enter, .legal-document-layout {
-    animation: settings-page-enter 265ms cubic-bezier(.22,.61,.36,1);
+  :root:active-view-transition-type(settings)::view-transition-group(root) {
+    animation-duration: 320ms;
+    animation-timing-function: ease-in-out;
+  }
+  :root:active-view-transition-type(settings)::view-transition { pointer-events: none; }
+  .workspace[data-settings] > .settings-page-enter, .legal-document-layout:not(.legal-document-loading) {
+    animation: settings-page-enter 320ms cubic-bezier(.22,.61,.36,1);
   }
 }
 .workspace > .topbar { flex: none; }
