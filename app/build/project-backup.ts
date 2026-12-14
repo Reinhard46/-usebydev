@@ -1,6 +1,7 @@
 import { parseWebsiteFiles } from "../projects/website-code-data";
 import { isDeploymentTarget } from "../settings/deployment/preferences";
 import { isBackendPreference } from "../settings/stacks/preferences";
+import { isProjectKnowledge } from "./knowledge";
 import { downloadJson, loadProjects, restoreProjects, targets } from "./project-data";
 import type { Project } from "./project-data";
 import { projectIssues } from "./project-smart-assistant";
@@ -72,9 +73,7 @@ function isProject(value: unknown): value is Project {
     && (websiteCode === undefined || Boolean(parseWebsiteFiles(websiteCode)))
     && (images === undefined || isList(images, (image) => isRecord(image) && isString(image.id)
       && isString(image.name) && isString(image.src) && /^data:image\/(jpeg|png|webp);base64,/.test(image.src)))
-    && (knowledge === undefined || (isRecord(knowledge) && typeof knowledge.enabled === "boolean"
-      && isList(knowledge.notes, (note) => isRecord(note) && isString(note.id) && isString(note.text)
-        && (note.enabled === undefined || typeof note.enabled === "boolean"))))
+    && (knowledge === undefined || isProjectKnowledge(knowledge))
     && [value.repository, value.publishedSite, value.shareWebsiteUrl, value.favicon].every((entry) => entry === undefined || isString(entry));
 }
 

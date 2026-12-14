@@ -19,7 +19,7 @@ import { loadWorkspaceDateFormat, workspaceDateFormatKey, workspaceDateFormats }
 import "./settings-detail.css";
 import "./additional-workspace-settings.css";
 
-type AdditionalSection = Exclude<SettingsPage, "profile" | "appearance" | "chat" | "knowledge" | "skills" | "stacks" | "connectors" | "deployment" | "team">;
+type AdditionalSection = Exclude<SettingsPage, "profile" | "appearance" | "knowledge" | "skills" | "stacks" | "connectors" | "deployment" | "team">;
 
 const descriptions: Record<Exclude<AdditionalSection, "security">, string> = {
   sessions: "Review the devices signed in to your Usebydev account.",

@@ -18,7 +18,7 @@ import StacksSettings from "../settings/stacks/stacks-settings";
 import type { ProjectStackSelection } from "../settings/stacks/stacks-settings";
 import { loadStackPreferences } from "../settings/stacks/preferences";
 import { emptyProfile, loadProfile, profileStorageKey } from "../settings/profile-details";
-import { WorkspaceChatSettings, WorkspaceProfile } from "../settings/workspace-settings";
+import { WorkspaceProfile } from "../settings/workspace-settings";
 import type { ChatSettings } from "../settings/workspace-settings";
 import Appearance, { useAppearance } from "./appearance";
 import MicrophoneControls from "./microphone-controls";
@@ -31,6 +31,7 @@ import type { DemoTurn } from "./demo-chat";
 import ControlTooltips from "./control-tooltips";
 import ProfileMenu from "./profile-menu";
 import ProjectBackupControls from "./project-backup-controls";
+import { activeKnowledgeNotes } from "./knowledge";
 import { loadProjects, planOptions, projectPlatforms, projectStorageKey, saveProject, targets, toggleTargetSelection } from "./project-data";
 import type { PlanMode, Project, Target } from "./project-data";
 import { ensureProjectWorkspace } from "./project-workspace";
@@ -59,7 +60,7 @@ const helpGuides = [
 ];
 const settingsIcons = {
   profile: UserRound, team: Users, security: ShieldCheck, sessions: Monitor, audit: ScrollText, appearance: Palette,
-  notifications: Bell, support: Headphones, privacy: Hand, legal: ScrollText, chat: MessageSquare,
+  notifications: Bell, support: Headphones, privacy: Hand, legal: ScrollText,
   knowledge: BookOpen, skills: ScrollText, stacks: CodeXml, connectors: Grid2X2, deployment: Rocket,
   "source-control": GitBranch, region: Globe2, billing: CreditCard, plans: Zap, about: Info,
 };
@@ -431,7 +432,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, chat, projectS
 
   function planDraft(question: string, brief: string, quick: boolean, revision = 0) {
     const deploymentTarget = chatTargets.includes("web") ? loadDeploymentTarget() : undefined;
-    return makeDemoTurn(question, brief, chatPlatformNames, quick, { revision, deploymentTarget, stackPreferences: loadStackPreferences() });
+    return makeDemoTurn(question, brief, chatPlatformNames, quick, {
+      revision, deploymentTarget, stackPreferences: loadStackPreferences(), notes: activeKnowledgeNotes(),
+    });
   }
 
   function sendChatMessage() {
@@ -553,9 +556,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, chat, projectS
         </header>
         {settingsPage === "profile" ? <WorkspaceProfile profile={profile} onProfileSaved={setProfile} onOpenSecurity={() => openSettingsPage("security")} />
           : settingsPage === "appearance" ? <Appearance {...appearance} />
-          : settingsPage === "chat" ? <WorkspaceChatSettings chat={chat} />
           : settingsPage === "knowledge" ? <KnowledgeSettings projects={loadedProjects} initialProjectId={settingsProjectId}
-            startAdding={addKnowledge} onProjectsChange={setProjects} />
+            startAdding={addKnowledge} chat={chat} onProjectsChange={setProjects} />
           : settingsPage === "skills" ? <SkillsSettings projects={loadedProjects} initialProjectId={settingsProjectId}
             startAdding={addSkill} onProjectsChange={setProjects} />
           : settingsPage === "stacks" ? <StacksSettings projectStack={projectStack} />

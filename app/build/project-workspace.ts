@@ -1,6 +1,7 @@
 import { makeDemoTurn } from "./demo-chat";
 import type { DemoTurn } from "./demo-chat";
-import { activeKnowledgeNotes, createCheckpoint, projectPlatforms } from "./project-data";
+import { activeKnowledgeNotes } from "./knowledge";
+import { createCheckpoint, projectPlatforms } from "./project-data";
 import type { Project, WorkspaceProject } from "./project-data";
 import { activeSkillInstructions } from "./project-skills";
 

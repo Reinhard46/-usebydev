@@ -9,7 +9,6 @@ export const settingsPageLabels = {
   support: "Support",
   privacy: "Privacy & Data",
   legal: "Legal & Terms",
-  chat: "Chat & behaviour",
   knowledge: "Knowledge",
   skills: "Skills",
   stacks: "Stacks & Templates",

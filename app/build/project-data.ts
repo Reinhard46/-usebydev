@@ -5,6 +5,7 @@ import type { ChatTurn, DemoTurn } from "./demo-chat";
 import type { DeploymentTarget } from "../settings/deployment/preferences";
 import type { StackPreferences } from "../settings/stacks/preferences";
 import type { ProjectSkills } from "./project-skills";
+import type { ProjectKnowledge } from "./knowledge";
 
 export const targets = [
   { id: "web", name: "Website", action: "Create a website", stack: "Next.js · React · TypeScript · Tailwind · Lucide", icon: Globe2 },
@@ -36,12 +37,6 @@ export type PlanMode = typeof planOptions[number]["id"];
 export type ProjectWorkspace = { turns: ChatTurn[]; plan: DemoTurn; completedSteps?: string[]; additionalSteps?: string[] };
 export type Project = { id: string; name: string; prompt: string; target: Target; targets?: Target[]; images?: BriefImage[]; planMode?: PlanMode; deploymentTarget?: DeploymentTarget; stackPreferences?: StackPreferences; workspace?: ProjectWorkspace; repository?: string; publishedSite?: string; shareWebsiteUrl?: string; favicon?: string; checkpoints?: ProjectCheckpoint[]; knowledge?: ProjectKnowledge; skills?: ProjectSkills; websiteCode?: WebsiteFile[] };
 export type WorkspaceProject = Project & { workspace: ProjectWorkspace };
-export type ProjectKnowledge = { enabled: boolean; notes: { id: string; text: string; enabled?: boolean }[] };
-export const emptyKnowledge: ProjectKnowledge = { enabled: false, notes: [] };
-
-export function activeKnowledgeNotes(knowledge?: ProjectKnowledge) {
-  return knowledge?.enabled ? knowledge.notes.filter((note) => note.enabled !== false).map(({ text }) => text) : [];
-}
 
 export function workspaceSteps(workspace: ProjectWorkspace) {
   return [...new Set([...(workspace.plan.sections.find(({ title }) => title === "Build order")?.items ?? []), ...(workspace.additionalSteps ?? [])])];

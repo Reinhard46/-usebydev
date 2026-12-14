@@ -26,18 +26,12 @@ export function ChatPreferenceSwitch({ setting, preferences, changePreference }:
   return <SettingSwitch {...chatSettings[setting]} checked={preferences[setting]} onChange={(checked) => changePreference(setting, checked)} />;
 }
 
-export function WorkspaceChatSettings({ chat }: { chat: ChatSettings }) {
+export function WorkspaceChatPreferences({ chat }: { chat: ChatSettings }) {
   const settings = Object.keys(chatSettings) as (keyof ChatPreferences)[];
-  return <main className="appearance-page workspace-settings-page" aria-labelledby="workspace-chat-title">
-    <header className="appearance-heading">
-      <h1 id="workspace-chat-title">Chat &amp; behaviour</h1>
-      <p>Choose how conversations behave in the project builder.</p>
-    </header>
-    <section className="appearance-card workspace-settings-switches" aria-labelledby="workspace-chat-preferences-title">
-      <h2 id="workspace-chat-preferences-title">Project chat preferences</h2>
-      {settings.map((setting) => <ChatPreferenceSwitch key={setting} setting={setting} {...chat} />)}
-    </section>
-  </main>;
+  return <section id="chat-preferences" className="appearance-card workspace-settings-switches" aria-labelledby="workspace-chat-preferences-title">
+    <h2 id="workspace-chat-preferences-title">Project chat preferences</h2>
+    {settings.map((setting) => <ChatPreferenceSwitch key={setting} setting={setting} {...chat} />)}
+  </section>;
 }
 
 export function ProfileAvatar({ profile, className }: { profile: ProfileDetails; className?: string }) {
