@@ -1,0 +1,57 @@
+.billing-page.settings-detail-page,
+.plans-page.settings-detail-page {
+  width: min(100%, 824px);
+  padding-block: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.billing-page .appearance-heading h1,
+.plans-page .appearance-heading h1 { font-size: 1.5rem; letter-spacing: -.025em; }
+.billing-page .appearance-card { border-radius: 12px; padding-block: 1rem; }
+.billing-page .appearance-card h2 { margin: 0; font-size: .9375rem; font-weight: 650; }
+.billing-page .appearance-card p { font-size: .8125rem; }
+.billing-heading, .billing-rows > div, #billing-projects li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+  font-size: .875rem;
+}
+.billing-plan, .billing-details, .billing-rows dt { display: flex; align-items: center; gap: .5rem; }
+.billing-plan { font-size: 1.25rem; font-weight: 650; margin-top: .2rem; }
+.billing-plan span {
+  color: light-dark(#1d6745, #a8dfbd);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: .75rem;
+  font-weight: 600;
+  border-radius: 1rem;
+  padding: .15rem .55rem;
+}
+.billing-rows { margin-top: .7rem; }
+.billing-rows > div { border-top: 1px solid var(--line); padding-block: .65rem; }
+.billing-rows > div:last-child { padding-bottom: 0; }
+.billing-rows dt, #billing-projects li > span { color: var(--muted); }
+.billing-rows dd { margin-inline-start: auto; font-weight: 550; }
+.billing-details { padding: .45rem .4rem; font-size: .8125rem; font-weight: 600; border-radius: 7px; }
+.billing-details[aria-expanded="true"] svg { transform: rotate(180deg); }
+#billing-projects { margin-top: .85rem; border-top: 1px solid var(--line); }
+#billing-projects .billing-heading { padding-top: 1rem; }
+#billing-projects li { padding-top: .85rem; flex-wrap: nowrap; }
+#billing-projects li > div { min-width: 0; overflow-wrap: anywhere; }
+#billing-projects li > span { flex: none; font-size: .8125rem; }
+#billing-projects a:not(.secondary), .billing-link { text-decoration: underline; text-underline-offset: .2em; font-weight: 550; }
+.billing-page .setting-row:last-of-type { padding-bottom: 0; }
+.billing-page [role="alert"] { color: var(--error); }
+@media (max-width: 540px) {
+  .billing-page .appearance-card { padding: .95rem; }
+  .billing-page.settings-detail-page { padding-inline: .75rem; }
+  .billing-heading, .billing-rows > div { column-gap: .5rem; }
+  .billing-details { min-height: 44px; }
+}
+@media (max-width: 374px) {
+  .workspace:has(> :is(.billing-page, .plans-page)) .workspace-header-back span { display: none; }
+  .billing-page .appearance-card { padding-inline: .75rem; }
+  .billing-page .billing-heading { row-gap: .35rem; }
+  .billing-page .billing-rows { font-size: .8125rem; }
+  .billing-page .billing-rows dt { gap: .3rem; }
+}
