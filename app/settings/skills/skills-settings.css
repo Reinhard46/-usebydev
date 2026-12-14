@@ -11,6 +11,10 @@
   font-weight: 650;
 }
 .skills-project-picker .settings-detail-select { min-width: 0; }
+.skills-project-picker .app-select:is(:focus, [aria-expanded="true"]) {
+  outline: 1px solid light-dark(#535a64, #fff);
+  outline-offset: 2px;
+}
 .skills-settings-heading, .skill-row-actions, .skill-form-actions {
   display: flex;
   align-items: center;
@@ -29,6 +33,51 @@
 }
 .skills-list .setting-label { overflow-wrap: anywhere; }
 .skills-list .setting-label small { white-space: pre-wrap; }
+.skills-list .setting-row { min-height: 44px; }
+.skills-list .setting-toggle { align-items: center; gap: .5rem; }
+.skills-list .setting-switch-state {
+  min-width: 2rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 650;
+  text-align: end;
+}
+.skills-list .setting-switch-state[data-checked="true"] { color: light-dark(#216344, #a8dfbd); }
+.skills-list .setting-switch {
+  width: 44px;
+  height: 26px;
+  flex: none;
+  border-color: color-mix(in srgb, var(--line), var(--muted) 35%);
+  border-radius: 999px;
+}
+.skills-list .setting-switch::before {
+  width: 18px;
+  height: 18px;
+  transition-property: inset-inline-start, background-color;
+}
+.skills-list .setting-toggle input:checked + .setting-switch {
+  border-color: light-dark(#4a896b, #5b937a);
+  background: light-dark(#d9eddf, #29483d);
+}
+.skills-list .setting-toggle input:checked + .setting-switch::before {
+  inset-inline-start: calc(100% - 21px);
+  transform: none;
+  background: light-dark(#237454, #a8dfbd);
+}
+@media (hover: hover) {
+  .skills-list .setting-row:hover .setting-toggle .setting-switch { border-color: var(--muted); }
+}
+.skills-list .setting-toggle input:focus + .setting-switch,
+.skills-list .setting-row:active .setting-switch {
+  outline: 1px solid light-dark(#535a64, #fff);
+  outline-offset: 2px;
+}
+.skills-switch-toasts:not(:empty) {
+  max-height: 45dvh;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .skill-row-actions, .skill-form-actions { justify-content: flex-end; }
 .skill-form, .skill-delete-confirm {
   padding: .75rem;

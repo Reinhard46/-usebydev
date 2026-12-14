@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { Plus, ScrollText } from "lucide-react";
@@ -9,6 +9,8 @@ import { loadProjects, saveProject } from "../../build/project-data";
 import type { Project } from "../../build/project-data";
 import { emptySkills, listProjectSkills, setSkillEnabled } from "../../build/project-skills";
 import type { ProjectSkills } from "../../build/project-skills";
+import NotificationSwitchToast from "../notification-switch-toast";
+import type { PreferenceConfirmation } from "../notification-switch-toast";
 import SettingSwitch from "../setting-switch";
 import "../settings-detail.css";
 import "./skills-settings.css";
@@ -96,6 +98,10 @@ function SkillsEditor({ project, startAdding, onProjectsChange }: {
 }) {
   const [action, setAction] = useState<SkillAction | undefined>(startAdding ? { type: "add" } : undefined);
   const [feedback, setFeedback] = useState<Feedback>();
+  const [confirmations, setConfirmations] = useState<PreferenceConfirmation[]>([]);
+  const nextConfirmation = useRef(0);
+  const toastList = useRef<HTMLUListElement>(null);
+  const latestConfirmationId = confirmations.at(-1)?.id;
   const addButton = useRef<HTMLButtonElement>(null);
   const originButton = useRef<HTMLButtonElement>(null);
   const cancelDelete = useRef<HTMLButtonElement>(null);
@@ -107,21 +113,31 @@ function SkillsEditor({ project, startAdding, onProjectsChange }: {
     if (action?.type === "delete") cancelDelete.current?.focus();
   }, [action]);
 
-  function updateSkills(target: string, message: string, change: (current: ProjectSkills) => ProjectSkills | string) {
+  useLayoutEffect(() => {
+    const list = toastList.current;
+    if (list && latestConfirmationId !== undefined) list.scrollTop = list.scrollHeight;
+  }, [latestConfirmationId]);
+
+  const dismissConfirmation = useCallback((id: number) => {
+    setConfirmations((items) => items.filter((item) => item.id !== id));
+  }, []);
+
+  function updateSkills(target: string, change: (current: ProjectSkills) => ProjectSkills | string, successMessage?: string) {
     const current = loadProjects().projects.find(({ id }) => id === project.id);
     if (!current) {
       setFeedback({ target, message: "This project is unavailable in this browser." });
-      return false;
+      return;
     }
     const next = change(current.skills ?? emptySkills);
     if (typeof next === "string") {
       setFeedback({ target, message: next });
-      return false;
+      return;
     }
     const saved = saveProject({ ...current, skills: next });
     onProjectsChange(saved.projects);
-    setFeedback({ target, message: saved.persisted ? message : "This browser could only keep the change for this tab." });
-    return true;
+    const message = saved.persisted ? successMessage : "This browser could only keep the change for this tab.";
+    setFeedback(message ? { target, message } : undefined);
+    return saved;
   }
 
   function openAction(next: SkillAction, button: HTMLButtonElement) {
@@ -149,7 +165,7 @@ function SkillsEditor({ project, startAdding, onProjectsChange }: {
       setFeedback({ target, message: "Enter a name and instructions." });
       return;
     }
-    if (updateSkills(target, skillId ? "Changes saved." : "Skill added.", (current) => {
+    if (updateSkills(target, (current) => {
       if (skillId && !current.custom.some(({ id }) => id === skillId)) return "This skill is no longer available.";
       if (listProjectSkills(current).some(({ id, name }) => id !== skillId && name.toLowerCase() === fields.name.toLowerCase())) {
         return "A skill with that name already exists.";
@@ -158,22 +174,26 @@ function SkillsEditor({ project, startAdding, onProjectsChange }: {
         ? current.custom.map((skill) => skill.id === skillId ? { ...skill, ...fields } : skill)
         : [...current.custom, { id: crypto.randomUUID(), ...fields }];
       return { ...current, custom };
-    })) closeAction();
+    }, skillId ? "Changes saved." : "Skill added.")) closeAction();
   }
 
   function deleteSkill(skillId: string) {
-    if (updateSkills("custom", "Skill deleted.", (current) => ({
+    if (updateSkills("custom", (current) => ({
       custom: current.custom.filter(({ id }) => id !== skillId),
       disabled: current.disabled.filter((id) => id !== skillId),
-    }))) closeAction(true);
+    }), "Skill deleted.")) closeAction(true);
   }
 
   function renderSwitch({ id, name, instructions, enabled }: typeof allSkills[number]) {
-    return <SettingSwitch label={name} description={instructions} icon={ScrollText} checked={enabled}
-      onChange={(on) => updateSkills(id, on ? "Skill enabled." : "Skill disabled.", (current) =>
-        listProjectSkills(current).some((skill) => skill.id === id)
+    return <SettingSwitch label={name} description={instructions} icon={ScrollText} checked={enabled} showState
+      onChange={(on, trigger) => {
+        const saved = updateSkills(id, (current) => listProjectSkills(current).some((skill) => skill.id === id)
           ? setSkillEnabled(current, id, on)
-          : "This skill is no longer available.")} />;
+          : "This skill is no longer available.");
+        if (!saved?.persisted) return;
+        const confirmation = { id: ++nextConfirmation.current, label: name, message: on ? "Turned on" : "Turned off", trigger };
+        setConfirmations((items) => [...items, confirmation]);
+      }} />;
   }
 
   function feedbackFor(target: string) {
@@ -235,5 +255,10 @@ function SkillsEditor({ project, startAdding, onProjectsChange }: {
         </li>)}
       </ul>
     </section>
+    <ul ref={toastList} className="notification-switch-toasts skills-switch-toasts" aria-label="Skill confirmations"
+      aria-live="polite" aria-relevant="additions">
+      {confirmations.map((confirmation) => <NotificationSwitchToast key={confirmation.id} confirmation={confirmation}
+        onDismiss={dismissConfirmation} />)}
+    </ul>
   </>;
 }
