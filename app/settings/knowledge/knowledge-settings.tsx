@@ -38,14 +38,14 @@ export default function KnowledgeSettings({ projects, initialProjectId, startAdd
   return <main className="appearance-page settings-detail-page knowledge-page" aria-labelledby="knowledge-title">
     <header className="appearance-heading">
       <h1 id="knowledge-title">Knowledge</h1>
-      <p>Save requirements, design guidelines, or preferences to include in new plans drafted in Build and project chat.</p>
+      <p>Give the builder context for your projects. Saved notes are included in new plans in Build and project chat.</p>
     </header>
     <KnowledgeEditor key={selection} project={project} inlineAdd unavailable={unavailable} addDraft={{ value: draft, onChange: setDraft }}
       startAdding={startAdding && selection === initialProjectId} onProjectsChange={onProjectsChange}
       scope={<div className="knowledge-scope">
         <label htmlFor={scopeId}>Save to</label>
         <div className="settings-detail-select">
-          <AppSelect id={scopeId} label="Save to" value={selection} withinWorkspace onChange={(next) => {
+          <AppSelect id={scopeId} label="Save to" value={selection} describedBy={`${scopeId}-hint`} withinWorkspace onChange={(next) => {
             setSelection(next);
             requestAnimationFrame(() => document.getElementById(scopeId)?.focus({ preventScroll: true }));
           }}
@@ -58,16 +58,20 @@ export default function KnowledgeSettings({ projects, initialProjectId, startAdd
               })),
             ]} />
         </div>
+        <span id={`${scopeId}-hint`} className="sr-only">
+          {selection ? "Project notes are used in the selected project." : "Workspace notes are saved in this browser and used across its projects."}
+        </span>
       </div>} />
     <WorkspaceChatPreferences chat={chat} />
   </main>;
 }
 
-function KnowledgeForm({ note, savedDraft, autoFocus, disabled, onSave, onCancel }: {
+function KnowledgeForm({ note, savedDraft, autoFocus, disabled, scope, onSave, onCancel }: {
   note?: KnowledgeNote;
   savedDraft?: DraftControl;
   autoFocus?: boolean;
   disabled?: boolean;
+  scope?: ReactNode;
   onSave: (entry: { title?: string; text: string }) => boolean;
   onCancel?: () => void;
 }) {
@@ -103,11 +107,14 @@ function KnowledgeForm({ note, savedDraft, autoFocus, disabled, onSave, onCancel
     <textarea ref={field} id={`${id}-note`} required rows={4} maxLength={noteLimit} disabled={disabled}
       placeholder="For example, use plain language, put the most important action first, and include a keyboard-friendly way to complete it."
       value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} />
-    <div className="knowledge-note-actions">
-      {onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}
-      <button type="submit" className="secondary" disabled={disabled || !draft.text.trim()}>
-        {note ? "Save changes" : "Add to knowledge"}
-      </button>
+    <div className="knowledge-form-footer">
+      {scope}
+      <div className="knowledge-note-actions">
+        {onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}
+        <button type="submit" className="secondary" disabled={disabled || !draft.text.trim()}>
+          {note ? "Save changes" : "Add to knowledge"}
+        </button>
+      </div>
     </div>
   </form>;
 }
@@ -226,13 +233,8 @@ export function KnowledgeEditor({ project, inlineAdd, startAdding, unavailable, 
   return <>
     {(inlineAdd || adding) && <section className="appearance-card knowledge-add-card" aria-labelledby={`${id}-add`}>
       <h2 id={`${id}-add`}>Add knowledge</h2>
-      <p>Write down something the builder should take into account when planning your work.</p>
-      {scope}
-      {scope && <p className="knowledge-storage">
-        {project ? "Saved with this project." : unavailable ? "This project is unavailable. Choose another destination."
-          : "Workspace notes are saved in this browser and used in all its projects."}
-      </p>}
-      <KnowledgeForm savedDraft={addDraft} autoFocus={startAdding || adding} disabled={disabled} onSave={addNote} onCancel={inlineAdd ? undefined : () => {
+      <p>Describe what the builder should follow, such as your design guidelines, technology choices, tone of voice, or business rules.</p>
+      <KnowledgeForm savedDraft={addDraft} autoFocus={startAdding || adding} disabled={disabled} scope={scope} onSave={addNote} onCancel={inlineAdd ? undefined : () => {
         setAdding(false);
         restoreFocus();
       }} />

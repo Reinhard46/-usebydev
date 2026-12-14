@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { ArrowDown, Clock, CornerDownLeft, ShieldCheck, Volume2 } from "lucide-react";
+import { ArrowDown, ChevronRight, Clock, CornerDownLeft, ShieldCheck, Volume2 } from "lucide-react";
 import { readBriefImage } from "../build/brief-images";
 import type { ChatPreferences } from "./chat-preferences";
 import { addWorkspaceNotice } from "../build/workspace-notices";
@@ -27,11 +27,31 @@ export function ChatPreferenceSwitch({ setting, preferences, changePreference }:
 }
 
 export function WorkspaceChatPreferences({ chat }: { chat: ChatSettings }) {
+  const details = useRef<HTMLDetailsElement>(null);
   const settings = Object.keys(chatSettings) as (keyof ChatPreferences)[];
-  return <section id="chat-preferences" className="appearance-card workspace-settings-switches" aria-labelledby="workspace-chat-preferences-title">
-    <h2 id="workspace-chat-preferences-title">Project chat preferences</h2>
-    {settings.map((setting) => <ChatPreferenceSwitch key={setting} setting={setting} {...chat} />)}
-  </section>;
+
+  useEffect(() => {
+    function openFromLink() {
+      const panel = details.current;
+      if (panel && window.location.hash === `#${panel.id}`) {
+        panel.open = true;
+        panel.scrollIntoView({ block: "nearest" });
+      }
+    }
+
+    openFromLink();
+    window.addEventListener("hashchange", openFromLink);
+    return () => window.removeEventListener("hashchange", openFromLink);
+  }, []);
+
+  return <details ref={details} id="chat-preferences" className="workspace-chat-preferences">
+    <summary>
+      <h2><ChevronRight size={16} aria-hidden="true" />Project chat preferences</h2>
+    </summary>
+    <div className="appearance-card workspace-settings-switches">
+      {settings.map((setting) => <ChatPreferenceSwitch key={setting} setting={setting} {...chat} />)}
+    </div>
+  </details>;
 }
 
 export function ProfileAvatar({ profile, className }: { profile: ProfileDetails; className?: string }) {
