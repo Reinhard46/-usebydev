@@ -1402,7 +1402,7 @@ export default function ProjectPage() {
       : isWorkspaceSettingsTool(tool) ? <ProjectWorkspaceSettings key={tool} initialPage={workspaceSettingsEntry(id)?.section ?? tool}
         projectId={id} projectStack={{ target: primaryPlatform?.id, select: selectProjectStack }}
         addKnowledge={tool === "knowledge" && startAddingSettingsItem} addSkill={tool === "skills" && startAddingSettingsItem}
-        appearance={{ appearance, choose }} chat={{ preferences, changePreference }} dialog={toolDialog}
+        appearance={{ appearance, choose }} dialog={toolDialog}
         onBack={backFromWorkspaceSettings} onPageChange={rememberWorkspaceSettingsSection} onOpenConnector={(connector) => {
           if (connector === "database") setHeaderAnchor(editorHeader.current?.querySelector<HTMLButtonElement>('[data-project-header-tool="database"]') ?? undefined);
           setSettingsConnector(connector);

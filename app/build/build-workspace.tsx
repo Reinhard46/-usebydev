@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useProjectChatPreferences } from "../settings/chat-preferences";
 import ConnectorsSettings from "../settings/connectors/connectors-settings";
 import type { ProjectConnector } from "../settings/connectors/connectors-settings";
 import DeploymentSettings from "../settings/deployment/deployment-settings";
@@ -19,7 +18,6 @@ import type { ProjectStackSelection } from "../settings/stacks/stacks-settings";
 import { loadStackPreferences } from "../settings/stacks/preferences";
 import { emptyProfile, loadProfile, profileStorageKey } from "../settings/profile-details";
 import { WorkspaceProfile } from "../settings/workspace-settings";
-import type { ChatSettings } from "../settings/workspace-settings";
 import Appearance, { useAppearance } from "./appearance";
 import MicrophoneControls from "./microphone-controls";
 import { captureBriefImage, readBriefImage, referencePhotoLimit } from "./brief-images";
@@ -79,15 +77,13 @@ export default function StandaloneBuildWorkspace({ initialSettingsPage, knowledg
   addKnowledge?: boolean;
 }) {
   const appearance = useAppearance();
-  const chat = useProjectChatPreferences();
-  return <BuildWorkspace initialSettingsPage={initialSettingsPage} appearance={appearance} chat={chat}
+  return <BuildWorkspace initialSettingsPage={initialSettingsPage} appearance={appearance}
     settingsProjectId={knowledgeProjectId} addKnowledge={addKnowledge} />;
 }
 
-export function BuildWorkspace({ initialSettingsPage, appearance, chat, projectStack, onReturnToProject, onSettingsPageChange, onOpenConnector, settingsProjectId, addKnowledge = false, addSkill = false }: {
+export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, onReturnToProject, onSettingsPageChange, onOpenConnector, settingsProjectId, addKnowledge = false, addSkill = false }: {
   initialSettingsPage?: SettingsPage;
   appearance: ReturnType<typeof useAppearance>;
-  chat: ChatSettings;
   projectStack?: ProjectStackSelection;
   onReturnToProject?: () => void;
   onSettingsPageChange?: (page: SettingsPage) => void;
@@ -557,7 +553,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, chat, projectS
         {settingsPage === "profile" ? <WorkspaceProfile profile={profile} onProfileSaved={setProfile} onOpenSecurity={() => openSettingsPage("security")} />
           : settingsPage === "appearance" ? <Appearance {...appearance} />
           : settingsPage === "knowledge" ? <KnowledgeSettings projects={loadedProjects} initialProjectId={settingsProjectId}
-            startAdding={addKnowledge} chat={chat} onProjectsChange={setProjects} />
+            startAdding={addKnowledge} onProjectsChange={setProjects} />
           : settingsPage === "skills" ? <SkillsSettings projects={loadedProjects} initialProjectId={settingsProjectId}
             startAdding={addSkill} onProjectsChange={setProjects} />
           : settingsPage === "stacks" ? <StacksSettings projectStack={projectStack} />

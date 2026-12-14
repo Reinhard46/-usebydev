@@ -1,27 +1,4 @@
 .workspace-settings-page .appearance-card h2 { margin-bottom: .4rem; }
-.workspace-settings-switches .setting-row { min-height: 46px; gap: 12px; }
-.workspace-settings-switches .setting-row + .setting-row { border-top: 1px solid var(--line); }
-.workspace-chat-preferences { scroll-margin-top: 5rem; }
-.workspace-chat-preferences summary {
-  width: fit-content;
-  max-width: 100%;
-  padding: .5rem .65rem;
-  border-radius: 8px;
-  color: var(--muted);
-  list-style: none;
-  cursor: pointer;
-}
-.workspace-chat-preferences summary::-webkit-details-marker { display: none; }
-.workspace-chat-preferences summary:hover { background: var(--surface); color: var(--text); }
-.workspace-chat-preferences summary h2 {
-  display: flex;
-  align-items: center;
-  gap: .4rem;
-  font-size: .875rem;
-  font-weight: 650;
-}
-.workspace-chat-preferences[open] summary svg { transform: rotate(90deg); }
-.workspace-chat-preferences .workspace-settings-switches { margin-top: .45rem; }
 .workspace-profile-identity { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; }
 .workspace-profile-identity strong { overflow-wrap: anywhere; }
 .workspace-profile-avatar, .header-avatar-content { display: grid; flex: none; place-items: center; border-radius: 50%; overflow: hidden; }

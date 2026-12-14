@@ -11,8 +11,6 @@ import { loadProjects, saveProject } from "../../build/project-data";
 import type { Project } from "../../build/project-data";
 import AppSelect from "../../ui/app-select";
 import SettingSwitch from "../setting-switch";
-import { WorkspaceChatPreferences } from "../workspace-settings";
-import type { ChatSettings } from "../workspace-settings";
 import "../settings-detail.css";
 import "./knowledge-settings.css";
 
@@ -22,11 +20,10 @@ const emptyDraft = { title: "", text: "" };
 type Draft = typeof emptyDraft;
 type DraftControl = { value: Draft; onChange: (draft: Draft) => void };
 
-export default function KnowledgeSettings({ projects, initialProjectId, startAdding, chat, onProjectsChange }: {
+export default function KnowledgeSettings({ projects, initialProjectId, startAdding, onProjectsChange }: {
   projects?: Project[];
   initialProjectId?: string;
   startAdding: boolean;
-  chat: ChatSettings;
   onProjectsChange: (projects: Project[]) => void;
 }) {
   const scopeId = useId();
@@ -62,7 +59,6 @@ export default function KnowledgeSettings({ projects, initialProjectId, startAdd
           {selection ? "Project notes are used in the selected project." : "Workspace notes are saved in this browser and used across its projects."}
         </span>
       </div>} />
-    <WorkspaceChatPreferences chat={chat} />
   </main>;
 }
 

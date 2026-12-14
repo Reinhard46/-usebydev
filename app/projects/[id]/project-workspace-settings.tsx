@@ -6,17 +6,15 @@ import { BuildWorkspace } from "../../build/build-workspace";
 import type { ProjectConnector } from "../../settings/connectors/connectors-settings";
 import type { SettingsPage } from "../../settings/settings-pages";
 import type { ProjectStackSelection } from "../../settings/stacks/stacks-settings";
-import type { ChatSettings } from "../../settings/workspace-settings";
 import { useProjectPopover } from "./project-popover";
 
 export type WorkspaceSettingsTool = "deployment" | "stacks" | "knowledge" | "connectors" | "skills";
 
-export default function ProjectWorkspaceSettings({ initialPage, projectId, projectStack, appearance, chat, dialog, onBack, onPageChange, onOpenConnector, addKnowledge, addSkill }: {
+export default function ProjectWorkspaceSettings({ initialPage, projectId, projectStack, appearance, dialog, onBack, onPageChange, onOpenConnector, addKnowledge, addSkill }: {
   initialPage: SettingsPage;
   projectId: string;
   projectStack: ProjectStackSelection;
   appearance: ReturnType<typeof useAppearance>;
-  chat: ChatSettings;
   dialog: RefObject<HTMLDialogElement | null>;
   onBack: () => void;
   onPageChange: (page: SettingsPage) => void;
@@ -31,7 +29,7 @@ export default function ProjectWorkspaceSettings({ initialPage, projectId, proje
     onBack();
   }}>
     <div className="project-tool-card">
-      <BuildWorkspace initialSettingsPage={initialPage} projectStack={projectStack} appearance={appearance} chat={chat}
+      <BuildWorkspace initialSettingsPage={initialPage} projectStack={projectStack} appearance={appearance}
         settingsProjectId={projectId} addKnowledge={addKnowledge} addSkill={addSkill}
         onReturnToProject={onBack} onSettingsPageChange={onPageChange} onOpenConnector={onOpenConnector} />
     </div>

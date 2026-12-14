@@ -51,10 +51,10 @@
 .knowledge-note-form input { min-height: 36px; }
 .knowledge-note-form textarea { min-height: 6.2rem; resize: vertical; }
 .knowledge-note-form :is(input, textarea)::placeholder { color: var(--muted); }
-.knowledge-note-form :is(input, textarea):focus {
-  outline: 2px solid transparent;
-  border-color: light-dark(#226aca, #6caeff);
-  box-shadow: 0 0 0 2px light-dark(#226aca26, #6caeff26);
+.knowledge-note-form :is(input, textarea):focus,
+.knowledge-note-form .app-select:is(:focus, [aria-expanded="true"]) {
+  outline: 1px solid light-dark(#535a64, #fff);
+  outline-offset: -1px;
 }
 .knowledge-form-footer, .knowledge-confirm {
   margin-top: .35rem;
