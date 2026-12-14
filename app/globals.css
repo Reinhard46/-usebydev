@@ -100,7 +100,11 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 5px; margin-bottom: 30px; font-size: 19px; font-weight: 750; letter-spacing: -.045em; }
 .brand-mark { flex: none; }
 a.brand { gap: 6.5px; }
-.brand-wordmark { display: inline-flex; align-items: baseline; white-space: nowrap; font: 715 19.3px/1 "Inter Variable", system-ui, sans-serif; letter-spacing: -.05em; }
+.brand-wordmark {
+  display: inline-flex; align-items: baseline; white-space: nowrap;
+  font: 715 19.3px/1 system-ui, sans-serif; letter-spacing: -.05em;
+  font-synthesis: none; -webkit-font-smoothing: antialiased;
+}
 .brand-by { font-weight: 420; letter-spacing: -.058em; padding-inline: .5px; }
 .brand-dev { color: #143be2; }
 .workspace-back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-size: .9375rem; font-weight: 650; letter-spacing: normal; }
