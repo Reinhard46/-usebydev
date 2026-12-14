@@ -11,7 +11,7 @@ export const settingsPageLabels = {
   legal: "Legal & Terms",
   knowledge: "Knowledge",
   skills: "Skills",
-  stacks: "Stacks & Templates",
+  stacks: "Build Defaults",
   connectors: "Connectors",
   deployment: "Deployment",
   "source-control": "Source Control",

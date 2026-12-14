@@ -9,6 +9,7 @@ import { readBriefText } from "../../build/brief-text";
 import type { Project, Target } from "../../build/project-data";
 import { listProjectSkills } from "../../build/project-skills";
 import VeldronDBMark from "../../settings/connectors/veldrondb-mark";
+import { settingsPageLabels } from "../../settings/settings-pages";
 import ProjectAddFlyout from "./project-add-flyout";
 import type { AddFlyout } from "./project-add-flyout";
 import { GitHubMark, githubRepository } from "./project-tools";
@@ -241,7 +242,7 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
           <span className="project-add-icon" aria-hidden="true"><BookOpen /></span>
           <span>Knowledge</span><ChevronRight size={15} aria-hidden="true" />
         </button>
-        <Row icon={<Layers3 />} label="Templates" detail="Web and native stacks" onClick={() => openTool("stacks")} />
+        <Row icon={<Layers3 />} label={settingsPageLabels.stacks} detail="Platform presets and preferences" opensDialog onClick={() => openTool("stacks")} />
         <Row icon={<Rocket />} label="Deploy" detail="Deployment settings" onClick={() => openTool("deployment")} />
       </div>
       <div className="project-add-group">

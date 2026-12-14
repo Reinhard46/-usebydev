@@ -7,6 +7,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { legalDocumentHref, legalDocumentIds, legalDocumentTitles } from "../settings/legal-data";
 import type { LegalDocumentId } from "../settings/legal-data";
+import { settingsPageLabels } from "../settings/settings-pages";
 
 export const documentIcons = {
   terms: ScrollText,
@@ -34,7 +35,7 @@ const workspaceGroups = [
   { label: "Build", links: [
     builder,
     { label: "Knowledge & skills", href: "/settings/knowledge", icon: BookOpenCheck },
-    { label: "Stacks & Templates", href: "/settings/stacks", icon: Layers },
+    { label: settingsPageLabels.stacks, href: "/settings/stacks", icon: Layers },
     { label: "Websites", href: "/settings/support#publish-a-website", icon: Globe },
     { label: "Native apps", href: "/settings/deployment#mobile-credentials-title", icon: Smartphone },
     phonePreview,
