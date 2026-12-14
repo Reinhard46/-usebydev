@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { AccountSessionsSettings } from "../auth/account-sessions";
 import { GitHubMark } from "../github/mark";
-import AppSelect from "../ui/app-select";
+import RegionSettings from "./region-settings";
 import AccountSecuritySettings from "./account-security-settings";
 import type { Project } from "../build/project-data";
 import type { ProfileDetails } from "./profile-details";
@@ -17,8 +16,6 @@ import SupportSettings from "./support-settings";
 import type { WorkspaceNotifications } from "./use-workspace-notifications";
 import TeamSettings from "./team-settings";
 import WorkspaceAudit from "./workspace-audit";
-import { loadWorkspaceDateFormat, workspaceDateFormatKey, workspaceDateFormats, workspaceDateFormatter } from "./workspace-region";
-import type { WorkspaceDateFormat } from "./workspace-region";
 import "./settings-detail.css";
 import "./additional-workspace-settings.css";
 
@@ -33,7 +30,7 @@ const descriptions: Record<Exclude<AdditionalSection, "security">, string> = {
   legal: "Read Usebydev’s legal documents and check your Terms of Service acceptance.",
   connectors: "Link GitHub repositories and choose external APIs for your projects.",
   "source-control": "Manage the GitHub repository links for your projects.",
-  region: "Choose a date and time format for workspace activity and chat.",
+  region: "Choose how language, dates, times and currencies appear in your workspace.",
   billing: "Review usage for projects saved in this browser.",
   plans: "Review what is available in this workspace.",
   about: "About the Usebydev workspace.",
@@ -44,64 +41,6 @@ function SettingsCard({ title, children }: { title: string; children: ReactNode 
     <h2>{title}</h2>
     {children}
   </section>;
-}
-
-const dateFormatOptions = (Object.keys(workspaceDateFormats) as WorkspaceDateFormat[]).map((value) => ({
-  value,
-  label: workspaceDateFormats[value],
-}));
-
-function DateAndTimeSettings() {
-  const [format, setFormat] = useState<WorkspaceDateFormat>();
-  const [timeZone, setTimeZone] = useState<string>();
-  const [feedback, setFeedback] = useState("Saved in this browser.");
-
-  useEffect(() => {
-    setFormat(loadWorkspaceDateFormat());
-    setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  }, []);
-
-  const sample = new Date(2026, 11, 14, 17, 30);
-  const preview = format === undefined ? null : [
-    workspaceDateFormatter({ year: "numeric", month: "2-digit", day: "2-digit" }, format).format(sample),
-    workspaceDateFormatter({ timeStyle: "short" }, format).format(sample),
-  ].join(" · ");
-
-  function saveFormat(value: WorkspaceDateFormat) {
-    try {
-      localStorage.setItem(workspaceDateFormatKey, value);
-      setFormat(value);
-      setFeedback("Date and time format saved.");
-    } catch {
-      setFeedback("Your browser could not save this preference.");
-    }
-  }
-
-  return <SettingsCard title="Workspace preferences">
-    <dl className="workspace-detail-list">
-      <div><dt>Interface language</dt><dd>English</dd></div>
-      <div><dt>Time zone</dt><dd>Automatic{timeZone && ` · ${timeZone}`}</dd></div>
-    </dl>
-    <div className="settings-detail-field">
-      <label htmlFor="workspace-date-format">Date and time format</label>
-      <div className="settings-detail-select">
-        <AppSelect
-          id="workspace-date-format"
-          label="Date and time format"
-          value={format ?? ""}
-          disabled={format === undefined}
-          options={dateFormatOptions}
-          onChange={saveFormat}
-          describedBy="workspace-date-format-preview"
-          withinWorkspace
-        />
-        <div id="workspace-date-format-preview" className="settings-detail-feedback region-format-preview">
-          Format preview <span>{preview ?? "Loading…"}</span>
-        </div>
-        <div className="settings-detail-feedback" role="status">{feedback}</div>
-      </div>
-    </div>
-  </SettingsCard>;
 }
 
 export default function AdditionalWorkspaceSettings({ section, profile, projects, currentProjectId, onManageGitHub, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProfileSaved, onProjectsChange }: {
@@ -161,7 +100,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
       case "source-control":
         return <SourceControlSettings projects={projects} currentProjectId={currentProjectId} onProjectsChange={onProjectsChange} />;
       case "region":
-        return <DateAndTimeSettings />;
+        return <RegionSettings />;
       case "billing":
         return <SettingsCard title="Workspace usage">
           <dl className="workspace-detail-list">

@@ -128,7 +128,7 @@ export function DemoPlanSections({ turn, showChecks = true }: { turn: ChatTurn; 
   });
 }
 
-function MessageTime({ createdAt, formatter }: { createdAt?: string; formatter: Intl.DateTimeFormat }) {
+function MessageTime({ createdAt, formatter }: { createdAt?: string; formatter: Pick<Intl.DateTimeFormat, "format"> }) {
   if (!createdAt) return null;
   const date = new Date(createdAt);
   if (!Number.isFinite(date.getTime())) return null;

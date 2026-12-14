@@ -17,13 +17,3 @@
 .workspace-detail-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
 .workspace-detail-page details:not(.project-backup-controls) { padding-block: .65rem; border-bottom: 1px solid var(--line); }
 .workspace-detail-page details:not(.project-backup-controls) summary { cursor: pointer; font-size: .875rem; font-weight: 600; }
-.region-page .workspace-detail-list { margin-bottom: 0; }
-.region-page .settings-detail-field {
-  align-items: start;
-  margin-top: 0;
-  padding-top: .75rem;
-  border-top: 1px solid var(--line);
-}
-.region-page .settings-detail-field label { padding-block: .5rem; }
-.region-format-preview { margin-block: .5rem .25rem; }
-.region-format-preview span { display: block; color: var(--text); font-size: .875rem; }
