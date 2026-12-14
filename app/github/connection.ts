@@ -22,15 +22,15 @@ export function githubConfig() {
 }
 
 type Config = NonNullable<ReturnType<typeof githubConfig>>;
-type Attempt = { projectId: string; verifier: string; expiresAt: number };
+type Attempt = { projectId: string; verifier: string; expiresAt: number; sourceControl: boolean };
 type Session = { accessToken: string; expiresAt: number };
 
 export function validProjectId(value: unknown): value is string {
   return typeof value === "string" && /^[a-z\d_-]{1,128}$/i.test(value);
 }
 
-export function pickerPath(projectId: string) {
-  return `/projects/${projectId}/github`;
+export function pickerPath(projectId: string, sourceControl = false) {
+  return sourceControl ? `/settings/source-control?githubProject=${encodeURIComponent(projectId)}` : `/projects/${projectId}/github`;
 }
 
 export function githubConnectPath(projectId: string, chooseAccount = false) {
@@ -84,7 +84,7 @@ function unseal(config: Config, purpose: string, value?: string) {
   }
 }
 
-export function createAttempt(config: Config, projectId: string) {
+export function createAttempt(config: Config, projectId: string, sourceControl = false) {
   const state = randomOAuthValue();
   const verifier = randomOAuthValue();
   const url = new URL("https://github.com/login/oauth/authorize");
@@ -94,13 +94,13 @@ export function createAttempt(config: Config, projectId: string) {
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
   }).toString();
   const name = attemptCookieName(state);
-  return { url, name, cookie: seal(config, name, { projectId, verifier, expiresAt: Date.now() + attemptSeconds * 1000 }) };
+  return { url, name, cookie: seal(config, name, { projectId, verifier, sourceControl, expiresAt: Date.now() + attemptSeconds * 1000 }) };
 }
 
 export function readAttempt(config: Config, state: string, value?: string) {
   const data = unseal(config, attemptCookieName(state), value);
   if (validProjectId(data?.projectId) && typeof data?.verifier === "string") {
-    return { projectId: data.projectId, verifier: data.verifier };
+    return { projectId: data.projectId, verifier: data.verifier, sourceControl: data.sourceControl === true };
   }
 }
 

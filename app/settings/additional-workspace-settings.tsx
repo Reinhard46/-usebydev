@@ -12,6 +12,7 @@ import type { SettingsPage } from "./settings-pages";
 import NotificationSettings from "./notification-settings";
 import LegalSettings from "./legal-settings";
 import PrivacySettings from "./privacy-settings";
+import SourceControlSettings from "./source-control-settings";
 import SupportSettings from "./support-settings";
 import type { WorkspaceNotifications } from "./use-workspace-notifications";
 import TeamSettings from "./team-settings";
@@ -30,7 +31,7 @@ const descriptions: Record<Exclude<AdditionalSection, "security">, string> = {
   privacy: "Control how your profile is shared and manage your data, retention, and cookie preferences.",
   legal: "Read Usebydev’s legal documents and check your Terms of Service acceptance.",
   connectors: "Link GitHub repositories and choose external APIs for your projects.",
-  "source-control": "GitHub is optional. You can build, preview, and publish without it.",
+  "source-control": "Manage the GitHub repository links for your projects.",
   region: "Choose a date and time format for workspace activity and chat.",
   billing: "Review usage for projects saved in this browser.",
   plans: "Review what is available in this workspace.",
@@ -78,19 +79,18 @@ function DateAndRegionSettings() {
   </SettingsCard>;
 }
 
-export default function AdditionalWorkspaceSettings({ section, profile, projects, currentProjectId, onReturnToProject, onManageGitHub, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProfileSaved, onProjectsRestored }: {
+export default function AdditionalWorkspaceSettings({ section, profile, projects, currentProjectId, onManageGitHub, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProfileSaved, onProjectsChange }: {
   section: AdditionalSection | "team";
   profile: ProfileDetails;
   projects: Project[] | undefined;
   currentProjectId?: string;
-  onReturnToProject?: () => void;
   onManageGitHub?: () => void;
   notificationSettings: WorkspaceNotifications;
   notificationIds: string[];
   onDismissNotification: (id: string) => void;
   onOpenSection: (page: SettingsPage) => void;
   onProfileSaved: (profile: ProfileDetails) => void;
-  onProjectsRestored: (projects: Project[]) => void;
+  onProjectsChange: (projects: Project[]) => void;
 }) {
   if (section === "team") return <TeamSettings />;
   if (section === "security") return <AccountSecuritySettings email={profile.email} onProfileSaved={onProfileSaved} />;
@@ -110,7 +110,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
       case "support":
         return <SupportSettings projects={projects} />;
       case "privacy":
-        return <PrivacySettings projects={projects} onProjectsRestored={onProjectsRestored} />;
+        return <PrivacySettings projects={projects} onProjectsRestored={onProjectsChange} />;
       case "legal":
         return <LegalSettings />;
       case "connectors":
@@ -134,20 +134,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
           </SettingsCard>
         </>;
       case "source-control":
-        return <SettingsCard title="GitHub repositories">
-          <p>In a project’s toolbar, choose GitHub to add, change, or remove its repository link.</p>
-          {projects === undefined ? <p role="status">Loading projects…</p> : projects.length ? <ul className="workspace-detail-list">
-            {projects.map((project) => <li key={project.id}>
-              <div><strong>{project.name}</strong><p>{project.repository || "No repository linked"}</p></div>
-              {project.id === currentProjectId && onReturnToProject
-                ? <button type="button" className="secondary" onClick={onReturnToProject}>Back to project</button>
-                : <Link className="secondary" href={`/projects/${encodeURIComponent(project.id)}`} aria-label={`Open project: ${project.name}`}>Open project</Link>}
-            </li>)}
-          </ul> : <>
-            <p>No projects yet.</p>
-            <div className="workspace-detail-actions"><Link className="secondary" href="/build">Open Build</Link></div>
-          </>}
-        </SettingsCard>;
+        return <SourceControlSettings projects={projects} currentProjectId={currentProjectId} onProjectsChange={onProjectsChange} />;
       case "region":
         return <DateAndRegionSettings />;
       case "billing":

@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   if (!attempt || !name) return new Response("This GitHub connection link expired. Return to your project and try again.",
     { status: 400, headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
 
-  const location = new URL(pickerPath(attempt.projectId), config.origin);
+  const location = new URL(pickerPath(attempt.projectId, attempt.sourceControl), config.origin);
   const code = request.nextUrl.searchParams.get("code");
   let session;
   if (code && !request.nextUrl.searchParams.has("error")) {

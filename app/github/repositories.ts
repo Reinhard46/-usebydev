@@ -2,6 +2,10 @@ type RecordValue = Record<string, unknown>;
 export type GitHubRepository = { name: string; url: string; private: boolean };
 type Install = { id: number; name: string };
 
+export type GitHubRepositoryList =
+  | Awaited<ReturnType<typeof repositoriesForUser>>
+  | { state: "unconfigured" | "disconnected" };
+
 class GitHubRequestError extends Error {
   constructor(readonly status: number) {
     super("GitHub request failed.");

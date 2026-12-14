@@ -1,0 +1,24 @@
+import type { NextRequest } from "next/server";
+import { githubConfig, githubSession, sessionCookieName } from "../../../github/connection";
+import { repositoriesForUser } from "../../../github/repositories";
+import type { GitHubRepositoryList } from "../../../github/repositories";
+
+function repositoryResponse(data: GitHubRepositoryList, installationUrl?: string) {
+  return Response.json({ ...data, installationUrl }, {
+    headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+  });
+}
+
+export async function GET(request: NextRequest) {
+  const config = githubConfig();
+  if (!config) return repositoryResponse({ state: "unconfigured" });
+
+  const token = githubSession(config, request.cookies.get(sessionCookieName(config))?.value);
+  if (!token) return repositoryResponse({ state: "disconnected" });
+
+  const query = request.nextUrl.searchParams;
+  const page = query.get("page");
+  const pageNumber = page && /^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1;
+  const list = await repositoriesForUser(token, query.get("installation") ?? undefined, pageNumber);
+  return repositoryResponse(list, `https://github.com/apps/${config.slug}/installations/new`);
+}

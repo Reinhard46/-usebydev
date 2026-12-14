@@ -558,9 +558,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           : settingsPage === "stacks" ? <StacksSettings projectStack={projectStack} />
           : settingsPage === "deployment" ? <DeploymentSettings />
           : settingsPage ? <AdditionalWorkspaceSettings key={settingsPage} section={settingsPage} profile={profile} projects={loadedProjects}
-            currentProjectId={settingsProjectId} onReturnToProject={onReturnToProject} onManageGitHub={onManageGitHub}
+            currentProjectId={settingsProjectId} onManageGitHub={onManageGitHub}
             notificationSettings={notifications} notificationIds={publishNotifications} onDismissNotification={(id) => setPublishNotifications(setPublishNotification(id, false))}
-            onOpenSection={openSettingsPage} onProfileSaved={setProfile} onProjectsRestored={setProjects} />
+            onOpenSection={openSettingsPage} onProfileSaved={setProfile} onProjectsChange={setProjects} />
           : <main className="build" aria-label="Build content" tabIndex={0}>
           <div className="build-entry">
             <section className="intro">

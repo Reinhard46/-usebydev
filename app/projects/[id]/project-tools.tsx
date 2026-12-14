@@ -5,6 +5,7 @@ import type { FormEvent, MouseEventHandler, ReactNode, RefObject } from "react";
 import { ArrowDownToLine, Check, ChevronDown, ChevronLeft, Copy, ExternalLink, Folder, Monitor, Rocket, Smartphone, X } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { GitHubMark } from "../../github/mark";
+import { githubRepository } from "../../github/repository-url";
 import { DemoPlanSections } from "../../build/demo-chat";
 import { downloadJson, downloadProject, loadProjects, workspaceSteps } from "../../build/project-data";
 import type { Project, ProjectWorkspace } from "../../build/project-data";
@@ -29,7 +30,7 @@ const titles = {
 };
 
 export type ProjectTool = keyof typeof titles;
-export { GitHubMark };
+export { GitHubMark, githubRepository };
 
 export function ToolButton({ label, children, onClick }: { label: string; children: ReactNode; onClick: MouseEventHandler<HTMLButtonElement> }) {
   return <button type="button" className="icon-button project-tool-button" aria-label={label} onClick={onClick}>{children}</button>;
@@ -68,12 +69,6 @@ function ShareQrDialog({ dialog, children, onClose }: { dialog: RefObject<HTMLDi
       <div className="project-tool-content">{children}</div>
     </div>
   </dialog>;
-}
-
-export function githubRepository(value: string) {
-  const match = /^https:\/\/github\.com\/([a-z\d][a-z\d-]*)\/([a-z\d_.-]+)\/?$/i.exec(value.trim());
-  if (!match || match[2] === "." || match[2] === "..") return;
-  return `https://github.com/${match[1]}/${match[2]}`;
 }
 
 type Props = {

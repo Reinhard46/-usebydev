@@ -1,0 +1,47 @@
+.source-control-list > li { gap: .75rem 1rem; }
+.source-control-project { flex: 1 1 13rem; min-width: 0; }
+.source-control-project h3 { font-size: .9375rem; font-weight: 650; }
+.source-control-list .source-control-project h3 a { text-decoration: none; }
+.source-control-list .source-control-project h3 a:hover { text-decoration: underline; }
+.source-control-list .source-control-project p { margin: .2rem 0 0; font-size: .8125rem; }
+.repository-text-link {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.repository-text-link svg { display: inline; vertical-align: -.14em; }
+.source-control-list .repository-text-link { display: inline-block; margin-top: .2rem; }
+.source-control-page .appearance-card .source-control-feedback:empty { margin: 0; }
+
+.repository-dialog { width: min(34rem, calc(100% - 1.5rem)); }
+.repository-dialog-project { overflow-wrap: anywhere; }
+.repository-dialog-form { display: grid; gap: .5rem; margin-top: 1rem; }
+.repository-dialog-form label { font-size: .875rem; font-weight: 650; }
+.repository-dialog-form input {
+  width: 100%;
+  padding: .6rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--inset);
+  color: var(--text);
+}
+.repository-dialog-form input:focus { border-color: var(--muted); outline: 1px solid var(--muted); outline-offset: 0; }
+.repository-dialog-form .repository-error { margin: 0; color: light-dark(#9d2934, #ff9c9e); }
+.repository-dialog-actions { flex-wrap: wrap; gap: .5rem; }
+.repository-dialog .repository-remove { margin-inline-end: auto; }
+.repository-dialog .repository-save { background: var(--text); color: var(--inset); }
+.repository-dialog .repository-save:hover:enabled { background: var(--muted); }
+.repository-dialog .repository-save:disabled { opacity: .5; }
+.repository-picker {
+  display: grid;
+  gap: .6rem;
+  margin-top: .85rem;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: .875rem;
+}
+.repository-picker p { margin: 0; }
+.repository-picker > .secondary { justify-self: start; }
+.repository-picker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
