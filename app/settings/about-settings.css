@@ -1,0 +1,143 @@
+.appearance-page.settings-detail-page.about-page {
+  width: min(100%,1080px);
+  padding-block: 1.25rem 1.7rem;
+  container: about / inline-size;
+  --about-link: light-dark(#1649bb,#afcaff);
+  --about-note: color-mix(in srgb, var(--muted) 90%, var(--text));
+}
+.about-page svg { flex: none; }
+.ub-about-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 12.75rem;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid #3f5ea3;
+  color: #fff;
+  background: radial-gradient(ellipse 48% 155% at 76% 75%, #2154c6 0%, #123178 44%, transparent 83%), linear-gradient(112deg, #101c37, #112454 65%, #0e224c);
+}
+.ub-about-art {
+  position: absolute;
+  z-index: -1;
+  top: 47.5%;
+  right: -1%;
+  width: 51%;
+  height: 96%;
+  overflow: visible;
+  transform: translateY(-50%);
+  mask-image: linear-gradient(90deg, transparent, #000 27%);
+}
+.ub-about-intro { padding: 1.85rem 2.15rem; width: 58%; }
+.about-page .ub-about-hero h1 { font-size: clamp(1.875rem, 3.65cqi, 2.5rem); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; }
+.ub-about-hero p { color: #c8d7f2; font-size: 1rem; line-height: 1.6; max-width: 48ch; margin-top: .8rem; text-wrap: balance; }
+.ub-about-copy, .ub-about-tip button, :is(.ub-about-history, .ub-about-system) summary, .ub-about-platform a {
+  display: inline-flex; align-items: center; justify-content: center; gap: .55rem;
+  font-size: .85rem; line-height: 1.45; font-weight: 600; border-radius: 9px;
+}
+.ub-about-grid {
+  margin-top: 1rem;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+}
+.ub-about-card {
+  display: flex;
+  flex-direction: column;
+  padding: 1.2rem 1.4rem;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.ub-about-card h2 { font-size: 1.125rem; font-weight: 650; letter-spacing: -.022em; }
+.ub-about-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .25rem; }
+.ub-about-head time { font-size: .78rem; color: var(--muted); }
+.ub-about-platform dl { margin-block: .5rem .25rem; }
+.ub-about-platform dl > div + div { border-top: 1px solid var(--line); }
+.ub-about-system { margin-top: auto; }
+.ub-about-build {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: .6rem; margin-top: .4rem;
+}
+.ub-about-build code { margin-inline-start: .3rem; padding: .2rem .35rem; border-radius: 5px; background: var(--inset); }
+.ub-about-platform dl > div {
+  display: flex; flex-wrap: wrap; gap: .15rem .65rem; justify-content: space-between; align-items: center;
+  min-height: 2.85rem; padding: .42rem 0;
+}
+.ub-about-platform dt { color: var(--about-note); }
+.ub-about-platform dd { font-weight: 550; margin-inline-start: auto; }
+.ub-about-platform code { font-size: .85rem; }
+.ub-about-platform a, .ub-about-tip button, :is(.ub-about-history, .ub-about-system) summary { color: var(--about-link); gap: .32rem; }
+.ub-about-channel {
+  display: inline-flex; align-items: center; gap: .4rem;
+  background: color-mix(in srgb, var(--about-link) 12%, transparent);
+  color: var(--about-link); border-radius: 6px; padding: .1rem .48rem; font-size: .765rem; font-weight: 600;
+}
+.ub-about-channel::before { content: ""; border-radius: 50%; width: 6px; height: 6px; background: currentColor; }
+.ub-about-copy { padding: .5rem 1rem; color: var(--text); border: 1px solid var(--line); background: var(--rail); }
+.ub-about-copy:hover { background: var(--selected); }
+.ub-about-platform label { display: block; margin-top: .7rem; }
+.ub-about-platform textarea { display: block; width: 100%; font-size: .82rem; background: var(--inset); padding: .5rem; border-radius: 8px; }
+.ub-about-card summary { cursor: pointer; list-style: none; }
+.ub-about-card summary::-webkit-details-marker { display: none; }
+.ub-about-card details[open] summary > svg:last-child { transform: rotate(180deg); }
+.ub-about-row {
+  display: flex; align-items: center; gap: .75rem; text-align: start; width: 100%; border-radius: 7px;
+  font-weight: 500; min-height: 2.65rem; line-height: 1.45; padding-block: .55rem;
+}
+.ub-about-row > svg { color: var(--muted); }
+.ub-about-row > svg:last-child { margin-inline-start: auto; }
+.ub-about-row:hover > svg { color: var(--about-link); }
+.ub-about-news .ub-about-row { padding-block: .65rem; }
+.ub-about-news .ub-about-row + .ub-about-row { box-shadow: 0 -1px var(--line); border-radius: 0; }
+.ub-about-row strong { font-weight: 600; display: block; }
+.ub-about-row small { color: var(--about-note); display: block; font-size: .805rem; font-weight: 400; margin-top: .15rem; }
+.ub-about-icon {
+  display: grid; place-items: center; flex: none; width: 2.2rem; height: 2.2rem; border-radius: 10px;
+  color: light-dark(#414cbb, #b6beff); background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.ub-about-icon[data-feature="billing"] { color: light-dark(#087359,#74e3c9); }
+.ub-about-icon[data-feature="region"] { color: light-dark(#924622,#ffc38b); }
+.ub-about-history { margin-top: auto; padding-top: .25rem; }
+:is(.ub-about-history, .ub-about-system) summary { padding: .5rem 0; }
+.ub-about-history p { font-weight: 600; padding-top: .6rem; }
+.ub-about-history ul { list-style: disc; padding-inline-start: 1.2rem; }
+.ub-about-tip, .ub-about-history ul { font-size: .84rem; line-height: 1.6; color: var(--about-note); }
+.ub-about-history li { margin-top: .4rem; }
+.ub-about-tip { padding: 0 1.6rem .7rem 1.8rem; }
+.ub-about-tip button { margin-top: .55rem; }
+.ub-about-links { padding-bottom: .7rem; }
+.ub-about-links:has(details) > :is(.ub-about-row,details) { flex: 1; }
+.ub-about-links details summary { min-height: 3.55rem; }
+.ub-about-links h2 { margin-bottom: .4rem; }
+.ub-about-links > :is(.ub-about-row,details) + :is(.ub-about-row,details) { border-top: 1px solid var(--line); border-radius: 0; }
+.about-page footer { text-align: center; font-size: .79rem; color: var(--muted); line-height: 1.6; margin-top: 1.5rem; text-wrap: balance; }
+@container about (width < 51rem) {
+  .ub-about-intro { padding: 1.6rem; width: 60%; }
+  .ub-about-card { padding-inline: 1rem; }
+  .ub-about-hero p { font-size: .925rem; }
+}
+@container about (width < 44rem) {
+  .ub-about-grid { grid-template-columns: minmax(0, 1fr); gap: .8rem; margin-top: .8rem; }
+  .ub-about-intro { padding: 1.35rem; }
+  .ub-about-links .ub-about-row { min-height: 2.85rem; }
+  .ub-about-platform dl > div { min-height: 2.7rem; }
+  .ub-about-card summary { min-height: 44px; }
+}
+@container about (width < 34rem) {
+  .ub-about-hero { flex-direction: column; background: radial-gradient(ellipse 90% 49% at 50% 22%, #1d4fb7, transparent 100%), #101e40; }
+  .ub-about-art { position: static; transform: none; width: 100%; height: clamp(136px, 48cqi, 200px); mask-image: linear-gradient(0deg,transparent,black 10%); }
+  .ub-about-intro { width: 100%; padding: .5rem 1.2rem 1.3rem; text-align: center; }
+  .about-page .ub-about-hero h1 { font-size: clamp(1.45rem, 8.1cqi, 1.9rem); }
+  .ub-about-hero p { margin-inline: auto; text-wrap: pretty; }
+  .ub-about-card { padding-top: 1rem; }
+  .ub-about-copy { min-height: 44px; width: 100%; }
+}
+@media (max-width: 374px) {
+  .appearance-page.settings-detail-page.about-page { padding-inline: .8rem; }
+  .workspace:has(> .about-page) .workspace-header-back span { display: none; }
+}

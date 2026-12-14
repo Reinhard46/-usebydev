@@ -3,6 +3,12 @@ import type { NextConfig } from "next";
 const deploymentId = process.env.NEXT_DEPLOYMENT_ID;
 
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_VERSION: process.env.npm_package_version || "Local",
+    NEXT_PUBLIC_APP_BUILD: deploymentId?.match(/(?:^|^preview-)([a-f0-9]{7,40})$/i)?.[1].slice(0, 7) || "Local",
+    NEXT_PUBLIC_APP_CHANNEL: /^[0-9a-f]{40}$/i.test(deploymentId ?? "") ? "Production" : "Preview",
+    NEXT_PUBLIC_APP_BUILT_AT: new Date().toISOString(),
+  },
   // A streamed document can initialize navigation from the build ID.
   // Keep it aligned with the deployment ID returned by navigation requests.
   generateBuildId: deploymentId ? async () => deploymentId : undefined,

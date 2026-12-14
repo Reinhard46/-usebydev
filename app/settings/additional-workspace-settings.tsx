@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import AboutSettings from "./about-settings";
 import { AccountSessionsSettings } from "../auth/account-sessions";
 import { GitHubMark } from "../github/mark";
 import RegionSettings from "./region-settings";
@@ -23,7 +23,7 @@ import "./additional-workspace-settings.css";
 
 type AdditionalSection = Exclude<SettingsPage, "profile" | "appearance" | "knowledge" | "skills" | "stacks" | "deployment" | "team">;
 
-const descriptions: Record<Exclude<AdditionalSection, "security" | "region">, string> = {
+const descriptions: Record<Exclude<AdditionalSection, "security" | "region" | "about">, string> = {
   sessions: "Review the devices signed in to your Usebydev account.",
   audit: "Review account actions and project activity by date, action, or search term.",
   notifications: "Choose which alerts you receive and when you receive them.",
@@ -34,7 +34,6 @@ const descriptions: Record<Exclude<AdditionalSection, "security" | "region">, st
   "source-control": "Manage the GitHub repository links for your projects.",
   billing: "Review your plan, workspace usage and payments.",
   plans: "Review your workspace plan and explore future options.",
-  about: "About the Usebydev workspace.",
 };
 
 function SettingsCard({ title, children }: { title: string; children: ReactNode }) {
@@ -57,6 +56,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
   onProfileSaved: (profile: ProfileDetails) => void;
   onProjectsChange: (projects: Project[]) => void;
 }) {
+  if (section === "about") return <AboutSettings onOpenSection={onOpenSection} />;
   if (section === "region") return <RegionSettings />;
   if (section === "team") return <TeamSettings />;
   if (section === "security") return <AccountSecuritySettings email={profile.email} onProfileSaved={onProfileSaved} />;
@@ -105,11 +105,6 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
         return <BillingSettings projects={projects} notifications={notificationSettings} onOpenSection={onOpenSection} />;
       case "plans":
         return <PlansSettings onOpenBilling={() => onOpenSection("billing")} />;
-      case "about":
-        return <SettingsCard title="Usebydev">
-          <p>Create project briefs, review build plans, and preview websites in your browser workspace.</p>
-          <div className="workspace-detail-actions"><Link className="secondary" href="/build">Open Build</Link>{sectionButton("support")}</div>
-        </SettingsCard>;
     }
   }
 
