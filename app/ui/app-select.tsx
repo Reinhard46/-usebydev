@@ -5,7 +5,12 @@ import type { KeyboardEvent } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import "./app-select.css";
 
-type Option<Value extends string> = { value: Value; label: string; searchTerms?: string; description?: string; disabled?: boolean };
+type Option<Value extends string> = { value: Value; label: string; prefix?: string; searchTerms?: string; description?: string; disabled?: boolean };
+
+function optionLabel(option: Option<string>) {
+  if (!option.prefix) return option.label;
+  return <><span className="app-select-prefix" aria-hidden="true">{option.prefix}</span> {option.label}</>;
+}
 
 function searchText(value: string) {
   return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replaceAll("_", " ");
@@ -180,7 +185,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
       event.preventDefault();
       if (!option.disabled) choose(index);
     }}>
-    <span>{option.label}{option.description && <span className="app-select-description">{option.description}</span>}</span>
+    <span>{optionLabel(option)}{option.description && <span className="app-select-description">{option.description}</span>}</span>
     {selected === index && <Check size={14} aria-hidden="true" />}
   </span>);
   return <span className="app-select-field" data-within-workspace={withinWorkspace || undefined}>
@@ -198,7 +203,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
           if (!open) show();
         }
       } : handleKey}>
-      <span className="app-select-value">{options[selected]?.label ?? "Choose an option"}</span><ChevronDown size={15} aria-hidden="true" />
+      <span className="app-select-value">{options[selected] ? optionLabel(options[selected]) : "Choose an option"}</span><ChevronDown size={15} aria-hidden="true" />
     </button>
     <span ref={menu} popover={withinWorkspace ? undefined : "manual"} hidden={withinWorkspace ? !expanded : undefined}
       className="app-select-menu" data-searchable={searchable || undefined} id={searchable ? undefined : listId}

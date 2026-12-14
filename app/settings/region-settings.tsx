@@ -8,6 +8,7 @@ import {
   languageRegions,
   loadWorkspaceRegion,
   saveWorkspaceRegion,
+  storeCurrencies,
   workspaceDateFormatter,
   type WorkspaceLanguage,
   type WorkspaceRegion,
@@ -15,14 +16,6 @@ import {
 import { regionSettingsCopy } from "./region-settings-copy";
 import "./region-settings.css";
 
-const currencies = [
-  { value: "GBP", label: "🇬🇧  GBP £" },
-  { value: "EUR", label: "🇪🇺  EUR €" },
-  { value: "USD", label: "🇺🇸  USD $" },
-  { value: "CAD", label: "🇨🇦  CAD $" },
-  { value: "AUD", label: "🇦🇺  AUD $" },
-  { value: "JPY", label: "🇯🇵  JPY ¥" },
-] as const;
 const weekStarts = ["monday", "sunday"] as const;
 const priorityZones = [
   "Europe/London", "Europe/Tirane", "Europe/Berlin", "Europe/Paris",
@@ -119,7 +112,7 @@ export default function RegionSettings() {
     if (saveWorkspaceRegion(next)) {
       setPreferences(next);
       setPreview(preferencePreview(key, next));
-      setStatus("saved");
+      setStatus(key === "weekStart" ? null : "saved");
     } else {
       setPreview("");
       setStatus("error");
@@ -191,7 +184,7 @@ export default function RegionSettings() {
             <label htmlFor="region-currency">{copy.storeCurrency}</label>
             <div className="region-select region-currency-select">
               <AppSelect
-                id="region-currency" label={copy.storeCurrency} value={preferences.currency} options={[...currencies]}
+                id="region-currency" label={copy.storeCurrency} value={preferences.currency} options={storeCurrencies} menuMaxHeight={408}
                 onChange={(value) => update("currency", value)}
                 disabled={!now} withinWorkspace
               />

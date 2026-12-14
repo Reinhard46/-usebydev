@@ -1,6 +1,6 @@
 .region-page.settings-detail-page {
   width: min(100%, 824px);
-  padding-top: 1rem;
+  padding-block: 1rem .5rem;
   --settings-select-shadow: 0 0 0 2px color-mix(in srgb, var(--settings-select-line) 22%, transparent);
 }
 
@@ -74,6 +74,19 @@
 
 .region-currency-select {
   width: min(100%, 200px);
+}
+
+.region-currency-select .app-select-prefix {
+  display: inline-block;
+  margin-inline-end: 4px;
+  font-size: 1.375rem;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.region-currency-select .app-select-value,
+.region-currency-select [role="option"] > span {
+  direction: ltr;
 }
 
 .region-page .app-select {
@@ -179,7 +192,9 @@
 }
 
 .region-status {
-  min-height: 1.35em;
+  /* Reserve room for wrapped confirmation text so saving never shifts the controls. */
+  line-height: 1.5;
+  min-height: 3lh;
   margin: 0;
   font-size: .8125rem;
   color: var(--muted);

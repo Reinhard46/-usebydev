@@ -45,12 +45,33 @@ function readLocale(value: unknown): WorkspaceLocale {
   return defaultWorkspaceRegion.locale;
 }
 
+export const storeCurrencies = [
+  { value: "GBP", prefix: "🇬🇧", label: "GBP £" },
+  { value: "USD", prefix: "🇺🇸", label: "USD $" },
+  { value: "EUR", prefix: "🇪🇺", label: "EUR €" },
+  { value: "AUD", prefix: "🇦🇺", label: "AUD AU$" },
+  { value: "CAD", prefix: "🇨🇦", label: "CAD CA$" },
+  { value: "CHF", prefix: "🇨🇭", label: "CHF CHF" },
+  { value: "CZK", prefix: "🇨🇿", label: "CZK CZK" },
+  { value: "DKK", prefix: "🇩🇰", label: "DKK DKK" },
+  { value: "HKD", prefix: "🇭🇰", label: "HKD HK$" },
+  { value: "HUF", prefix: "🇭🇺", label: "HUF HUF" },
+  { value: "JPY", prefix: "🇯🇵", label: "JPY ¥" },
+  { value: "NOK", prefix: "🇳🇴", label: "NOK NOK" },
+  { value: "NZD", prefix: "🇳🇿", label: "NZD NZ$" },
+  { value: "PLN", prefix: "🇵🇱", label: "PLN PLN" },
+  { value: "RON", prefix: "🇷🇴", label: "RON RON" },
+  { value: "SEK", prefix: "🇸🇪", label: "SEK SEK" },
+  { value: "SGD", prefix: "🇸🇬", label: "SGD SG$" },
+  { value: "ZAR", prefix: "🇿🇦", label: "ZAR ZAR" },
+] as const;
+
 export type WorkspaceRegion = {
   locale: WorkspaceLocale;
   dateFormat: (typeof dateFormats)[number]["value"];
   timeZone: string;
   weekStart: "monday" | "sunday";
-  currency: "GBP" | "EUR" | "USD" | "CAD" | "AUD" | "JPY";
+  currency: (typeof storeCurrencies)[number]["value"];
 };
 
 export const defaultWorkspaceRegion: WorkspaceRegion = {
@@ -63,7 +84,6 @@ export const defaultWorkspaceRegion: WorkspaceRegion = {
 
 const storageKey = "usebydev.workspace-region.v1";
 const legacyDateKey = "usebydev.date-format.v1";
-const currencies = new Set<string>(["GBP", "EUR", "USD", "CAD", "AUD", "JPY"]);
 
 function validTimeZone(value: unknown): value is string {
   if (typeof value !== "string" || !value) return false;
@@ -95,7 +115,7 @@ export function loadWorkspaceRegion(): WorkspaceRegion {
       locale: readLocale(stored?.locale),
       timeZone: validTimeZone(stored?.timeZone) ? stored.timeZone : defaults.timeZone,
       weekStart: stored?.weekStart === "sunday" ? "sunday" : defaults.weekStart,
-      currency: stored?.currency && currencies.has(stored.currency) ? stored.currency : defaults.currency,
+      currency: storeCurrencies.find(({ value }) => value === stored?.currency)?.value ?? defaults.currency,
     };
   } catch {
     return defaults;
