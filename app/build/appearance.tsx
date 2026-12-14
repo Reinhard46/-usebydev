@@ -59,7 +59,7 @@ function Choices({ label, items, value, choose }: { label: string; items: string
 const sample = "The quick brown fox jumps over the lazy dog";
 
 export default function Appearance({ appearance, choose }: ReturnType<typeof useAppearance>) {
-  return <main className="appearance-page">
+  return <main className="appearance-page appearance-settings">
     <header className="appearance-heading"><h1>Appearance</h1><p>Customize how usebydev.com looks and feels.</p></header>
     <section className="appearance-card" aria-labelledby="theme-title">
       <h2 id="theme-title">Theme</h2><p>Choose a palette for the entire workspace.</p>
@@ -75,7 +75,13 @@ export default function Appearance({ appearance, choose }: ReturnType<typeof use
       <div className="appearance-row"><div><h2 id="font-title">Font family</h2><p>Change the typeface used across the interface.</p></div>
         <Choices label="Font family" items={fonts} value={appearance.font} choose={(value) => choose("font", value)} />
       </div>
-      <div className="appearance-preview"><strong>{sample}</strong><p>Build websites and apps from your project brief.</p><p>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789</p></div>
+      <div className="appearance-preview font-preview">
+        {fonts.map((font) => <div key={font} data-font={font} aria-hidden={appearance.font !== font}>
+          <strong>{sample}</strong>
+          <p>Build websites and apps from your project brief.</p>
+          <p>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789</p>
+        </div>)}
+      </div>
     </section>
     <section className="appearance-card" aria-labelledby="size-title">
       <div className="appearance-row"><div><h2 id="size-title">Font size</h2><p>Set the text size across the workspace.</p></div>
@@ -91,7 +97,9 @@ export default function Appearance({ appearance, choose }: ReturnType<typeof use
       <div className="appearance-row"><div><h2 id="density-title">Density</h2><p>Adjust spacing in navigation and workspace controls.</p></div>
         <Choices label="Density" items={densityOptions} value={appearance.density} choose={(value) => choose("density", value)} />
       </div>
-      <div className="appearance-preview density-preview"><Folder size={17} aria-hidden="true" /><span>Project name</span><span>Website</span></div>
+      <div className="density-preview-frame">
+        <div className="appearance-preview density-preview"><Folder size={17} aria-hidden="true" /><span>Project name</span><span>Website</span></div>
+      </div>
     </section>
     <section className="appearance-card" aria-labelledby="motion-title">
       <div className="appearance-row"><div><h2 id="motion-title">Motion</h2><p>Follow your device preference or reduce interface motion.</p></div>
