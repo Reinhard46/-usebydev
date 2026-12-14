@@ -5,6 +5,7 @@ import { GitHubMark } from "../github/mark";
 import RegionSettings from "./region-settings";
 import AccountSecuritySettings from "./account-security-settings";
 import BillingSettings from "./billing-settings";
+import PlansSettings from "./plans-settings";
 import type { Project } from "../build/project-data";
 import type { ProfileDetails } from "./profile-details";
 import { settingsPageLabels } from "./settings-pages";
@@ -32,7 +33,7 @@ const descriptions: Record<Exclude<AdditionalSection, "security" | "region">, st
   connectors: "Link GitHub repositories and choose external APIs for your projects.",
   "source-control": "Manage the GitHub repository links for your projects.",
   billing: "Review your plan, workspace usage and payments.",
-  plans: "See what your workspace includes and how credits work.",
+  plans: "Review your workspace plan and explore future options.",
   about: "About the Usebydev workspace.",
 };
 
@@ -103,15 +104,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
       case "billing":
         return <BillingSettings projects={projects} notifications={notificationSettings} onOpenSection={onOpenSection} />;
       case "plans":
-        return <>
-          <SettingsCard title="Free plan">
-            <p>Create drafts, review build plans, preview websites and back up your projects in this browser.</p>
-            <div className="workspace-detail-actions">{sectionButton("billing", "View billing & usage")}</div>
-          </SettingsCard>
-          <SettingsCard title="Credits">
-            <p>The free workspace doesn’t use credits. You can build and preview projects without buying any.</p>
-          </SettingsCard>
-        </>;
+        return <PlansSettings onOpenBilling={() => onOpenSection("billing")} />;
       case "about":
         return <SettingsCard title="Usebydev">
           <p>Create project briefs, review build plans, and preview websites in your browser workspace.</p>
