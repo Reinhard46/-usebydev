@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight, ArrowUpRight, Braces, Bug, Check, ChevronDown, ChevronRight, Cookie,
   Copy, CreditCard, FileText, Globe2, Headphones, Lightbulb, ShieldCheck, Zap,
@@ -35,6 +35,32 @@ const documents = [
   { id: "cookies", icon: Cookie }, { id: "licenses", icon: Braces },
 ] as const;
 
+function AboutDisclosure({ title, children, className, row = false }: {
+  title: ReactNode;
+  children: ReactNode;
+  className?: string;
+  row?: boolean;
+}) {
+  const id = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+
+  return <div className={className} onKeyDown={event => {
+    if (event.key !== "Escape" || !open) return;
+    event.stopPropagation();
+    setOpen(false);
+    toggle.current?.focus({ preventScroll: true });
+  }}>
+    <button ref={toggle} type="button" className={row ? "ub-about-row" : "ub-about-toggle"}
+      aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
+      {title}<ChevronDown size={row ? 16 : 15} aria-hidden="true" />
+    </button>
+    <div className="ub-about-reveal" id={id} inert={!open}>
+      <div>{children}</div>
+    </div>
+  </div>;
+}
+
 function PlatformInformation() {
   const [copy, setCopy] = useState<"ready" | "done" | "manual">("ready");
   const info = [`Usebydev ${version} (${build})`, `Release channel: ${channel}`, `Build date: ${buildDate}`].join("\n");
@@ -53,10 +79,9 @@ function PlatformInformation() {
       <div><dt>Version</dt><dd>{version}</dd></div>
       <div><dt>Last updated</dt><dd><time dateTime={builtAt.toISOString()}>{buildDate}</time></dd></div>
       <div><dt>Release channel</dt><dd><span className="ub-about-channel">{channel}</span></dd></div>
-      <div><dt>Website</dt><dd><a href="https://usebydev.com">usebydev.com <ArrowUpRight size={14} /></a></dd></div>
+      <div><dt>Website</dt><dd><Link href="https://usebydev.com" prefetch={false}>usebydev.com <ArrowUpRight size={14} /></Link></dd></div>
     </dl>
-    <details className="ub-about-system">
-      <summary>System information <ChevronDown size={15} /></summary>
+    <AboutDisclosure className="ub-about-system" title="System information">
       <div className="ub-about-build">
         <span>Build <code>{build}</code></span>
         <button type="button" className="ub-about-copy" onClick={copyInfo} onBlur={() => setCopy(state => state === "done" ? "ready" : state)}>
@@ -67,7 +92,7 @@ function PlatformInformation() {
       {copy === "manual" && <label>Copy these details manually
         <textarea readOnly rows={3} value={info} onFocus={event => event.target.select()} />
       </label>}
-    </details>
+    </AboutDisclosure>
   </section>;
 }
 
@@ -95,29 +120,27 @@ export default function AboutSettings({ onOpenSection }: { onOpenSection: (page:
             <ChevronRight size={16} />
           </button>
         )}
-        <details className="ub-about-history">
-          <summary>Release history <ChevronDown size={15} /></summary>
+        <AboutDisclosure className="ub-about-history" title="Release history">
           <p>Earlier on 14 December 2026</p>
           <ul>
             <li>Manage GitHub repository links for each project in Source Control.</li>
             <li>Choose a platform preset in Build Defaults.</li>
             <li>Turn individual project skills on or off in Skills.</li>
           </ul>
-        </details>
+        </AboutDisclosure>
       </section>
-      <section className="ub-about-card ub-about-links">
+      <section className="ub-about-card ub-about-links ub-about-help">
         <h2>Help &amp; feedback</h2>
         <button type="button" className="ub-about-row" onClick={() => onOpenSection("support")}>
           <Headphones size={17} /> Contact support <ChevronRight size={16} />
         </button>
         {tips.map(({ title, icon: Icon, text }) =>
-          <details key={title}>
-            <summary className="ub-about-row"><Icon size={17} />{title}<ChevronDown size={16} /></summary>
+          <AboutDisclosure key={title} row title={<><Icon size={17} aria-hidden="true" />{title}</>}>
             <div className="ub-about-tip">
               <p>{text}</p>
               <button type="button" onClick={() => onOpenSection("support")}>Open Support <ArrowRight size={14} /></button>
             </div>
-          </details>
+          </AboutDisclosure>
         )}
       </section>
       <section className="ub-about-card ub-about-links">

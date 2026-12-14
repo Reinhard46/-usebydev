@@ -131,10 +131,28 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const headerPanel = useRef<HTMLDivElement>(null);
   const headerPanelTrigger = useRef<HTMLButtonElement>(null);
+  const workspace = useRef<HTMLDivElement>(null);
+  const previousSettingsPage = useRef(settingsPage);
   const visibleBrief = mergeBrief(prompt, spokenPreview);
   const sidebarOpen = mobileLayout ? mobileSidebar : !sidebarHidden;
   const sidebarAction = sidebarOpen ? "Close sidebar" : "Open sidebar";
   const linkedProject = loadedProjects?.find(({ id }) => id === settingsProjectId);
+
+  useLayoutEffect(() => {
+    const from = previousSettingsPage.current;
+    previousSettingsPage.current = settingsPage;
+    if (!settingsPage || from === settingsPage || (from !== "about" && settingsPage !== "about")) return;
+
+    const content = workspace.current?.querySelector(":scope > main");
+    if (!content) return;
+    content.classList.add("settings-page-enter");
+    // A link in the old panel has disappeared. Leave focus on the sidebar if it is still in use.
+    const title = content.querySelector("h1");
+    if (title && document.activeElement === document.body) {
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+    }
+  }, [settingsPage]);
 
   useEffect(() => {
     if (!onReturnToProject) document.title = settingsPage ? settingsPageTitle(settingsPage) : "Build · usebydev.com";
@@ -479,7 +497,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           settingsRef={(link) => { settingsButton.current = link; }}
           onProjectClick={() => setMobileSidebar(false)} />}
       </aside>
-      <div className="workspace" data-settings={inSettings || undefined}>
+      <div ref={workspace} className="workspace" data-settings={inSettings || undefined}>
         <header className="topbar">
           <div className="top-left">
             <button ref={sidebarToggle} type="button" className="icon-button sidebar-toggle" aria-label={sidebarAction} title={sidebarAction} aria-controls="workspace-sidebar" aria-expanded={sidebarOpen} onClick={toggleSidebar}>

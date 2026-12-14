@@ -32,7 +32,7 @@
 .ub-about-intro { padding: 1.85rem 2.15rem; width: 58%; }
 .about-page .ub-about-hero h1 { font-size: clamp(1.875rem, 3.65cqi, 2.5rem); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; }
 .ub-about-hero p { color: #c8d7f2; font-size: 1rem; line-height: 1.6; max-width: 48ch; margin-top: .8rem; text-wrap: balance; }
-.ub-about-copy, .ub-about-tip button, :is(.ub-about-history, .ub-about-system) summary, .ub-about-platform a {
+.ub-about-copy, .ub-about-tip button, .ub-about-toggle, .ub-about-platform a {
   display: inline-flex; align-items: center; justify-content: center; gap: .55rem;
   font-size: .85rem; line-height: 1.45; font-weight: 600; border-radius: 9px;
 }
@@ -58,7 +58,6 @@
 .ub-about-head time { font-size: .78rem; color: var(--muted); }
 .ub-about-platform dl { margin-block: .5rem .25rem; }
 .ub-about-platform dl > div + div { border-top: 1px solid var(--line); }
-.ub-about-system { margin-top: auto; }
 .ub-about-build {
   display: flex; align-items: center; justify-content: space-between;
   flex-wrap: wrap; gap: .6rem; margin-top: .4rem;
@@ -71,7 +70,7 @@
 .ub-about-platform dt { color: var(--about-note); }
 .ub-about-platform dd { font-weight: 550; margin-inline-start: auto; }
 .ub-about-platform code { font-size: .85rem; }
-.ub-about-platform a, .ub-about-tip button, :is(.ub-about-history, .ub-about-system) summary { color: var(--about-link); gap: .32rem; }
+.ub-about-platform a, .ub-about-tip button, .ub-about-toggle { color: var(--about-link); gap: .32rem; }
 .ub-about-channel {
   display: inline-flex; align-items: center; gap: .4rem;
   background: color-mix(in srgb, var(--about-link) 12%, transparent);
@@ -79,21 +78,26 @@
 }
 .ub-about-channel::before { content: ""; border-radius: 50%; width: 6px; height: 6px; background: currentColor; }
 .ub-about-copy { padding: .5rem 1rem; color: var(--text); border: 1px solid var(--line); background: var(--rail); }
-.ub-about-copy:hover { background: var(--selected); }
 .ub-about-platform label { display: block; margin-top: .7rem; }
 .ub-about-platform textarea { display: block; width: 100%; font-size: .82rem; background: var(--inset); padding: .5rem; border-radius: 8px; }
-.ub-about-card summary { cursor: pointer; list-style: none; }
-.ub-about-card summary::-webkit-details-marker { display: none; }
-.ub-about-card details[open] summary > svg:last-child { transform: rotate(180deg); }
+.ub-about-card [aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.ub-about-reveal { display: grid; grid-template-rows: 1fr; opacity: 1; }
+.ub-about-reveal[inert] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+.ub-about-reveal > div { min-height: 0; overflow: clip; }
 .ub-about-row {
-  display: flex; align-items: center; gap: .75rem; text-align: start; width: 100%; border-radius: 7px;
+  position: relative; display: flex; align-items: center; gap: .75rem; text-align: start; border-radius: 9px;
+  width: calc(100% + 1.1rem); margin-inline: -.55rem; padding-inline: .55rem;
   font-weight: 500; min-height: 2.65rem; line-height: 1.45; padding-block: .55rem;
 }
 .ub-about-row > svg { color: var(--muted); }
 .ub-about-row > svg:last-child { margin-inline-start: auto; }
-.ub-about-row:hover > svg { color: var(--about-link); }
 .ub-about-news .ub-about-row { padding-block: .65rem; }
-.ub-about-news .ub-about-row + .ub-about-row { box-shadow: 0 -1px var(--line); border-radius: 0; }
+.ub-about-card .ub-about-row + .ub-about-row::before,
+.ub-about-help > div > .ub-about-row::before {
+  content: ""; position: absolute; inset: 0 .55rem auto; height: 1px;
+  background: var(--line); pointer-events: none;
+}
+.ub-about-card .ub-about-row:is(:hover, :focus-visible)::before { background: transparent; }
 .ub-about-row strong { font-weight: 600; display: block; }
 .ub-about-row small { color: var(--about-note); display: block; font-size: .805rem; font-weight: 400; margin-top: .15rem; }
 .ub-about-icon {
@@ -102,20 +106,56 @@
 }
 .ub-about-icon[data-feature="billing"] { color: light-dark(#087359,#74e3c9); }
 .ub-about-icon[data-feature="region"] { color: light-dark(#924622,#ffc38b); }
-.ub-about-history { margin-top: auto; padding-top: .25rem; }
-:is(.ub-about-history, .ub-about-system) summary { padding: .5rem 0; }
+.ub-about-history { padding-top: .25rem; }
+.ub-about-toggle, .ub-about-tip button, .ub-about-platform a {
+  padding: .5rem .55rem;
+  margin-inline: -.55rem;
+}
+.ub-about-platform a { padding-block: .35rem; }
 .ub-about-history p { font-weight: 600; padding-top: .6rem; }
 .ub-about-history ul { list-style: disc; padding-inline-start: 1.2rem; }
 .ub-about-tip, .ub-about-history ul { font-size: .84rem; line-height: 1.6; color: var(--about-note); }
 .ub-about-history li { margin-top: .4rem; }
-.ub-about-tip { padding: 0 1.6rem .7rem 1.8rem; }
-.ub-about-tip button { margin-top: .55rem; }
+.ub-about-tip { padding: .35rem 1.6rem .7rem 1.8rem; }
+.ub-about-tip button { margin-top: .25rem; }
 .ub-about-links { padding-bottom: .7rem; }
-.ub-about-links:has(details) > :is(.ub-about-row,details) { flex: 1; }
-.ub-about-links details summary { min-height: 3.55rem; }
+.ub-about-help .ub-about-row { min-height: 3.55rem; }
 .ub-about-links h2 { margin-bottom: .4rem; }
-.ub-about-links > :is(.ub-about-row,details) + :is(.ub-about-row,details) { border-top: 1px solid var(--line); border-radius: 0; }
 .about-page footer { text-align: center; font-size: .79rem; color: var(--muted); line-height: 1.6; margin-top: 1.5rem; text-wrap: balance; }
+
+/* Keep the hit areas and dividers still as the pointer moves between rows. */
+.shell[data-settings] .about-page .ub-about-card :is(a, button) {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  scroll-margin-block: calc(var(--topbar-height, 66px) + 1rem) 1rem;
+}
+@media (hover: hover) {
+  .shell[data-settings] .about-page .ub-about-card :is(a, button):hover {
+    background-color: color-mix(in srgb, var(--about-link) 10%, var(--surface));
+    outline-color: color-mix(in srgb, var(--about-link) 48%, var(--line));
+  }
+  .ub-about-row:hover > svg { color: var(--about-link); }
+}
+.shell[data-settings] .about-page .ub-about-card :is(a, button):focus-visible {
+  outline: 2px solid var(--settings-select-line);
+  outline-offset: -2px;
+  background-color: color-mix(in srgb, var(--about-link) 12%, var(--surface));
+}
+.shell[data-settings] .about-page .ub-about-card :is(a, button):active {
+  background-color: color-mix(in srgb, var(--about-link) 20%, var(--surface));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ub-about-card :is(a, button) {
+    transition: background-color 150ms ease, outline-color 150ms ease;
+  }
+  .ub-about-row::before { transition: background-color 150ms ease; }
+  .ub-about-card :is(a, button) > svg {
+    transition: color 150ms ease, transform 240ms ease;
+  }
+  .ub-about-reveal {
+    transition: grid-template-rows 280ms cubic-bezier(.22,.61,.36,1), opacity 200ms ease, visibility 280ms;
+  }
+}
 @container about (width < 51rem) {
   .ub-about-intro { padding: 1.6rem; width: 60%; }
   .ub-about-card { padding-inline: 1rem; }
@@ -126,7 +166,7 @@
   .ub-about-intro { padding: 1.35rem; }
   .ub-about-links .ub-about-row { min-height: 2.85rem; }
   .ub-about-platform dl > div { min-height: 2.7rem; }
-  .ub-about-card summary { min-height: 44px; }
+  .ub-about-toggle, .ub-about-platform a, .ub-about-tip button { min-height: 44px; }
 }
 @container about (width < 34rem) {
   .ub-about-hero { flex-direction: column; background: radial-gradient(ellipse 90% 49% at 50% 22%, #1d4fb7, transparent 100%), #101e40; }
