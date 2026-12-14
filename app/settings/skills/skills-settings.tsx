@@ -1,15 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import Link from "next/link";
 import { Plus, ScrollText } from "lucide-react";
 import AppSelect from "../../ui/app-select";
-import { loadProjects, planOptions, saveProject } from "../../build/project-data";
+import { loadProjects, saveProject } from "../../build/project-data";
 import type { Project } from "../../build/project-data";
 import { emptySkills, listProjectSkills, setSkillEnabled } from "../../build/project-skills";
+import type { ProjectSkills } from "../../build/project-skills";
 import SettingSwitch from "../setting-switch";
 import "../settings-detail.css";
 import "./skills-settings.css";
+
+type SkillFields = Pick<ProjectSkills["custom"][number], "name" | "instructions">;
+type SkillAction = { type: "add" } | { type: "edit" | "delete"; id: string };
+type Feedback = { message: string; target: string };
 
 export default function SkillsSettings({ projects, initialProjectId, startAdding, onProjectsChange }: {
   projects?: Project[];
@@ -17,30 +23,70 @@ export default function SkillsSettings({ projects, initialProjectId, startAdding
   startAdding: boolean;
   onProjectsChange: (projects: Project[]) => void;
 }) {
+  const projectFieldId = useId();
   const [selection, setSelection] = useState(initialProjectId);
-  const project = projects?.find(({ id }) => id === (selection ?? projects[0]?.id));
+  const availableProjects = projects ?? [];
+  const project = availableProjects.find(({ id }) => id === selection) ?? availableProjects[0];
+
   return <main className="appearance-page settings-detail-page" aria-labelledby="skills-title">
     <header className="appearance-heading">
       <h1 id="skills-title">Skills</h1>
-      <p>Choose which instructions are included in new build plans for this project.</p>
+      <p>Choose which instructions to include in new build plans for the selected project.</p>
     </header>
-    <section className="appearance-card" aria-labelledby="skills-project-title">
-      <h2 id="skills-project-title">Project</h2>
-      {projects?.length ? <div className="settings-detail-field">
-        <label htmlFor="skills-project">Project</label>
+    {project ? <>
+      <div className="appearance-card skills-project-picker">
+        <label htmlFor={projectFieldId}>Project</label>
         <div className="settings-detail-select">
-          <AppSelect id="skills-project" label="Project" value={project?.id ?? ""} onChange={setSelection} options={[
-            ...(!project ? [{ value: "", label: "Choose a project", disabled: true }] : []),
-            ...projects.map(({ id, name }) => ({
-              value: id, label: projects.some((other) => other.id !== id && other.name === name) ? `${name} · ${id.slice(-6)}` : name,
-            })),
-          ]} />
+          <AppSelect id={projectFieldId} label="Project" value={project.id} onChange={setSelection} withinWorkspace options={availableProjects.map(({ id, name }) => ({
+            value: id, label: availableProjects.some((other) => other.id !== id && other.name === name) ? `${name} · ${id.slice(-6)}` : name,
+          }))} />
         </div>
-      </div> : projects && <p>Open a project before adding skills.</p>}
-    </section>
-    {project && <SkillsEditor key={project.id} project={project}
-      startAdding={startAdding && project.id === initialProjectId} onProjectsChange={onProjectsChange} />}
+      </div>
+      <SkillsEditor key={project.id} project={project} startAdding={startAdding && project.id === initialProjectId}
+        onProjectsChange={onProjectsChange} />
+    </> : <section className="appearance-card skills-settings-card" aria-labelledby="skills-project-title" aria-busy={!projects}>
+      <h2 id="skills-project-title">Project</h2>
+      {projects ? <>
+        <p>Create a project in Build to start using skills.</p>
+        <Link href="/build" className="secondary">Open Build</Link>
+      </> : <p role="status">Loading projects…</p>}
+    </section>}
   </main>;
+}
+
+function SkillForm({ skill, feedback, onSave, onCancel }: {
+  skill?: SkillFields;
+  feedback: string;
+  onSave: (fields: SkillFields) => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const nameField = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    nameField.current?.focus();
+  }, []);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    onSave({
+      name: String(data.get("name") ?? "").trim(),
+      instructions: String(data.get("instructions") ?? "").trim(),
+    });
+  }
+
+  return <form className="skill-form" onSubmit={submit} noValidate>
+    <label htmlFor={`${id}-name`}>Skill name</label>
+    <input ref={nameField} id={`${id}-name`} name="name" maxLength={60} defaultValue={skill?.name} required />
+    <label htmlFor={`${id}-instructions`}>Instructions</label>
+    <textarea id={`${id}-instructions`} name="instructions" maxLength={600} rows={4} defaultValue={skill?.instructions} required />
+    <p className="settings-detail-feedback skill-save-feedback" role="alert">{feedback}</p>
+    <div className="skill-form-actions">
+      <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+      <button type="submit" className="secondary">{skill ? "Save changes" : "Save skill"}</button>
+    </div>
+  </form>;
 }
 
 function SkillsEditor({ project, startAdding, onProjectsChange }: {
@@ -48,89 +94,146 @@ function SkillsEditor({ project, startAdding, onProjectsChange }: {
   startAdding: boolean;
   onProjectsChange: (projects: Project[]) => void;
 }) {
-  const [adding, setAdding] = useState(startAdding);
-  const [feedback, setFeedback] = useState("");
-  const nameField = useRef<HTMLInputElement>(null);
+  const [action, setAction] = useState<SkillAction | undefined>(startAdding ? { type: "add" } : undefined);
+  const [feedback, setFeedback] = useState<Feedback>();
   const addButton = useRef<HTMLButtonElement>(null);
+  const originButton = useRef<HTMLButtonElement>(null);
+  const cancelDelete = useRef<HTMLButtonElement>(null);
+  const skills = project.skills ?? emptySkills;
+  const customIds = new Set(skills.custom.map(({ id }) => id));
+  const allSkills = listProjectSkills(skills);
 
   useEffect(() => {
-    if (adding) nameField.current?.focus();
-  }, [adding]);
+    if (action?.type === "delete") cancelDelete.current?.focus();
+  }, [action]);
 
-  function updateProject(change: (current: Project) => Project | undefined, message: string) {
+  function updateSkills(target: string, message: string, change: (current: ProjectSkills) => ProjectSkills | string) {
     const current = loadProjects().projects.find(({ id }) => id === project.id);
     if (!current) {
-      setFeedback("This project is unavailable in this browser.");
+      setFeedback({ target, message: "This project is unavailable in this browser." });
       return false;
     }
-    const next = change(current);
-    if (!next) return false;
-    const saved = saveProject(next);
+    const next = change(current.skills ?? emptySkills);
+    if (typeof next === "string") {
+      setFeedback({ target, message: next });
+      return false;
+    }
+    const saved = saveProject({ ...current, skills: next });
     onProjectsChange(saved.projects);
-    setFeedback(saved.persisted ? message : "This browser could only keep the change for this tab.");
+    setFeedback({ target, message: saved.persisted ? message : "This browser could only keep the change for this tab." });
     return true;
   }
 
-  function closeEditor() {
-    setAdding(false);
-    requestAnimationFrame(() => addButton.current?.focus({ preventScroll: true }));
+  function openAction(next: SkillAction, button: HTMLButtonElement) {
+    originButton.current = button;
+    setFeedback(undefined);
+    setAction(next);
   }
 
-  function addSkill(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const name = String(data.get("name") ?? "").trim();
-    const instructions = String(data.get("instructions") ?? "").trim();
-    if (!name || !instructions) {
-      setFeedback("Enter a name and instructions.");
+  function closeAction(deleted = false) {
+    setAction(undefined);
+    requestAnimationFrame(() => {
+      const origin = originButton.current;
+      (deleted || !origin?.isConnected ? addButton.current : origin)?.focus({ preventScroll: true });
+    });
+  }
+
+  function cancelAction() {
+    setFeedback(undefined);
+    closeAction();
+  }
+
+  function saveSkill(fields: SkillFields, skillId?: string) {
+    const target = skillId ?? "add";
+    if (!fields.name || !fields.instructions) {
+      setFeedback({ target, message: "Enter a name and instructions." });
       return;
     }
-    if (updateProject((current) => {
-      const skills = current.skills ?? emptySkills;
-      if (listProjectSkills(skills).some((skill) => skill.name.toLowerCase() === name.toLowerCase())) {
-        setFeedback("A skill with that name already exists.");
-        return;
+    if (updateSkills(target, skillId ? "Changes saved." : "Skill added.", (current) => {
+      if (skillId && !current.custom.some(({ id }) => id === skillId)) return "This skill is no longer available.";
+      if (listProjectSkills(current).some(({ id, name }) => id !== skillId && name.toLowerCase() === fields.name.toLowerCase())) {
+        return "A skill with that name already exists.";
       }
-      return { ...current, skills: { ...skills, custom: [...skills.custom, { id: crypto.randomUUID(), name, instructions }] } };
-    }, "Skill added.")) closeEditor();
+      const custom = skillId
+        ? current.custom.map((skill) => skill.id === skillId ? { ...skill, ...fields } : skill)
+        : [...current.custom, { id: crypto.randomUUID(), ...fields }];
+      return { ...current, custom };
+    })) closeAction();
+  }
+
+  function deleteSkill(skillId: string) {
+    if (updateSkills("custom", "Skill deleted.", (current) => ({
+      custom: current.custom.filter(({ id }) => id !== skillId),
+      disabled: current.disabled.filter((id) => id !== skillId),
+    }))) closeAction(true);
+  }
+
+  function renderSwitch({ id, name, instructions, enabled }: typeof allSkills[number]) {
+    return <SettingSwitch label={name} description={instructions} icon={ScrollText} checked={enabled}
+      onChange={(on) => updateSkills(id, on ? "Skill enabled." : "Skill disabled.", (current) =>
+        listProjectSkills(current).some((skill) => skill.id === id)
+          ? setSkillEnabled(current, id, on)
+          : "This skill is no longer available.")} />;
+  }
+
+  function feedbackFor(target: string) {
+    return feedback?.target === target ? feedback.message : "";
   }
 
   return <>
-    <section className="appearance-card skills-settings-card" aria-labelledby="project-skills-title">
+    <section className="appearance-card skills-settings-card" aria-labelledby="custom-skills-title" onKeyDown={(event) => {
+      if (!action || event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancelAction();
+    }}>
       <div className="skills-settings-heading">
-        <h2 id="project-skills-title">Project skills</h2>
-        {!adding && <button ref={addButton} type="button" className="secondary" onClick={() => { setFeedback(""); setAdding(true); }}>
+        <h2 id="custom-skills-title">Custom skills</h2>
+        <button ref={addButton} type="button" className="secondary" hidden={action?.type === "add"}
+          onClick={(event) => openAction({ type: "add" }, event.currentTarget)}>
           <Plus size={16} aria-hidden="true" />Add skill
-        </button>}
+        </button>
       </div>
-      {adding && <form className="skill-form" onSubmit={addSkill}>
-        <label htmlFor="skill-name">Skill name</label>
-        <input ref={nameField} id="skill-name" name="name" maxLength={60} required />
-        <label htmlFor="skill-instructions">Instructions</label>
-        <textarea id="skill-instructions" name="instructions" maxLength={600} rows={4} required />
-        <div className="skill-form-actions">
-          <button type="button" className="secondary" onClick={closeEditor}>Cancel</button>
-          <button type="submit" className="secondary">Save skill</button>
-        </div>
-      </form>}
-      <p className="settings-detail-feedback skill-save-feedback" role="status">{feedback}</p>
-      {listProjectSkills(project.skills).map(({ id, name, instructions, enabled }) => <SettingSwitch key={id} label={name}
-        description={instructions} icon={ScrollText} checked={enabled} onChange={(on) => updateProject((current) => ({
-          ...current, skills: setSkillEnabled(current.skills, id, on),
-        }), on ? "Skill enabled." : "Skill disabled.")} />)}
+      {action?.type === "add" ? <SkillForm feedback={feedbackFor("add")} onSave={saveSkill} onCancel={cancelAction} />
+        : customIds.size === 0 && <p>No custom skills yet. Add an instruction to use in this project’s plans.</p>}
+      <p className="settings-detail-feedback skill-save-feedback" role="status">
+        {feedbackFor("custom") || (action?.type !== "add" ? feedbackFor("add") : "")}
+      </p>
+      {customIds.size > 0 && <ul className="skills-list">
+        {allSkills.filter(({ id }) => customIds.has(id)).map((skill) => {
+          const currentAction = action && "id" in action && action.id === skill.id ? action.type : undefined;
+          return <li key={skill.id}>
+            <div className="skill-row" hidden={currentAction === "edit"}>
+              {renderSwitch(skill)}
+              <div className="skill-row-actions">
+                <button className="secondary" type="button" aria-label={`Edit ${skill.name}`}
+                  onClick={(event) => openAction({ type: "edit", id: skill.id }, event.currentTarget)}>Edit</button>
+                <button className="secondary" type="button" aria-label={`Delete ${skill.name}`}
+                  onClick={(event) => openAction({ type: "delete", id: skill.id }, event.currentTarget)}>Delete</button>
+              </div>
+            </div>
+            {currentAction === "edit" && <SkillForm skill={skill} feedback={feedbackFor(skill.id)}
+              onSave={(fields) => saveSkill(fields, skill.id)} onCancel={cancelAction} />}
+            {currentAction === "delete" && <div className="skill-delete-confirm" role="group" aria-label={`Confirm deletion of ${skill.name}`}>
+              <p>Delete “{skill.name}” from this project?</p>
+              <div className="skill-form-actions">
+                <button ref={cancelDelete} className="secondary" type="button" onClick={cancelAction}>Cancel</button>
+                <button className="secondary" type="button" onClick={() => deleteSkill(skill.id)}>Delete skill</button>
+              </div>
+            </div>}
+            {currentAction !== "edit" && <p className="settings-detail-feedback skill-save-feedback" role="status">{feedbackFor(skill.id)}</p>}
+          </li>;
+        })}
+      </ul>}
     </section>
-    <section className="appearance-card" aria-labelledby="skill-plan-title">
-      <h2 id="skill-plan-title">Plan detail</h2>
-      <div className="settings-detail-field">
-        <label htmlFor="skill-plan-mode">Plan mode</label>
-        <div className="settings-detail-select">
-          <AppSelect id="skill-plan-mode" label="Plan mode" value={project.planMode ?? ""} onChange={(value) => {
-            const option = planOptions.find(({ id }) => id === value);
-            if (option) updateProject((current) => ({ ...current, planMode: option.id }), "Plan mode saved.");
-            else if (value === "") updateProject((current) => ({ ...current, planMode: undefined }), "Plan mode turned off.");
-          }} options={[{ value: "", label: "Off" }, ...planOptions.map(({ id, label }) => ({ value: id, label }))]} />
-        </div>
-      </div>
+    <section className="appearance-card skills-settings-card" aria-labelledby="built-in-skills-title">
+      <h2 id="built-in-skills-title">Built-in skills</h2>
+      <ul className="skills-list">
+        {allSkills.filter(({ id }) => !customIds.has(id)).map((skill) => <li key={skill.id}>
+          {renderSwitch(skill)}
+          <p className="settings-detail-feedback skill-save-feedback" role="status">{feedbackFor(skill.id)}</p>
+        </li>)}
+      </ul>
     </section>
   </>;
 }
