@@ -231,11 +231,11 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
     }}>
     <h2 ref={heading} className="sr-only" tabIndex={-1}>Code workspace</h2>
     {open && actions && createPortal(<>
-        <button type="button" className="secondary" onClick={onPreview} data-tooltip="Return to website preview" data-tooltip-placement="bottom"><Monitor size={16} aria-hidden="true" />Preview</button>
-        <button type="button" className="secondary" disabled={!canEdit && !editing} aria-pressed={editing} onClick={toggleEditing} data-tooltip="Edit the selected file" data-tooltip-placement="bottom">
+        <button type="button" className="secondary" onClick={onPreview}><Monitor size={16} aria-hidden="true" />Preview</button>
+        <button type="button" className="secondary" disabled={!canEdit && !editing} aria-pressed={editing} onClick={toggleEditing}>
           <Pencil size={15} aria-hidden="true" />{editing ? "Editing code" : "Edit code"}
         </button>
-        {dirty && <button type="button" className="secondary project-code-save" onClick={save} data-tooltip-placement="bottom"><Check size={16} aria-hidden="true" />Save changes</button>}
+        {dirty && <button type="button" className="secondary project-code-save" onClick={save}><Check size={16} aria-hidden="true" />Save changes</button>}
         <button type="button" className="secondary project-code-copy-all" disabled={!hasFiles} data-copied={copiedAll} data-tooltip={copiedAll ? "Website code copied" : "Copy all code files"} data-tooltip-placement="bottom"
           onClick={() => void copy(files.flatMap((file) => "text" in file ? [`--- ${file.path} ---\n${file.text}`] : []).join("\n\n"), null)}>
           {copiedAll ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}{copiedAll ? "Copied" : "Copy all"}

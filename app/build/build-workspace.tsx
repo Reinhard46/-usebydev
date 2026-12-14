@@ -716,12 +716,12 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                       </div>}
                     </div>
                   </details>
-                  <button ref={smartToggle} type="button" className="icon-button smart-toggle" aria-expanded={composerPanel === "smart"} aria-controls={composerPanel === "smart" ? "brief-review" : undefined} onClick={(event) => {
+                  <button ref={smartToggle} type="button" className="icon-button smart-toggle" aria-label="Smart" aria-expanded={composerPanel === "smart"} aria-controls={composerPanel === "smart" ? "brief-review" : undefined} onClick={(event) => {
                     const openMenu = event.currentTarget.form?.querySelector<HTMLDetailsElement>('details[name="builder-tools"][open]');
                     if (openMenu) openMenu.open = false;
                     if (!smartOpen) smartReview.start();
                     setComposerPanel(composerPanel === "smart" ? null : "smart");
-                  }}><Sparkles size={17} aria-hidden="true" />Smart</button>
+                  }}><Sparkles size={17} aria-hidden="true" /><span>Smart</span></button>
                 </div>
                 <div className="composer-tools">
                   <MicrophoneControls onTranscript={appendBrief} onPreviewChange={setSpokenPreview} onDictationChange={setDictating} />

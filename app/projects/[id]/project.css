@@ -870,7 +870,7 @@ html[data-density="Compact"] .project-conversation { padding-bottom: 8px; }
 
 @container (max-width: 475px) {
   .project-preview-toolbar { gap: 5px; padding-inline: 6px; }
-  .project-preview-devices button { font-size: 0; }
+  .project-preview-devices button span { display: none; }
   .project-preview-devices button svg { width: 16px; height: 16px; }
 }
 

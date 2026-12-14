@@ -28,7 +28,7 @@ export default function SidebarProjects({ projects, newProject, emptyMessage, ac
     {projects && (projects.length ? <nav className="sidebar-project-links" aria-label="Saved projects">
       {projects.map(({ id, name }) => <Link key={id} href={`/projects/${encodeURIComponent(id)}`}
         className={`nav-item sidebar-project-link${activeProjectId === id ? " current" : ""}`}
-        aria-current={activeProjectId === id ? "page" : undefined} data-tooltip={name}
+        aria-current={activeProjectId === id ? "page" : undefined}
         onClick={onProjectClick} onNavigate={onProjectNavigate ? (event) => onProjectNavigate(event, id) : undefined}>
         <span className="sidebar-project-icons" aria-hidden="true">
           <svg width="15" height="15" viewBox="0 0 16 16" focusable="false">

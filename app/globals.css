@@ -430,7 +430,8 @@ html[data-theme="light"] .mic-hold input:not(:checked)::after { background: #9d6
   .build-entry .demo-chat-actions svg { display: none; }
 }
 @container (max-width: 310px) {
-  .build-entry .composer:has(.demo-chat) .smart-toggle { gap: 0; padding-inline: 4px; font-size: 0; }
+  .build-entry .composer:has(.demo-chat) .smart-toggle { padding-inline: 4px; }
+  .build-entry .composer:has(.demo-chat) .smart-toggle span { display: none; }
 }
 @media (max-width: 760px) {
   :where(.shell, .workspace-sidebar-dialog) { --sidebar-width: min(235px, calc(100vw - 2 * var(--panel-gap))); }

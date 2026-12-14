@@ -42,7 +42,7 @@ export default function ProjectEmailOptions({ name, description, address }: Prop
     <ul className="project-share-option-list" aria-label="Email services">
       {services.map(({ id, name, detail, href }) => <li key={id}>
         <a className="project-share-option" data-service={id} href={href} rel="noreferrer"
-          data-tooltip={`Share by ${name}`} onClick={id === "icloud" ? copyDraft : undefined}>
+          onClick={id === "icloud" ? copyDraft : undefined}>
           <span className="project-share-target-icon" aria-hidden="true"><Image src="/social/mail.svg" width={20} height={20} alt="" /></span>
           <span><strong>{name}</strong><small>{detail}</small></span>
           <ArrowUpRight size={15} aria-hidden="true" />

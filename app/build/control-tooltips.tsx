@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 
-const controls = "button, a[href], summary, select, input[type=checkbox], input[type=radio], [role=button], [data-tooltip]";
+const controls = "button, a[href], summary, [role=button], [data-tooltip]";
 
 export default function ControlTooltips() {
   const tooltip = useRef<HTMLDivElement>(null);
@@ -17,7 +17,7 @@ export default function ControlTooltips() {
 
     function find(eventTarget: EventTarget) {
       if (!(eventTarget instanceof Element) || eventTarget.closest("[data-tooltip-disabled]")) return;
-      return eventTarget.closest<HTMLElement>(controls) ?? eventTarget.closest<HTMLLabelElement>("label")?.control;
+      return eventTarget.closest<HTMLElement>(controls);
     }
 
     function dismiss() {
@@ -31,9 +31,9 @@ export default function ControlTooltips() {
     function reveal(control: HTMLElement, delay: number) {
       if (!control || !scope.contains(control) || target === control) return;
       dismiss();
-      const inputLabel = control instanceof HTMLInputElement ? control.labels?.[0]?.textContent : undefined;
-      const label = (control.dataset.tooltip || control.getAttribute("aria-label") || control.title ||
-        inputLabel || control.querySelector("strong")?.textContent || control.textContent || "").trim().replace(/\s+/g, " ");
+      const accessibleLabel = control.getAttribute("aria-label");
+      const iconLabel = accessibleLabel && !control.innerText.trim() ? accessibleLabel : "";
+      const label = (control.dataset.tooltip || iconLabel || control.title).trim().replace(/\s+/g, " ");
       if (!label) return;
       target = control;
       title = control.title;
@@ -61,7 +61,8 @@ export default function ControlTooltips() {
     }
 
     function keydown(event: KeyboardEvent) {
-      if (event.key === "Escape" || event.key === "Enter" || event.key === " ") dismiss();
+      if (!target) return;
+      if (event.key === "Escape" || (scope.contains(document.activeElement) && (event.key === "Enter" || event.key === " "))) dismiss();
     }
 
     function scroll() {
@@ -73,7 +74,7 @@ export default function ControlTooltips() {
     scope.addEventListener("pointerdown", dismiss);
     scope.addEventListener("focusin", focus);
     scope.addEventListener("focusout", blur);
-    scope.addEventListener("keydown", keydown);
+    document.addEventListener("keydown", keydown);
     window.addEventListener("resize", dismiss);
     window.addEventListener("scroll", scroll, true);
     return () => {
@@ -82,7 +83,7 @@ export default function ControlTooltips() {
       scope.removeEventListener("pointerdown", dismiss);
       scope.removeEventListener("focusin", focus);
       scope.removeEventListener("focusout", blur);
-      scope.removeEventListener("keydown", keydown);
+      document.removeEventListener("keydown", keydown);
       window.removeEventListener("resize", dismiss);
       window.removeEventListener("scroll", scroll, true);
       window.clearTimeout(timeout);

@@ -202,7 +202,7 @@ export default function ProjectShareOptions({ address, shareLink, name, onAddres
 
   return <><ul className="project-share-option-list" aria-label="Sharing destinations">
     {destinations.map((destination) => <li key={destination.service}>
-      <a className="project-share-option" data-service={destination.service} data-tooltip={`Share on ${destination.name}`} href={destination.href} rel="noreferrer">
+      <a className="project-share-option" data-service={destination.service} href={destination.href} rel="noreferrer">
         <span className="project-share-target-icon" aria-hidden="true">
           <Image src={`/social/${destination.service}.svg`} width={21} height={21} alt="" />
         </span>

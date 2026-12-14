@@ -1339,8 +1339,8 @@ export default function ProjectPage() {
             </button>
             <PreviewSectionPicker sections={sections} section={section} onNavigate={navigatePreview} />
             <div className="project-preview-devices" role="group" aria-label="Preview device">
-              <button type="button" aria-label="Desktop" title="Desktop preview" aria-pressed={!mobile} disabled={Boolean(textEditor)} onClick={() => { clearSelection(); setMobile(false); }}><Monitor size={15} aria-hidden="true" />Desktop</button>
-              <button type="button" aria-label="Mobile" title="Mobile preview" aria-pressed={mobile} disabled={Boolean(textEditor)} onClick={() => { clearSelection(); setMobile(true); }}><Smartphone size={15} aria-hidden="true" />Mobile</button>
+              <button type="button" aria-label="Desktop" aria-pressed={!mobile} disabled={Boolean(textEditor)} onClick={() => { clearSelection(); setMobile(false); }}><Monitor size={15} aria-hidden="true" /><span>Desktop</span></button>
+              <button type="button" aria-label="Mobile" aria-pressed={mobile} disabled={Boolean(textEditor)} onClick={() => { clearSelection(); setMobile(true); }}><Smartphone size={15} aria-hidden="true" /><span>Mobile</span></button>
             </div>
             <button type="button" className="icon-button project-preview-expand" aria-pressed={expanded} onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Restore split view" : "Expand preview"} title={expanded ? "Restore split view" : "Expand preview"}>{expanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}</button>
             <ToolButton label="Website QR code" onClick={() => openTool("qr")}><QrCode size={17} aria-hidden="true" /></ToolButton>
