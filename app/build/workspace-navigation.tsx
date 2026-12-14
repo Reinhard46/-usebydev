@@ -17,9 +17,9 @@ export default function WorkspaceNavigation({
   children?: ReactNode;
 }) {
   return <>
-    <Link className="brand" href="/build" onNavigate={onBuildNavigate}>
+    <Link className="brand" href="/build" aria-label="UseByDev" onNavigate={onBuildNavigate}>
       <Image className="brand-mark" src="/favicon.svg" alt="" width={34} height={34} loading="eager" />
-      <span>usebydev.com</span>
+      <span className="brand-wordmark" dir="ltr">Use<span className="brand-by">By</span><span className="brand-dev">Dev</span></span>
     </Link>
     <div className="sidebar-main">
       <nav aria-label="Main">
