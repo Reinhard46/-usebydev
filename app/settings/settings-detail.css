@@ -6,6 +6,13 @@
 .settings-detail-field label { font-size: .875rem; font-weight: 650; }
 .settings-detail-feedback { display: block; color: var(--muted); font-size: .75rem; }
 .settings-detail-select .app-select { min-height: 39px; padding: 7px 12px; border-radius: 9px; background: var(--surface); font-size: .875rem; font-weight: 600; }
+.deployment-target-select .app-select:is(:focus-visible, [aria-expanded="true"]) {
+  border-color: light-dark(#226aca, #6caeff);
+  box-shadow: 0 0 0 2px light-dark(#226aca26, #6caeff33);
+  outline: 2px solid transparent;
+  outline-offset: 0;
+}
+.deployment-target-select .app-select:is(:focus-visible, [aria-expanded="true"]) svg { color: light-dark(#226aca, #8dc1ff); }
 @media (max-width: 520px) {
   .settings-detail-field { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
