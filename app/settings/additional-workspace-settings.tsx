@@ -21,7 +21,7 @@ import "./additional-workspace-settings.css";
 
 type AdditionalSection = Exclude<SettingsPage, "profile" | "appearance" | "knowledge" | "skills" | "stacks" | "deployment" | "team">;
 
-const descriptions: Record<Exclude<AdditionalSection, "security">, string> = {
+const descriptions: Record<Exclude<AdditionalSection, "security" | "region">, string> = {
   sessions: "Review the devices signed in to your Usebydev account.",
   audit: "Review account actions and project activity by date, action, or search term.",
   notifications: "Choose which alerts you receive and when you receive them.",
@@ -30,7 +30,6 @@ const descriptions: Record<Exclude<AdditionalSection, "security">, string> = {
   legal: "Read Usebydev’s legal documents and check your Terms of Service acceptance.",
   connectors: "Link GitHub repositories and choose external APIs for your projects.",
   "source-control": "Manage the GitHub repository links for your projects.",
-  region: "Choose how language, dates, times and currencies appear in your workspace.",
   billing: "Review usage for projects saved in this browser.",
   plans: "Review what is available in this workspace.",
   about: "About the Usebydev workspace.",
@@ -56,6 +55,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
   onProfileSaved: (profile: ProfileDetails) => void;
   onProjectsChange: (projects: Project[]) => void;
 }) {
+  if (section === "region") return <RegionSettings />;
   if (section === "team") return <TeamSettings />;
   if (section === "security") return <AccountSecuritySettings email={profile.email} onProfileSaved={onProfileSaved} />;
 
@@ -99,8 +99,6 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
         </>;
       case "source-control":
         return <SourceControlSettings projects={projects} currentProjectId={currentProjectId} onProjectsChange={onProjectsChange} />;
-      case "region":
-        return <RegionSettings />;
       case "billing":
         return <SettingsCard title="Workspace usage">
           <dl className="workspace-detail-list">

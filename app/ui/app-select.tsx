@@ -7,7 +7,7 @@ import "./app-select.css";
 
 type Option<Value extends string> = { value: Value; label: string; description?: string; disabled?: boolean };
 
-export default function AppSelect<Value extends string>({ id, label, value, options, onChange, disabled, describedBy, withinWorkspace = false, searchPlaceholder }: {
+export default function AppSelect<Value extends string>({ id, label, value, options, onChange, disabled, describedBy, withinWorkspace = false, searchPlaceholder, emptyMessage = "No matching options." }: {
   id?: string;
   label: string;
   value: Value;
@@ -17,6 +17,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
   describedBy?: string;
   withinWorkspace?: boolean;
   searchPlaceholder?: string;
+  emptyMessage?: string;
 }) {
   const listId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -182,7 +183,11 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
       aria-label={searchable && options[selected] ? `${label}: ${options[selected].label}` : label} aria-describedby={describedBy}
       aria-controls={listId} aria-expanded={expanded} aria-haspopup={searchable ? "listbox" : undefined}
       aria-activedescendant={searchable ? undefined : activeId} disabled={disabled}
-      onClick={() => open ? setOpen(false) : show()} onKeyDown={searchable ? (event) => {
+      onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          if (open) setOpen(false);
+          else show();
+        }} onKeyDown={searchable ? (event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
           if (!open) show();
@@ -217,7 +222,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
             }
           }} />
         <span ref={results} className="app-select-results" id={listId} role="listbox" aria-label={label}>{optionRows}</span>
-        {expanded && !matches.length && <span className="app-select-empty" role="status">No matching options.</span>}
+        {expanded && !matches.length && <span className="app-select-empty" role="status">{emptyMessage}</span>}
       </> : optionRows}
     </span>
   </span>;

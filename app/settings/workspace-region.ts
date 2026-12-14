@@ -4,7 +4,17 @@ export const dateFormats = [
   { value: "ymd", label: "YYYY-MM-DD" },
 ] as const;
 
+export const workspaceLanguages = [
+  { value: "en-GB", label: "🇬🇧  English (UK)" },
+  { value: "es", label: "🇪🇸  Español" },
+  { value: "fr", label: "🇫🇷  Français" },
+  { value: "de", label: "🇩🇪  Deutsch" },
+] as const;
+
+export type WorkspaceLanguage = (typeof workspaceLanguages)[number]["value"];
+
 export type WorkspaceRegion = {
+  locale: WorkspaceLanguage;
   dateFormat: (typeof dateFormats)[number]["value"];
   timeZone: string;
   weekStart: "monday" | "sunday";
@@ -12,6 +22,7 @@ export type WorkspaceRegion = {
 };
 
 export const defaultWorkspaceRegion: WorkspaceRegion = {
+  locale: "en-GB",
   dateFormat: "dmy",
   timeZone: "Europe/London",
   weekStart: "monday",
@@ -49,6 +60,7 @@ export function loadWorkspaceRegion(): WorkspaceRegion {
     return {
       dateFormat: stored?.dateFormat && dateFormats.some(({ value }) => value === stored.dateFormat)
         ? stored.dateFormat : migrated,
+      locale: workspaceLanguages.find(({ value }) => value === stored?.locale)?.value ?? defaults.locale,
       timeZone: validTimeZone(stored?.timeZone) ? stored.timeZone : defaults.timeZone,
       weekStart: stored?.weekStart === "sunday" ? "sunday" : defaults.weekStart,
       currency: stored?.currency && currencies.has(stored.currency) ? stored.currency : defaults.currency,
@@ -71,7 +83,9 @@ export function workspaceDateFormatter(
   options: Intl.DateTimeFormatOptions = {},
   preferences = loadWorkspaceRegion(),
 ): Pick<Intl.DateTimeFormat, "format"> {
-  const locale = preferences.dateFormat === "mdy" ? "en-US" : "en-GB";
+  const locale = preferences.locale === "en-GB" && preferences.dateFormat === "mdy"
+    ? "en-US"
+    : preferences.locale;
   const timeZone = options.timeZone ?? preferences.timeZone;
   const numericDate = options.year && options.day && (options.month === "numeric" || options.month === "2-digit");
   if (options.dateStyle !== "short" && !numericDate) {
