@@ -19,6 +19,6 @@ export function loadWorkspaceDateFormat(): WorkspaceDateFormat {
   }
 }
 
-export function workspaceDateFormatter(options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat(loadWorkspaceDateFormat() || undefined, options);
+export function workspaceDateFormatter(options: Intl.DateTimeFormatOptions, format = loadWorkspaceDateFormat()) {
+  return new Intl.DateTimeFormat(format || undefined, options);
 }

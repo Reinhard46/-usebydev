@@ -17,7 +17,8 @@ import SupportSettings from "./support-settings";
 import type { WorkspaceNotifications } from "./use-workspace-notifications";
 import TeamSettings from "./team-settings";
 import WorkspaceAudit from "./workspace-audit";
-import { loadWorkspaceDateFormat, workspaceDateFormatKey, workspaceDateFormats } from "./workspace-region";
+import { loadWorkspaceDateFormat, workspaceDateFormatKey, workspaceDateFormats, workspaceDateFormatter } from "./workspace-region";
+import type { WorkspaceDateFormat } from "./workspace-region";
 import "./settings-detail.css";
 import "./additional-workspace-settings.css";
 
@@ -45,37 +46,61 @@ function SettingsCard({ title, children }: { title: string; children: ReactNode 
   </section>;
 }
 
-function DateAndRegionSettings() {
-  const [format, setFormat] = useState("");
-  const [browserSettings, setBrowserSettings] = useState<{ language: string; timeZone: string }>();
-  const [feedback, setFeedback] = useState("");
+const dateFormatOptions = (Object.keys(workspaceDateFormats) as WorkspaceDateFormat[]).map((value) => ({
+  value,
+  label: workspaceDateFormats[value],
+}));
+
+function DateAndTimeSettings() {
+  const [format, setFormat] = useState<WorkspaceDateFormat>();
+  const [timeZone, setTimeZone] = useState<string>();
+  const [feedback, setFeedback] = useState("Saved in this browser.");
 
   useEffect(() => {
     setFormat(loadWorkspaceDateFormat());
-    setBrowserSettings({ language: navigator.language, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
   }, []);
 
-  return <SettingsCard title="Regional preferences">
+  const sample = new Date(2026, 11, 14, 17, 30);
+  const preview = format === undefined ? null : [
+    workspaceDateFormatter({ year: "numeric", month: "2-digit", day: "2-digit" }, format).format(sample),
+    workspaceDateFormatter({ timeStyle: "short" }, format).format(sample),
+  ].join(" · ");
+
+  function saveFormat(value: WorkspaceDateFormat) {
+    try {
+      localStorage.setItem(workspaceDateFormatKey, value);
+      setFormat(value);
+      setFeedback("Date and time format saved.");
+    } catch {
+      setFeedback("Your browser could not save this preference.");
+    }
+  }
+
+  return <SettingsCard title="Workspace preferences">
     <dl className="workspace-detail-list">
       <div><dt>Interface language</dt><dd>English</dd></div>
-      <div><dt>Browser language</dt><dd>{browserSettings?.language ?? "Loading…"}</dd></div>
-      <div><dt>Time zone</dt><dd>{browserSettings?.timeZone ?? "Loading…"}</dd></div>
+      <div><dt>Time zone</dt><dd>Automatic{timeZone && ` · ${timeZone}`}</dd></div>
     </dl>
     <div className="settings-detail-field">
       <label htmlFor="workspace-date-format">Date and time format</label>
-      <span className="settings-detail-select">
-        <AppSelect id="workspace-date-format" label="Date and time format" value={format} onChange={(value) => {
-          try {
-            localStorage.setItem(workspaceDateFormatKey, value);
-            setFormat(value);
-            setFeedback("Date and time format saved.");
-          } catch {
-            setFeedback("Your browser could not save this preference.");
-          }
-        }} options={Object.entries(workspaceDateFormats).map(([value, label]) => ({ value, label }))} />
-      </span>
+      <div className="settings-detail-select">
+        <AppSelect
+          id="workspace-date-format"
+          label="Date and time format"
+          value={format ?? ""}
+          disabled={format === undefined}
+          options={dateFormatOptions}
+          onChange={saveFormat}
+          describedBy="workspace-date-format-preview"
+          withinWorkspace
+        />
+        <div id="workspace-date-format-preview" className="settings-detail-feedback region-format-preview">
+          Format preview <span>{preview ?? "Loading…"}</span>
+        </div>
+        <div className="settings-detail-feedback" role="status">{feedback}</div>
+      </div>
     </div>
-    {feedback && <p role="status">{feedback}</p>}
   </SettingsCard>;
 }
 
@@ -136,7 +161,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
       case "source-control":
         return <SourceControlSettings projects={projects} currentProjectId={currentProjectId} onProjectsChange={onProjectsChange} />;
       case "region":
-        return <DateAndRegionSettings />;
+        return <DateAndTimeSettings />;
       case "billing":
         return <SettingsCard title="Workspace usage">
           <dl className="workspace-detail-list">

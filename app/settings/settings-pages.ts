@@ -15,7 +15,7 @@ export const settingsPageLabels = {
   connectors: "Connectors",
   deployment: "Deployment",
   "source-control": "Source Control",
-  region: "Language & Region",
+  region: "Date & Time",
   billing: "Billing & Usage",
   plans: "Plans & Credits",
   about: "About",
