@@ -1,5 +1,6 @@
 .region-page.settings-detail-page {
   width: min(100%, 824px);
+  container: region / inline-size;
   padding-block: 1rem .5rem;
   --settings-select-shadow: 0 0 0 2px color-mix(in srgb, var(--settings-select-line) 22%, transparent);
 }
@@ -32,7 +33,7 @@
 }
 
 .region-language-control {
-  width: min(100%, 360px);
+  width: min(100%, 22.5rem);
   margin-top: 15px;
   --settings-focus-line: light-dark(#2372b9, #357abc);
   --settings-field-line: var(--muted);
@@ -103,7 +104,11 @@
   box-shadow: inset 0 1px color-mix(in srgb, var(--text) 12%, transparent);
 }
 
-.region-page .app-select-value,
+.region-page .app-select-value {
+  unicode-bidi: plaintext;
+  white-space: pre;
+}
+
 .region-page [role="option"] > span {
   unicode-bidi: plaintext;
   white-space: pre-wrap;
@@ -116,6 +121,12 @@
   font-size: .8125rem;
   font-weight: 600;
   box-shadow: 0 15px 34px #0003;
+}
+
+/* Keep the search box and results anchored while filtering, including above the trigger.
+   AppSelect caps the menu height at the space available in the workspace. */
+.region-page .app-select-menu[data-searchable] {
+  height: 100dvh;
 }
 
 .region-page .app-select-menu input {
@@ -191,20 +202,60 @@
   color: var(--text);
 }
 
+.region-week {
+  width: min(100%, 15rem);
+}
+
+.region-week button {
+  flex: 1;
+  padding-inline: 4px;
+}
+
 .region-status {
-  /* Reserve room for wrapped confirmation text so saving never shifts the controls. */
+  color: var(--error);
   line-height: 1.5;
   min-height: 3lh;
   margin: 0;
   font-size: .8125rem;
-  color: var(--muted);
+}
+
+/* Give translated text the same space without clipping longer labels. */
+@container region (max-width: 40rem) {
+  .region-page .appearance-heading p,
+  .region-card > h2 + p,
+  .region-card .region-language-note {
+    min-block-size: 2lh;
+  }
+
+  .region-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .region-row .region-select,
+  .region-row .region-segments {
+    width: 100%;
+  }
+  .region-row .region-segments button { flex: 1; padding-inline: 3px; }
+  .region-row .region-segments[dir="ltr"] button { white-space: nowrap; }
+}
+
+@container region (max-width: 21rem) {
+  .region-page .appearance-heading h1 { font-size: 1.25rem; }
+  #region-language-heading + p { min-block-size: 3lh; }
+  .region-page .region-row p { min-block-size: 2lh; }
+
+  .region-language-control .app-select {
+    min-block-size: calc(2lh + 10px);
+    padding-block: 4px;
+  }
+
+  .region-language-control .app-select-value { white-space: pre-wrap; }
 }
 
 @media (max-width: 640px) {
   .region-page .region-card { padding: 16px; }
-  .region-select { width: 100%; }
-  .region-segments { width: 100%; }
-  .region-segments button { flex: 1 0 auto; padding: 6px 3px; font-size: .75rem; }
+  .region-segments button { padding-block: 6px; font-size: .75rem; }
   .region-page .app-select-menu input { font-size: 1rem; padding-block: 5px; }
 }
 

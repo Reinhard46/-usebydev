@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import AppSelect from "../ui/app-select";
 import {
   dateFormats,
@@ -56,15 +56,17 @@ const zoneDisplayNames: Record<string, string> = {
   "America/Godthab": "America/Nuuk",
 };
 
-function timeZoneOptions(selected: string, now: Date) {
+function timeZoneOptions(now: Date) {
   const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
-  const options = new Set([selected, ...priorityZones, "UTC", ...zones]);
-  return [...options].map((value) => {
-    const offset = new Intl.DateTimeFormat("en-GB", { timeZone: value, timeZoneName: "shortOffset" })
-      .formatToParts(now).find((part) => part.type === "timeZoneName")?.value;
-    const city = zoneDisplayNames[value] ?? value;
-    return { value, label: offset ? `${city} (${offset})` : city };
-  });
+  const options = new Set([...priorityZones, "UTC", ...zones]);
+  return [...options].map((value) => zoneOption(value, now));
+}
+
+function zoneOption(value: string, now: Date) {
+  const offset = new Intl.DateTimeFormat("en-GB", { timeZone: value, timeZoneName: "shortOffset" })
+    .formatToParts(now).find((part) => part.type === "timeZoneName")?.value;
+  const city = zoneDisplayNames[value] ?? value;
+  return { value, label: offset ? `${city} (${offset})` : city };
 }
 
 function preferencePreview(key: keyof WorkspaceRegion, preferences: WorkspaceRegion) {
@@ -80,16 +82,21 @@ function preferencePreview(key: keyof WorkspaceRegion, preferences: WorkspaceReg
 export default function RegionSettings() {
   const [preferences, setPreferences] = useState(defaultWorkspaceRegion);
   const [now, setNow] = useState<Date | null>(null);
-  const [status, setStatus] = useState<"saved" | "error" | null>(null);
+  const [saveError, setSaveError] = useState(false);
   const [preview, setPreview] = useState("");
   const { locale, timeZone } = preferences;
   const language = locale.split("-")[0] as WorkspaceLanguage;
   const copy = regionSettingsCopy[locale === "zh-TW" || locale === "zh-HK" ? "zhHant" : language];
   const languages = useMemo(languageOptions, []);
-  const zones = useMemo(() => now ? timeZoneOptions(timeZone, now) : [{ value: timeZone, label: timeZone }], [timeZone, now]);
+  const allZones = useMemo(() => now ? timeZoneOptions(now) : [], [now]);
+  const zones = useMemo(() => {
+    if (!now) return [{ value: timeZone, label: timeZone }];
+    const selected = allZones.find(({ value }) => value === timeZone) ?? zoneOption(timeZone, now);
+    return [selected, ...allZones.filter(({ value }) => value !== timeZone)];
+  }, [allZones, timeZone, now]);
   const city = (zoneDisplayNames[timeZone] ?? timeZone).split("/").at(-1)?.replaceAll("_", " ");
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setPreferences(loadWorkspaceRegion());
     setNow(new Date());
     // Refresh offsets if the page stays open across a daylight saving change.
@@ -97,25 +104,16 @@ export default function RegionSettings() {
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    if (status !== "saved") return;
-    const timer = window.setTimeout(() => {
-      setStatus(null);
-      setPreview("");
-    }, 5000);
-    return () => window.clearTimeout(timer);
-  }, [status, preferences]);
-
   function update<Key extends keyof WorkspaceRegion>(key: Key, value: WorkspaceRegion[Key]) {
     if (preferences[key] === value) return;
     const next = { ...preferences, [key]: value };
     if (saveWorkspaceRegion(next)) {
       setPreferences(next);
       setPreview(preferencePreview(key, next));
-      setStatus(key === "weekStart" ? null : "saved");
+      setSaveError(false);
     } else {
       setPreview("");
-      setStatus("error");
+      setSaveError(true);
     }
   }
 
@@ -167,7 +165,7 @@ export default function RegionSettings() {
           </div>
           <div className="region-row">
             <span>{copy.weekStart}</span>
-            <div className="region-segments" role="group" aria-label={copy.weekStart}>
+            <div className="region-segments region-week" role="group" aria-label={copy.weekStart}>
               {weekStarts.map((value) => (
                 <button key={value} type="button" disabled={!now} aria-pressed={preferences.weekStart === value}
                   onClick={() => update("weekStart", value)}>{copy[value]}</button>
@@ -192,7 +190,8 @@ export default function RegionSettings() {
           </div>
         </div>
       </section>
-      <p className="region-status" role="status">{status && <span>{copy[status]}</span>} {preview && <span>{copy.preview} · <bdi>{preview}</bdi></span>}</p>
+      <p className="region-status" role="alert">{saveError && copy.error}</p>
+      <p className="sr-only" role="status">{preview && <>{copy.saved} {copy.preview} · <bdi>{preview}</bdi></>}</p>
     </main>
   );
 }
