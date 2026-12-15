@@ -1,4 +1,4 @@
-const greeting = /^(?:(?:hi|hello|hey|hiya)(?: there| again| smart assistant)?(?:,? how are you)?|good morning|good afternoon|good evening)$/i;
+const greeting = /^(?:(?:hi|hello+|hey|hiya)(?: there| again| smart assistant)?(?:,? how are you)?|good morning|good afternoon|good evening)$/i;
 const smallTalk = /^(?:thanks|thank you|how are you|what can you do|how can you help)$/i;
 const requestLeadIn = /^(?:(?:please|can you|could you|would you|help me|i (?:need|want|would like)|to) )+/i;
 const vagueRequest = /^(?:fix|change|improve|update|help(?: me with)?)(?: (?:it|this|that|everything|something|(?:my |the )?(?:app|website|site|project|plan|issue|problem)))?(?: please)?$/i;
@@ -50,6 +50,14 @@ function requestWords(request: string) {
   return request.replace(/[.!?]+$/g, "").trim().replace(/\s+/g, " ");
 }
 
+export function conversationReply(input: string, context: "build" | "project") {
+  const words = requestWords(input);
+  if (greeting.test(words)) return context === "build"
+    ? "Hi! What would you like to build? Tell me your idea and I’ll help you plan it."
+    : "Hi! What would you like help with on this project?";
+  if (smallTalk.test(words)) return "I can help you clarify an idea, work out what to do next, or prepare a request for your build plan. What would you like to work on?";
+}
+
 export function asksAboutProjectIssue(input: string) {
   const intent = requestWords(requestText(input.trim())).replace(requestLeadIn, "");
   return vagueFix.test(intent) || vagueProblem.test(intent);
@@ -63,10 +71,10 @@ export function reviewProjectRequest(input: string, platformNames: string, conte
   const draft = input.trim();
   if (!draft) return { preview: [] };
 
-  const words = requestWords(requestText(draft));
-
-  if (greeting.test(words)) return { preview: [], reply: "Hi! What would you like help with on this project?" };
-  if (smallTalk.test(words)) return { preview: [], reply: "I can help you clarify an idea, work out what to do next, or prepare a request for your build plan. What would you like to work on?" };
+  const text = requestText(draft);
+  const reply = conversationReply(text, "project");
+  if (reply) return { preview: [], reply };
+  const words = requestWords(text);
   if (nextStepQuestion.test(words) || progressQuestion.test(words)) {
     if (!context?.steps.length) {
       return { preview: [], reply: "What outcome would you like to reach first? We can use that to work out the next step." };

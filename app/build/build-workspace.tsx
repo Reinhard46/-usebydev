@@ -25,7 +25,9 @@ import type { BriefImage } from "./brief-images";
 import { readBriefText } from "./brief-text";
 import SmartReview, { useSmartReview } from "./smart-review";
 import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "./demo-chat";
-import type { DemoTurn } from "./demo-chat";
+import type { ChatTurn, DemoTurn } from "./demo-chat";
+import { conversationReply } from "./project-smart-assistant";
+import { useProjectChatPreferences } from "../settings/chat-preferences";
 import ControlTooltips from "./control-tooltips";
 import ProfileMenu from "./profile-menu";
 import ProjectBackupControls from "./project-backup-controls";
@@ -52,7 +54,7 @@ const panelActions = [
 ] as const;
 type Panel = typeof panelActions[number]["id"];
 const helpGuides = [
-  { title: "Getting started", text: "Choose your platforms, describe what you want to build, then select Create draft. Reopen your draft from My projects." },
+  { title: "Getting started", text: "Send a message to plan your idea in chat. To create a draft directly, choose a platform first. Reopen drafts from My projects." },
   { title: "Preview your project", text: "Open a web project. Switch between Desktop and Mobile or expand the preview from its toolbar." },
   { title: "Publish a website", text: "Open a web project and select Publish. Choose Publish preview to create a website link you can copy and share." },
 ];
@@ -65,6 +67,7 @@ const settingsIcons = {
 const settingsPages = (Object.keys(settingsPageLabels) as SettingsPage[]).map((id) => ({ id, label: settingsPageLabels[id], icon: settingsIcons[id] }));
 const unsavedBriefKey = "usebydev.unsaved-brief.v1";
 const demoChatKey = "usebydev.demo-chat.v1";
+type BuildChat = { turns: ChatTurn[]; open: boolean; platforms?: Target[]; mode?: PlanMode | null };
 const sidebarKey = "usebydev.sidebar";
 const imageLimit = referencePhotoLimit;
 function mergeBrief(current: string, addition: string) {
@@ -99,7 +102,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const [briefRestored, setBriefRestored] = useState(false);
   const [planMode, setPlanMode] = useState<PlanMode | null>(null);
   const [composerPanel, setComposerPanel] = useState<"smart" | "chat" | null>(null);
-  const [chatTurns, setChatTurns] = useState<DemoTurn[]>([]);
+  const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
+  const { preferences } = useProjectChatPreferences();
   const [attachmentError, setAttachmentError] = useState("");
   const [pastedBrief, setPastedBrief] = useState("");
   const [showBriefFiles, setShowBriefFiles] = useState(false);
@@ -186,10 +190,14 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     try {
       const saved = sessionStorage.getItem(demoChatKey);
       if (saved) {
-        const chat: { turns: DemoTurn[]; open: boolean } = JSON.parse(saved);
+        const chat: BuildChat = JSON.parse(saved);
         if (Array.isArray(chat.turns)) {
           setChatTurns(chat.turns);
           if (chat.open) setComposerPanel("chat");
+          if (Array.isArray(chat.platforms)) {
+            setSelectedTargets(chat.platforms.filter((id) => targets.some((target) => target.id === id)));
+          }
+          if (planOptions.some(({ id }) => id === chat.mode)) setPlanMode(chat.mode);
         }
       }
     } catch {
@@ -211,11 +219,16 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   useLayoutEffect(() => {
     if (!briefRestored) return;
     try {
-      sessionStorage.setItem(demoChatKey, JSON.stringify({ turns: chatTurns, open: composerPanel === "chat" }));
+      const chat: BuildChat = { turns: chatTurns, open: composerPanel === "chat" };
+      if (chatTurns.length) {
+        chat.platforms = selectedTargets;
+        chat.mode = planMode;
+      }
+      sessionStorage.setItem(demoChatKey, JSON.stringify(chat));
     } catch {
       // Keep the conversation available for the current page.
     }
-  }, [briefRestored, chatTurns, composerPanel]);
+  }, [briefRestored, chatTurns, composerPanel, selectedTargets, planMode]);
 
   useLayoutEffect(() => {
     const field = composer.current;
@@ -384,14 +397,13 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   function toggleTarget(id: Target) {
-    setSelectedTargets((current) => toggleTargetSelection(current, id));
+    changePlanOptions(toggleTargetSelection(selectedTargets, id), planMode);
   }
 
   function createProject(description: string, plan?: DemoTurn) {
     const brief = description.trim();
-    if (!brief || addingImages || dictating) return;
-    const platforms = plan ? chatTargets : selectedTargets;
-    if (!platforms.length) return;
+    if (!brief || composerBusy) return;
+    const platforms: Target[] = selectedTargets.length ? selectedTargets : ["web"];
     const words = (plan?.brief ?? brief).split(/\s+/).slice(0, 7).join(" ");
     const project: Project = {
       id: crypto.randomUUID(),
@@ -406,7 +418,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     };
     const saved = saveProject(ensureProjectWorkspace(project, plan, plan ? chatTurns : undefined));
     setError(saved.persisted ? "" : "Browser storage is unavailable. This project will last until you reload.");
-    if (saved.persisted) setPrompt("");
+    if (saved.persisted) {
+      setPrompt("");
+      if (plan) setChatTurns([]);
+    }
     setProjects(saved.projects);
     addWorkspaceNotice({ topic: "projects", title: "Project draft created", detail: project.name, projectId: project.id }, "generationSound");
     router.push(`/projects/${encodeURIComponent(project.id)}`);
@@ -419,30 +434,46 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const workspaceBack = inSettings ? (onReturnToProject ?? closeSettings) : undefined;
   const backLabel = onReturnToProject || linkedProject ? "Back to project" : "Back to Build";
   const activeTargets = targets.filter(({ id }) => selectedTargets.includes(id));
-  const platformNames = activeTargets.map(({ name }) => name);
-  const chatTargets: Target[] = selectedTargets.length ? selectedTargets : ["web"];
-  const chatPlatformNames = platformNames.length ? platformNames : ["Website"];
   const chatOpen = composerPanel === "chat";
   const smartOpen = !inSettings && composerPanel === "smart";
   const smartReview = useSmartReview(smartOpen, prompt);
   const smartRunning = smartOpen && smartReview.status === "running";
+  const composerBusy = addingImages || dictating || Boolean(spokenPreview) || smartRunning;
+  const sendToChat = chatOpen || selectedTargets.length === 0;
+  const submitLabel = sendToChat ? "Send message" : "Create draft";
+  const canSubmit = Boolean(prompt.trim()) && !composerBusy;
   const activePlan = planOptions.find(({ id }) => id === planMode);
   const projects = loadedProjects ?? [];
 
-  function planDraft(question: string, brief: string, quick: boolean, revision = 0) {
-    const deploymentTarget = chatTargets.includes("web") ? loadDeploymentTarget() : undefined;
-    return makeDemoTurn(question, brief, chatPlatformNames, quick, {
+  function planDraft(question: string, brief: string, revision = 0, selection = selectedTargets, mode = planMode) {
+    const platforms: Target[] = selection.length ? selection : ["web"];
+    const names = targets.filter(({ id }) => platforms.includes(id)).map(({ name }) => name);
+    const deploymentTarget = platforms.includes("web") ? loadDeploymentTarget() : undefined;
+    return makeDemoTurn(question, brief, names, mode === "quick", {
       revision, deploymentTarget, stackPreferences: loadStackPreferences(), notes: activeKnowledgeNotes(),
     });
   }
 
-  function sendChatMessage() {
-    const question = prompt.trim();
-    if (!question || dictating || addingImages) return;
-    setChatTurns((previous) => {
-      const brief = [previous.at(-1)?.brief, question].filter(Boolean).join("\n").slice(-4000);
-      return [...previous, planDraft(question, brief, planMode === "quick")];
-    });
+  function changePlanOptions(platforms: Target[], mode: PlanMode | null, improve = false) {
+    setSelectedTargets(platforms);
+    setPlanMode(mode);
+    const plan = chatTurns.findLast(isPlanTurn);
+    if (!plan) return;
+    const next = planDraft(plan.question, plan.brief, plan.revision + (improve ? 1 : 0), platforms, mode);
+    setChatTurns((previous) => previous.map((item) => item === plan ? next : item));
+  }
+
+  function submitBrief(description: string) {
+    const question = description.trim();
+    if (!question || composerBusy) return;
+    if (!sendToChat) return createProject(question);
+
+    const reply = conversationReply(question, "build");
+    const brief = [chatTurns.findLast(isPlanTurn)?.brief, question].filter(Boolean).join("\n").slice(-4000);
+    const turn = reply ? { question, reply, createdAt: new Date().toISOString() }
+      : planDraft(question, brief);
+    setChatTurns((previous) => [...previous, turn]);
+    setComposerPanel("chat");
     setPrompt("");
     composer.current?.focus({ preventScroll: true });
   }
@@ -569,7 +600,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           <div className="build-entry">
             <section className="intro">
               <h1>What will you <em>build?</em></h1>
-              <p>Describe your idea and choose the platforms you want to build for.</p>
+              <p>Send a message to plan your idea, or choose a platform to create a draft.</p>
             </section>
             <div className="targets" role="group" aria-label="Build target">
               {targets.filter((item) => "action" in item).map(({ id, action, icon: Icon }) => (
@@ -580,13 +611,12 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             </div>
             <form className="composer build-composer rounded-2xl" onSubmit={(event) => {
               event.preventDefault();
-              if (chatOpen) sendChatMessage();
-              else createProject(prompt);
+              if (canSubmit) submitBrief(prompt);
             }}>
               {chatOpen && <DemoChat
                 turns={chatTurns}
-                canCreate={!addingImages && !dictating}
-                onImprove={(turn) => setChatTurns((previous) => [...previous.slice(0, -1), planDraft(turn.question, turn.brief, planMode === "quick", turn.revision + 1)])}
+                canCreate={!composerBusy}
+                onImprove={() => changePlanOptions(selectedTargets, planMode, true)}
                 onApply={(text) => {
                   appendBrief(text);
                   setComposerPanel(null);
@@ -609,7 +639,15 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 </span>)}
               </div>
               <label className="sr-only" htmlFor="brief">Project description</label>
-              <textarea ref={composer} id="brief" value={visibleBrief} readOnly={dictating || Boolean(spokenPreview)} onChange={(event) => setPrompt(event.target.value)} maxLength={4000} placeholder={chatOpen ? "Ask AI Chat about your project…" : "Describe the app you want to build…"} />
+              <textarea ref={composer} id="brief" value={visibleBrief} readOnly={dictating || Boolean(spokenPreview)}
+                onChange={(event) => setPrompt(event.target.value)} maxLength={4000}
+                placeholder={chatOpen ? "Ask AI Chat about your project…" : "Describe the app you want to build…"}
+                onKeyDown={(event) => {
+                  if (!preferences.enterToSend || event.key !== "Enter" || event.shiftKey || event.ctrlKey ||
+                    event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  if (canSubmit && !event.repeat) event.currentTarget.form?.requestSubmit();
+                }} />
               {briefImages.length > 0 && <ul className="brief-images" aria-label="Attached images">
                 {briefImages.map((image) => <li key={image.id}>
                   <Image src={image.src} alt={image.name} width={44} height={44} unoptimized />
@@ -622,12 +660,13 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               {smartOpen && <SmartReview
                 review={smartReview}
                 hasBrief={Boolean(prompt.trim())}
-                canCreate={selectedTargets.length > 0 && !addingImages && !dictating}
+                canCreate={!composerBusy}
+                submitLabel={sendToChat ? "Plan in chat" : "Create draft"}
                 onApply={(text) => {
                   appendBrief(text);
                   setComposerPanel(null);
                 }}
-                onCreate={(text) => createProject(mergeBrief(prompt, text))}
+                onCreate={(text) => submitBrief(mergeBrief(prompt, text))}
                 onClose={() => {
                   setComposerPanel(null);
                   smartToggle.current?.focus();
@@ -705,7 +744,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                     <div className="composer-menu-panel plan-panel" role="group" aria-labelledby="plan-mode-heading">
                       <h2 id="plan-mode-heading">Plan mode</h2>
                       {planOptions.map(({ id, label, description, icon: Icon }) => (
-                        <button key={id} type="button" className="composer-menu-option" aria-pressed={planMode === id} onClick={() => setPlanMode(id)}>
+                        <button key={id} type="button" className="composer-menu-option" aria-pressed={planMode === id} onClick={() => changePlanOptions(selectedTargets, id)}>
                           <Icon size={18} aria-hidden="true" />
                           <span>{label}<small>{description}</small></span>
                           {planMode === id && <Check className="plan-check" size={17} aria-hidden="true" />}
@@ -714,7 +753,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                       {activePlan && <div className="plan-off">
                         <button type="button" className="composer-menu-option" onClick={(event) => {
                           event.currentTarget.closest("details")?.querySelector("summary")?.focus();
-                          setPlanMode(null);
+                          changePlanOptions(selectedTargets, null);
                         }}><X size={18} aria-hidden="true" />Turn off plan mode</button>
                       </div>}
                     </div>
@@ -735,7 +774,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                           setComposerPanel(chatOpen ? null : "chat");
                           if (!chatOpen) composer.current?.focus({ preventScroll: true });
                         }}><Bot size={18} aria-hidden="true" /></button>
-                        <button type="submit" className="create" aria-label={chatOpen ? "Send message" : "Create draft"} title={dictating ? "Finish dictation first" : chatOpen ? "Send message" : "Create draft"} disabled={!prompt.trim() || (!chatOpen && !selectedTargets.length) || addingImages || dictating}><ArrowUp size={19} aria-hidden="true" /></button>
+                        <button type="submit" className="create" aria-label={submitLabel}
+                          title={dictating ? "Finish dictation first" : submitLabel} disabled={!canSubmit}><ArrowUp size={19} aria-hidden="true" /></button>
                       </>}
                 </div>
               </div>

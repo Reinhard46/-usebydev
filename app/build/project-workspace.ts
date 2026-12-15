@@ -1,11 +1,11 @@
 import { makeDemoTurn } from "./demo-chat";
-import type { DemoTurn } from "./demo-chat";
+import type { ChatTurn, DemoTurn } from "./demo-chat";
 import { activeKnowledgeNotes } from "./knowledge";
 import { createCheckpoint, projectPlatforms } from "./project-data";
 import type { Project, WorkspaceProject } from "./project-data";
 import { activeSkillInstructions } from "./project-skills";
 
-export function ensureProjectWorkspace(project: Project, plan?: DemoTurn, turns?: DemoTurn[]): WorkspaceProject {
+export function ensureProjectWorkspace(project: Project, plan?: DemoTurn, turns?: ChatTurn[]): WorkspaceProject {
   if (project.workspace) return { ...project, workspace: project.workspace };
 
   const initialPlan = plan ?? makeDemoTurn(

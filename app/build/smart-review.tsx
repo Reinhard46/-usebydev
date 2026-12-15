@@ -47,12 +47,13 @@ type SmartReviewProps = {
   review: ReturnType<typeof useSmartReview>;
   hasBrief: boolean;
   canCreate: boolean;
+  submitLabel: string;
   onApply: (text: string) => void;
   onCreate: (text: string) => void;
   onClose: () => void;
 };
 
-export default function SmartReview({ review, hasBrief, canCreate, onApply, onCreate, onClose }: SmartReviewProps) {
+export default function SmartReview({ review, hasBrief, canCreate, submitLabel, onApply, onCreate, onClose }: SmartReviewProps) {
   const running = review.status === "running";
   const stopped = review.status === "stopped";
   const suggestion = review.status === "ready" ? review.preview.join("\n\n") : "";
@@ -83,7 +84,7 @@ export default function SmartReview({ review, hasBrief, canCreate, onApply, onCr
           <div className="smart-review-buttons">
             <button type="button" className="secondary" disabled={!review.canImprove} onClick={review.improve}><RotateCcw size={15} aria-hidden="true" />Improve again</button>
             <button type="button" className="secondary" disabled={!suggestion} onClick={() => onApply(suggestion)}><Check size={16} aria-hidden="true" />Use in input</button>
-            <button type="button" className="secondary smart-create" disabled={!suggestion || !canCreate} onClick={() => onCreate(suggestion)}><ArrowUp size={16} aria-hidden="true" />Create draft</button>
+            <button type="button" className="secondary smart-create" disabled={!suggestion || !canCreate} onClick={() => onCreate(suggestion)}><ArrowUp size={16} aria-hidden="true" />{submitLabel}</button>
           </div>
         </div>
       </>}
