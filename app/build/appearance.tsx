@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useState } from "react";
 import { Folder, Moon, MoonStar, Square, Sun } from "lucide-react";
-import { appearanceDefaults, appearanceOptions } from "./appearance-preferences";
+import { appearanceDefaults, appearanceKeys, appearanceOptions, readAppearance, saveAppearance } from "./appearance-preferences";
 import type { AppearancePreference } from "./appearance-preferences";
 
 export const themes = [
@@ -15,58 +15,97 @@ export const themes = [
 const { font: fonts, density: densityOptions, motion: motionOptions } = appearanceOptions;
 export const sizes = [{ label: "Small", scale: 0.92 }, { label: "Medium", scale: 1 }, { label: "Large", scale: 1.12 }];
 
-function applyPreference(key: AppearancePreference, value: string) {
-  document.documentElement.dataset[key] = value;
+function browserStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
+
+type Changes = Partial<typeof appearanceDefaults>;
 
 export function useAppearance() {
   const [appearance, setAppearance] = useState(appearanceDefaults);
+  const [unsaved, setUnsaved] = useState<AppearancePreference[]>([]);
 
-  useLayoutEffect(() => {
-    const restored = { ...appearanceDefaults };
-    for (const key of Object.keys(appearanceDefaults) as AppearancePreference[]) {
-      try {
-        const value = localStorage.getItem(`usebydev.${key}`);
-        if (value && appearanceOptions[key].includes(value)) restored[key] = value;
-      } catch {
-        // Use the default when browser storage is unavailable.
-      }
-      applyPreference(key, restored[key]);
-    }
-    setAppearance(restored);
-  }, []);
-
-  function choose(key: AppearancePreference, value: string) {
-    applyPreference(key, value);
-    setAppearance((previous) => ({ ...previous, [key]: value }));
-    try {
-      localStorage.setItem(`usebydev.${key}`, value);
-    } catch {
-      // The selection still applies for this session.
-    }
+  function apply(changes: Changes, failed: AppearancePreference[] = []) {
+    if (!Object.keys(changes).length) return;
+    Object.assign(document.documentElement.dataset, changes);
+    setAppearance((previous) => ({ ...previous, ...changes }));
+    setUnsaved((previous) => [...previous.filter((key) => !(key in changes)), ...failed]);
   }
 
-  return { appearance, choose };
+  useLayoutEffect(() => {
+    apply(readAppearance(browserStorage()));
+
+    function sync(event: StorageEvent) {
+      const storage = browserStorage();
+      if (!storage || event.storageArea !== storage) return;
+      // Read the latest values, including defaults for removed keys or a cleared store.
+      apply(readAppearance(storage, event.key));
+    }
+
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  function save(changes: Changes) {
+    apply(changes, saveAppearance(browserStorage(), changes));
+  }
+
+  function choose(key: AppearancePreference, value: string) {
+    save({ [key]: value });
+  }
+
+  function retry() {
+    const changes: Changes = {};
+    for (const key of unsaved) changes[key] = appearance[key];
+    save(changes);
+  }
+
+  return { appearance, choose, unsaved, retry, reset: () => save(appearanceDefaults) };
 }
 
 function Choices({ label, items, value, choose }: { label: string; items: string[]; value: string; choose: (value: string) => void }) {
   return <fieldset className="appearance-choices">
     <legend className="sr-only">{label}</legend>
-    {items.map((item) => <label key={item}><input className="sr-only" type="radio" name={label} checked={value === item} onChange={() => choose(item)} /><span>{item}</span></label>)}
+    {items.map((item) => <label key={item}>
+      <input className="appearance-radio" type="radio" name={label} checked={value === item} onChange={() => choose(item)} />
+      <span>{item}</span>
+    </label>)}
   </fieldset>;
 }
 
 const sample = "The quick brown fox jumps over the lazy dog";
 
-export default function Appearance({ appearance, choose }: ReturnType<typeof useAppearance>) {
+export default function Appearance({ appearance, choose, unsaved, retry, reset }: ReturnType<typeof useAppearance>) {
+  const atDefaults = appearanceKeys.every((key) => appearance[key] === appearanceDefaults[key]);
+
+  // Changing text size can move the focused sample after the browser has scrolled to it.
+  useLayoutEffect(() => {
+    const control = document.activeElement;
+    if (control?.matches(".appearance-settings :is(.appearance-radio, button):focus-visible")) {
+      control.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [appearance]);
+
   return <main className="appearance-page appearance-settings">
-    <header className="appearance-heading"><h1>Appearance</h1><p>Customize how usebydev.com looks and feels.</p></header>
+    <header className="appearance-heading">
+      <div>
+        <h1>Appearance</h1>
+        <p>Changes save automatically in this browser.</p>
+      </div>
+      <button type="button" className="appearance-action" disabled={atDefaults && !unsaved.length} onClick={reset}>
+        Reset to defaults
+      </button>
+    </header>
     <section className="appearance-card" aria-labelledby="theme-title">
       <h2 id="theme-title">Theme</h2><p>Choose a palette for the entire workspace.</p>
       <fieldset className="theme-grid">
         <legend className="sr-only">Workspace theme</legend>
         {themes.map(({ id, label, icon: Icon }) => <label className="theme-option" key={id}>
-          <input className="sr-only" type="radio" name="theme" checked={appearance.theme === id} onChange={() => choose("theme", id)} />
+          <input className="appearance-radio" type="radio" name="theme" checked={appearance.theme === id} onChange={() => choose("theme", id)} />
           <Icon size={18} aria-hidden="true" />{label}
         </label>)}
       </fieldset>
@@ -106,5 +145,11 @@ export default function Appearance({ appearance, choose }: ReturnType<typeof use
         <Choices label="Motion" items={motionOptions} value={appearance.motion} choose={(value) => choose("motion", value)} />
       </div>
     </section>
+    <div className="appearance-status" role="status">
+      {unsaved.length > 0 && <>
+        <span>Some changes couldn&rsquo;t be saved. They may reset when you reload.</span>
+        <button type="button" className="appearance-action" onClick={retry}>Retry</button>
+      </>}
+    </div>
   </main>;
 }

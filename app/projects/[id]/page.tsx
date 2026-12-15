@@ -156,7 +156,8 @@ export default function ProjectPage() {
   const awaitingDetails = choosingIssue || clarifyingColors || waitingForIssueDetails;
   const pending = !awaitingDetails && lastPlanOrRequest && !isPlanTurn(lastPlanOrRequest) && !asksAboutProjectIssue(lastPlanOrRequest.question)
     && !asksAboutProjectColors(lastPlanOrRequest.question) ? lastPlanOrRequest : undefined;
-  const { appearance, choose } = useAppearance();
+  const appearanceSettings = useAppearance();
+  const { appearance } = appearanceSettings;
   const { preferences, changePreference, playReplySound } = useProjectChatPreferences();
   const site = loadedId === id && project?.workspace ? siteContent(project.name, project.workspace.plan) : undefined;
   const siteKey = site && JSON.stringify(site);
@@ -1386,14 +1387,14 @@ export default function ProjectPage() {
         if (updated) setProject((current) => current?.id === id ? { ...current, knowledge: updated.knowledge } : current);
       }} onClose={() => setTool(undefined)} />
       : tool === "audit" ? audit && <AuditReport anchor={workspaceToolbar} name={project.name} results={audit} onChecklist={openChecklist} onClose={() => setTool(undefined)} />
-      : tool === "settings" ? settingsAnchor && <ProjectSettings anchor={settingsAnchor} preferences={preferences} onPreference={changePreference} appearance={appearance} choose={choose}
+      : tool === "settings" ? settingsAnchor && <ProjectSettings anchor={settingsAnchor} preferences={preferences} onPreference={changePreference} {...appearanceSettings}
         memory={Boolean(project.knowledge?.enabled)} onMemory={(enabled) => editKnowledge((knowledge) => ({ ...knowledge, enabled }))}
         canClear={workspace.turns.length > 0} onClear={clearConversation} onClose={() => setTool(undefined)} />
       : tool === "team" ? <ProjectTeam anchor={accessAnchor} onClose={() => setTool(undefined)} onShare={() => setTool("share")} />
       : isWorkspaceSettingsTool(tool) ? <ProjectWorkspaceSettings key={tool} initialPage={workspaceSettingsEntry(id)?.section ?? tool}
         projectId={id} projectStack={{ target: primaryPlatform?.id, select: selectProjectStack }}
         addKnowledge={tool === "knowledge" && startAddingSettingsItem} addSkill={tool === "skills" && startAddingSettingsItem}
-        appearance={{ appearance, choose }} dialog={toolDialog} githubPanel={toolPanelProps}
+        appearance={appearanceSettings} dialog={toolDialog} githubPanel={toolPanelProps}
         onBack={backFromWorkspaceSettings} onPageChange={rememberWorkspaceSettingsSection} />
       : tool && <ProjectToolsPanel key={`${id}-${tool}`} {...toolPanelProps} tool={tool} dialog={toolDialog} shareAnchor={accessAnchor}
         headerAnchor={headerAnchor?.dataset.projectHeaderTool === headerTool ? headerAnchor : undefined} onClose={() => setTool(undefined)} />}
