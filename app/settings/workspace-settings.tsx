@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
-import type { ChangeEvent, FocusEvent, KeyboardEvent } from "react";
+import type { ChangeEvent, FocusEvent, FormEvent } from "react";
 import Link from "next/link";
 import { ArrowDown, Clock, CornerDownLeft, ShieldCheck, Volume2 } from "lucide-react";
 import { useAccountSession } from "../auth/client";
@@ -38,14 +38,23 @@ export function ProfileAvatar({ profile, className }: { profile: ProfileDetails;
 const profileFields = [
   { key: "firstName", label: "First name", help: "The name used in your workspace profile.", autoComplete: "given-name" },
   { key: "lastName", label: "Last name", help: "Your family name.", autoComplete: "family-name" },
-  { key: "username", label: "Username", help: "Your handle in the profile menu.", autoComplete: "username" },
+  { key: "username", label: "Username", help: "Your handle in the profile menu.", autoComplete: "nickname" },
 ] as const;
 
 type TextField = Exclude<keyof ProfileDetails, "photo">;
+const textFields: TextField[] = [...profileFields.map(({ key }) => key), "email"];
 
 function fieldValue(key: TextField, input: HTMLInputElement) {
   const value = input.value.trim();
   return key === "username" ? value.replace(/^@/, "").toLowerCase() : value;
+}
+
+function fieldError(key: TextField, input: HTMLInputElement) {
+  if (key === "email") return "Enter a valid email address.";
+  if (key === "username" && fieldValue(key, input).includes("@")) {
+    return "Choose a username such as alex_smith. To add an email, select Manage below.";
+  }
+  return input.title;
 }
 
 export function WorkspaceProfile({ profile, onProfileSaved }: {
@@ -67,6 +76,7 @@ export function WorkspaceProfile({ profile, onProfileSaved }: {
   const [errors, setErrors] = useState<Partial<Record<keyof ProfileDetails, string>>>({});
   const [readingPhoto, setReadingPhoto] = useState(false);
   const [editingEmail, setEditingEmail] = useState(false);
+  const [saveResult, setSaveResult] = useState<"saved" | "error">();
   const draft = { ...profile, ...edits };
 
   function saveField(key: keyof ProfileDetails, value: string) {
@@ -109,7 +119,7 @@ export function WorkspaceProfile({ profile, onProfileSaved }: {
     if (key === "email" && input.validity.valid) setEditingEmail(false);
     if (edits[key] === undefined) return;
     if (!input.validity.valid) {
-      const message = key === "email" ? "Enter a valid email address." : input.title;
+      const message = fieldError(key, input);
       setErrors((previous) => ({ ...previous, [key]: message }));
       return;
     }
@@ -120,6 +130,46 @@ export function WorkspaceProfile({ profile, onProfileSaved }: {
         return next;
       });
     }
+  }
+
+  function saveChanges(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (readingPhoto) return;
+
+    // Read the displayed values too, including browser autofill that skipped onChange.
+    const next = { ...profile };
+    const pending: typeof edits = {};
+    const issues: typeof errors = { photo: errors.photo };
+    let invalid: HTMLInputElement | undefined;
+    for (const key of textFields) {
+      const input = event.currentTarget.elements.namedItem(key);
+      if (!(input instanceof HTMLInputElement)) continue;
+      if (input.value !== profile[key]) pending[key] = input.value;
+      if (!input.validity.valid) {
+        issues[key] = fieldError(key, input);
+        invalid ??= input;
+      }
+      next[key] = fieldValue(key, input);
+    }
+    setErrors(issues);
+    if (invalid) {
+      setEdits(pending);
+      setSaveResult(undefined);
+      invalid.focus();
+      return;
+    }
+
+    try {
+      saveProfile(next);
+    } catch {
+      setEdits(pending);
+      setSaveResult("error");
+      return;
+    }
+    onProfileSaved(next);
+    setEdits({});
+    setEditingEmail(false);
+    setSaveResult("saved");
   }
 
   function fieldProps(key: TextField) {
@@ -133,12 +183,10 @@ export function WorkspaceProfile({ profile, onProfileSaved }: {
         setEdits((previous) => ({ ...previous, [key]: value }));
         setErrors((previous) => ({ ...previous, [key]: undefined }));
       },
-      onBlur: (event: FocusEvent<HTMLInputElement>) => finishField(key, event.currentTarget),
-      onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
+      onBlur: (event: FocusEvent<HTMLInputElement>) => {
+        // Let submit validate once so an inline error can't move the button mid-click.
+        if (event.relatedTarget instanceof HTMLButtonElement && event.relatedTarget.type === "submit") return;
+        finishField(key, event.currentTarget);
       },
     };
   }
@@ -173,7 +221,8 @@ export function WorkspaceProfile({ profile, onProfileSaved }: {
       <h1 id="workspace-profile-title">Profile</h1>
       <p>Manage how you appear in your Usebydev workspace.</p>
     </header>
-    <form ref={form} className="workspace-profile-form" aria-label="Profile details" noValidate onSubmit={(event) => event.preventDefault()}>
+    <form ref={form} className="workspace-profile-form" aria-label="Profile details" noValidate
+      onChange={() => setSaveResult(undefined)} onSubmit={saveChanges}>
       <section className="appearance-card workspace-profile-card" aria-labelledby="public-profile-title">
         <div className="workspace-profile-card-heading">
           <div>
@@ -184,7 +233,10 @@ export function WorkspaceProfile({ profile, onProfileSaved }: {
             <ProfileAvatar profile={draft} className="avatar workspace-profile-avatar workspace-profile-preview" />
             <div className="workspace-profile-photo-actions">
               <button type="button" className="secondary" disabled={readingPhoto} onClick={() => photoFile.current?.click()}>{readingPhoto ? "Opening photo…" : draft.photo ? "Change photo" : "Upload photo"}</button>
-              {draft.photo && <button type="button" className="secondary" disabled={readingPhoto} onClick={() => saveField("photo", "")}>Remove photo</button>}
+              {draft.photo && <button type="button" className="secondary" disabled={readingPhoto} onClick={() => {
+                setSaveResult(undefined);
+                saveField("photo", "");
+              }}>Remove photo</button>}
               <input ref={photoFile} type="file" aria-label="Profile picture file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => void choosePhoto(event)} />
             </div>
           </div>
@@ -216,6 +268,11 @@ export function WorkspaceProfile({ profile, onProfileSaved }: {
               aria-label={user.twoFactorEnabled ? "Manage two-factor authentication" : "Set up two-factor authentication"}
               onClick={() => setAuthenticatingUser(user.id)}>{user.twoFactorEnabled ? "Manage" : "Set up"}</button>
             : <Link className="secondary" href="/login?next=/settings/profile">Sign in</Link>}
+        </div>
+        <div className="workspace-profile-form-actions">
+          {saveResult === "saved" && <p role="status">{errors.photo ? "Profile details saved. Photo unchanged." : "Profile saved in this browser."}</p>}
+          {saveResult === "error" && <p className="workspace-profile-error" role="alert">Couldn’t save your profile. Check your browser storage and try again.</p>}
+          <button type="submit" className="secondary" disabled={readingPhoto}>Save changes</button>
         </div>
       </section>
     </form>
