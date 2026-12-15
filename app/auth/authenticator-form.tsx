@@ -6,8 +6,10 @@ import { authClient } from "./client";
 import { AccountField, formValue } from "./fields";
 import { requireAccountSuccess, useAccountAction } from "./use-account-action";
 
-export default function AuthenticatorForm({ enabled, onVerified, onSaved }: {
+export default function AuthenticatorForm({ email, enabled, onCancel, onVerified, onSaved }: {
+  email: string;
   enabled: boolean;
+  onCancel: () => void;
   onVerified: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -62,14 +64,19 @@ export default function AuthenticatorForm({ enabled, onVerified, onSaved }: {
         <AccountField id={id + "-code"} label="Authenticator code" name="code" inputMode="numeric" autoComplete="one-time-code"
           pattern="[0-9]{6}" maxLength={6} required autoFocus />
       </> : <>
-        {regenerating && <p>Replacing your recovery codes invalidates the previous ones.</p>}
-        <AccountField id={id + "-password"} label="Current password" name="password" type="password" autoComplete="current-password" maxLength={128} required autoFocus />
+        <p className="account-auth-intro">{regenerating
+          ? <>Generating new codes for <bdi>{email}</bdi> will invalidate the old ones.</>
+          : enabled ? <>Two-factor authentication is on for <bdi>{email}</bdi>. Enter your password to turn it off.</>
+          : <>Confirm your password to connect an authenticator app to <bdi>{email}</bdi>.</>}</p>
+        <AccountField key={regenerating ? "replace" : enabled ? "disable" : "enable"} id={id + "-password"}
+          label="Current password" name="password" type="password" autoComplete="current-password" maxLength={128} required autoFocus />
       </>}
       <button type="submit" className="secondary">{action.busy ? "Working…" : setup ? "Verify authenticator"
         : regenerating ? "Generate recovery codes" : enabled ? "Disable two-factor authentication" : "Continue setup"}</button>
     </fieldset>
     {enabled && !setup && <div className="auth-links"><button type="button" disabled={action.busy}
-      onClick={() => setRegenerating(!regenerating)}>{regenerating ? "Back to two-factor settings" : "Replace recovery codes"}</button></div>}
+      onClick={() => { action.clearFeedback(); setRegenerating(!regenerating); }}>{regenerating ? "Back to two-factor settings" : "Replace recovery codes"}</button></div>}
     {action.error && <p className="auth-message" role="alert">{action.error}</p>}
+    <div className="account-dialog-actions"><button type="button" className="secondary" onClick={onCancel}>Cancel</button></div>
   </form>;
 }

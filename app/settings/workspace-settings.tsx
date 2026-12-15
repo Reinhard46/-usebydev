@@ -1,7 +1,10 @@
 import { useId, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
+import Link from "next/link";
 import { ArrowDown, Clock, CornerDownLeft, ShieldCheck, Volume2 } from "lucide-react";
+import { useAccountSession } from "../auth/client";
 import { readBriefImage } from "../build/brief-images";
+import { TwoFactorDialog } from "./account-security-settings";
 import type { ChatPreferences } from "./chat-preferences";
 import { addWorkspaceNotice } from "../build/workspace-notices";
 import { saveProfile as storeProfile } from "./profile-details";
@@ -39,11 +42,17 @@ const profileFields = [
   { key: "username", label: "Username", help: "Your handle in the profile menu.", autoComplete: "username" },
 ] as const;
 
-export function WorkspaceProfile({ profile, onProfileSaved, onOpenSecurity }: {
+export function WorkspaceProfile({ profile, onProfileSaved }: {
   profile: ProfileDetails;
   onProfileSaved: (profile: ProfileDetails) => void;
-  onOpenSecurity: () => void;
 }) {
+  const session = useAccountSession();
+  const user = session.data?.user;
+  const [authenticatingUser, setAuthenticatingUser] = useState<string>();
+  const authenticationStatus = session.error ? "Couldn’t check your sign-in."
+    : session.isPending ? "Checking your sign-in…"
+    : !user ? "Sign in to set up or manage an authenticator app."
+    : user.twoFactorEnabled ? "On · Your authenticator app is connected." : "Off · Add an authenticator code at sign-in.";
   const photoFile = useRef<HTMLInputElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const fieldDescriptions = useId();
@@ -148,14 +157,15 @@ export function WorkspaceProfile({ profile, onProfileSaved, onOpenSecurity }: {
             }}>Manage</button>
           </div>
         </div>
-        <details className="workspace-profile-security">
-          <summary className="workspace-profile-row" aria-label="Manage two-factor authentication">
-            <span>Two-factor authentication<small>Add a second step when signing in.</small></span>
-            <span className="secondary workspace-profile-security-action" aria-hidden="true">Manage</span>
-          </summary>
-          <p>Set up an authenticator app for your signed-in account.</p>
-          <button type="button" className="secondary" onClick={onOpenSecurity}>Open Account &amp; Security</button>
-        </details>
+        <div className="workspace-profile-row workspace-profile-security">
+          <span>Two-factor authentication<small role="status">{authenticationStatus}</small></span>
+          {session.error ? <button type="button" className="secondary" onClick={() => void session.refetch()}>Retry</button>
+            : session.isPending ? null
+            : user ? <button type="button" className="secondary" aria-haspopup="dialog"
+              aria-label={user.twoFactorEnabled ? "Manage two-factor authentication" : "Set up two-factor authentication"}
+              onClick={() => setAuthenticatingUser(user.id)}>{user.twoFactorEnabled ? "Manage" : "Set up"}</button>
+            : <Link className="secondary" href="/login?next=/settings/profile">Sign in</Link>}
+        </div>
       </section>
       <div className="workspace-profile-form-actions">
         {profileFeedback && <p role="status">{profileFeedback}</p>}
@@ -163,5 +173,6 @@ export function WorkspaceProfile({ profile, onProfileSaved, onOpenSecurity }: {
         <button type="submit" className="secondary" disabled={!hasChanges || readingPhoto}>Save profile</button>
       </div>
     </form>
+    {user && authenticatingUser === user.id && <TwoFactorDialog session={session} onClose={() => setAuthenticatingUser(undefined)} />}
   </main>;
 }

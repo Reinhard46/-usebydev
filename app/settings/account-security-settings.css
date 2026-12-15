@@ -126,4 +126,6 @@ html[data-theme="light"] .auth-settings {
 }
 .account-dialog-heading h2 { font-size: 1.1rem; font-weight: 700; }
 .account-dialog p { margin-bottom: .75rem; color: var(--muted); font-size: .875rem; }
+.account-dialog .account-auth-intro { margin-bottom: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.account-auth-intro bdi { color: var(--text); font-weight: 550; }
 .account-dialog-actions { display: flex; justify-content: flex-end; margin-top: .85rem; }

@@ -37,8 +37,9 @@ function AccountDialog({ action, children, onClose }: { action: AccountAction; c
   useLayoutEffect(() => {
     const panel = dialog.current;
     panel?.showModal();
+    if (action === "authentication") panel?.querySelector("input")?.focus({ preventScroll: true });
     return () => panel?.close();
-  }, []);
+  }, [action]);
 
   return <dialog ref={dialog} className="account-dialog" aria-labelledby="account-dialog-title"
     onCancel={(event) => event.stopPropagation()} onClose={(event) => {
@@ -50,10 +51,25 @@ function AccountDialog({ action, children, onClose }: { action: AccountAction; c
       <button type="button" className="icon-button" aria-label="Close dialog" onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true" /></button>
     </header>
     {children}
-    <div className="account-dialog-actions">
+    {action !== "authentication" && <div className="account-dialog-actions">
       <button type="button" className="secondary" onClick={() => dialog.current?.close()}>{action === "sessions" ? "Done" : "Cancel"}</button>
-    </div>
+    </div>}
   </dialog>;
+}
+
+export function TwoFactorDialog({ session, onClose }: {
+  session: ReturnType<typeof useAccountSession>;
+  onClose: (message?: string) => void;
+}) {
+  const user = session.data?.user;
+  if (!user) return null;
+  return <AccountDialog key={user.id} action="authentication" onClose={onClose}>
+    <AuthenticatorForm email={user.email} enabled={Boolean(user.twoFactorEnabled)}
+      onCancel={() => onClose()} onVerified={() => void session.refetch()} onSaved={(message) => {
+        onClose(message);
+        void session.refetch();
+      }} />
+  </AccountDialog>;
 }
 
 function ProfileEmailForm({ onSaved }: { onSaved: (profile: ProfileDetails) => void }) {
@@ -206,15 +222,14 @@ export default function AccountSecuritySettings({ email, onProfileSaved }: { ema
       </div>
     </AccountCard>}
 
-    {action && (account || action === "profileEmail") && <AccountDialog action={action} onClose={() => setAction(undefined)}>
+    {action === "authentication" && <TwoFactorDialog session={session} onClose={(message) => finish(message ?? "")} />}
+    {action && action !== "authentication" && (account || action === "profileEmail") && <AccountDialog action={action} onClose={() => setAction(undefined)}>
       {action === "profileEmail" && <ProfileEmailForm onSaved={(profile) => {
         onProfileSaved(profile);
         finish(profile.email ? "Profile email saved in this browser." : "Profile email removed.");
       }} />}
       {account && (action === "email" || action === "password") &&
         <ChangeCredentials kind={action} email={account.user.email} canMail={Boolean(availability?.mail)} onSaved={refreshAccount} />}
-      {account && action === "authentication" && <AuthenticatorForm enabled={Boolean(account.user.twoFactorEnabled)}
-        onVerified={() => void session.refetch()} onSaved={refreshAccount} />}
       {account && action === "sessions" && <AccountSessions key={account.session.id} current={account.session} />}
       {(action === "logout" || action === "deletion") && <AccountExitForm deleting={action === "deletion"} onDone={() => {
         refreshAccount(action === "deletion" ? "Your account was deleted." : "You’re signed out.");

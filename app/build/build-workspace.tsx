@@ -553,7 +553,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             </>}
           </div>}
         </header>
-        {settingsPage === "profile" ? <WorkspaceProfile profile={profile} onProfileSaved={setProfile} onOpenSecurity={() => openSettingsPage("security")} />
+        {settingsPage === "profile" ? <WorkspaceProfile profile={profile} onProfileSaved={setProfile} />
           : settingsPage === "appearance" ? <Appearance {...appearance} />
           : settingsPage === "knowledge" ? <KnowledgeSettings projects={loadedProjects} initialProjectId={settingsProjectId}
             startAdding={addKnowledge} onProjectsChange={setProjects} />
