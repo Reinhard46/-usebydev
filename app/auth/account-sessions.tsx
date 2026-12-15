@@ -147,7 +147,7 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
         if (!action.busy) setConfirm(undefined);
       }}>
       <p>{confirm === "history" ? "Clear the record of revoked and expired sessions? Your active sessions will stay signed in."
-        : confirm === "others" ? "Sign out of all other devices?" : `Sign out of ${describeDevice(confirm.userAgent ?? "").name}?`}</p>
+        : confirm === "others" ? "Sign out of all other devices? You’ll stay signed in here." : `Sign out of ${describeDevice(confirm.userAgent ?? "").name}?`}</p>
       <div className="account-row-actions">
         <button type="button" className="secondary" onClick={applyConfirmation} disabled={action.busy}>
           {confirm === "history" ? "Confirm clear history" : "Confirm sign out"}
@@ -183,7 +183,7 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
             onClick={() => { action.clearFeedback(); void refresh(); }}>
             <RefreshCw size={15} aria-hidden="true" />{loadError ? "Retry" : "Refresh sessions"}
           </button>
-          {others.length > 0 && <button type="button" className="secondary" disabled={!canManage}
+          {(fullPage || others.length > 0) && <button type="button" className="secondary" disabled={!canManage || others.length === 0}
             onClick={(event) => askForConfirmation("others", event.currentTarget)}>{fullPage ? "Revoke all other devices" : "Sign out other sessions"}</button>}
         </div>
         {confirm !== "history" && confirmation}
