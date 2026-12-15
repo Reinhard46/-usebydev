@@ -263,11 +263,7 @@ textarea::placeholder { color: var(--muted); }
 .chat-toggle[aria-expanded="true"] { border-color: var(--smart-line); color: var(--text); }
 .composer:has(.demo-chat) .create:enabled { background: var(--smart-action); color: #fff; }
 .demo-chat { margin: 0 4px 18px; }
-.demo-chat-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: .875rem; }
-.demo-chat-header h2 { font-weight: 650; }
-.demo-chat-header span, .demo-chat-empty { color: var(--muted); font-size: .8125rem; }
-.demo-chat-header .icon-button { width: 28px; height: 28px; }
-.demo-chat-empty { margin: 6px 0; }
+.demo-chat-empty { margin: 6px 0; color: var(--muted); font-size: .8125rem; }
 .demo-chat-thread { position: relative; max-height: min(530px, 52vh); overflow: auto; padding: 4px clamp(3px, 2.6cqw, 26px) 0; overflow-wrap: anywhere; }
 .demo-chat-thread article + article { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
 .demo-chat-question { width: fit-content; max-width: 88%; margin: 4px 0 14px auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--rail); font-size: .875rem; white-space: pre-wrap; }

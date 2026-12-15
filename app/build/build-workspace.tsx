@@ -25,6 +25,7 @@ import type { BriefImage } from "./brief-images";
 import { readBriefText } from "./brief-text";
 import SmartReview, { useSmartReview } from "./smart-review";
 import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "./demo-chat";
+import type { DraftFeedback } from "./draft-message";
 import type { ChatTurn, DemoTurn } from "./demo-chat";
 import { conversationReply } from "./project-smart-assistant";
 import { useProjectChatPreferences } from "../settings/chat-preferences";
@@ -67,7 +68,15 @@ const settingsIcons = {
 const settingsPages = (Object.keys(settingsPageLabels) as SettingsPage[]).map((id) => ({ id, label: settingsPageLabels[id], icon: settingsIcons[id] }));
 const unsavedBriefKey = "usebydev.unsaved-brief.v1";
 const demoChatKey = "usebydev.demo-chat.v1";
-type BuildChat = { turns: ChatTurn[]; open: boolean; platforms?: Target[]; mode?: PlanMode | null };
+type DraftContext = { index: number; kind: "follow" } | { index: number; kind: "restore"; previous: string };
+type BuildChat = {
+  turns: ChatTurn[];
+  open: boolean;
+  platforms?: Target[];
+  mode?: PlanMode | null;
+  feedback?: Record<number, DraftFeedback>;
+  context?: DraftContext;
+};
 const sidebarKey = "usebydev.sidebar";
 const imageLimit = referencePhotoLimit;
 function mergeBrief(current: string, addition: string) {
@@ -103,6 +112,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const [planMode, setPlanMode] = useState<PlanMode | null>(null);
   const [composerPanel, setComposerPanel] = useState<"smart" | "chat" | null>(null);
   const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
+  const [feedback, setFeedback] = useState<Record<number, DraftFeedback>>({});
+  const [draftContext, setDraftContext] = useState<DraftContext>();
   const { preferences } = useProjectChatPreferences();
   const [attachmentError, setAttachmentError] = useState("");
   const [pastedBrief, setPastedBrief] = useState("");
@@ -130,7 +141,6 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const importMenu = useRef<HTMLDetailsElement>(null);
   const composerFooter = useRef<HTMLDivElement>(null);
   const smartToggle = useRef<HTMLButtonElement>(null);
-  const chatToggle = useRef<HTMLButtonElement>(null);
   const settingsButton = useRef<HTMLElement>(null);
   const settingsBack = useRef<HTMLButtonElement>(null);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
@@ -193,6 +203,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
         const chat: BuildChat = JSON.parse(saved);
         if (Array.isArray(chat.turns)) {
           setChatTurns(chat.turns);
+          if (chat.feedback) setFeedback(chat.feedback);
+          if (chat.context && chat.turns[chat.context.index]) setDraftContext(chat.context);
           if (chat.open) setComposerPanel("chat");
           if (Array.isArray(chat.platforms)) {
             setSelectedTargets(chat.platforms.filter((id) => targets.some((target) => target.id === id)));
@@ -223,12 +235,14 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       if (chatTurns.length) {
         chat.platforms = selectedTargets;
         chat.mode = planMode;
+        chat.feedback = feedback;
+        chat.context = draftContext;
       }
       sessionStorage.setItem(demoChatKey, JSON.stringify(chat));
     } catch {
       // Keep the conversation available for the current page.
     }
-  }, [briefRestored, chatTurns, composerPanel, selectedTargets, planMode]);
+  }, [briefRestored, chatTurns, composerPanel, selectedTargets, planMode, feedback, draftContext]);
 
   useLayoutEffect(() => {
     const field = composer.current;
@@ -420,7 +434,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     setError(saved.persisted ? "" : "Browser storage is unavailable. This project will last until you reload.");
     if (saved.persisted) {
       setPrompt("");
-      if (plan) setChatTurns([]);
+      setDraftContext(undefined);
+      if (plan) {
+        setChatTurns([]);
+        setFeedback({});
+      }
     }
     setProjects(saved.projects);
     addWorkspaceNotice({ topic: "projects", title: "Project draft created", detail: project.name, projectId: project.id }, "generationSound");
@@ -439,7 +457,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const smartReview = useSmartReview(smartOpen, prompt);
   const smartRunning = smartOpen && smartReview.status === "running";
   const composerBusy = addingImages || dictating || Boolean(spokenPreview) || smartRunning;
-  const sendToChat = chatOpen || selectedTargets.length === 0;
+  const sendToChat = chatOpen || Boolean(draftContext) || selectedTargets.length === 0;
+  const draftLabel = chatOpen ? "Close draft" : chatTurns.length ? "Reopen draft" : "AI Chat";
   const submitLabel = sendToChat ? "Send message" : "Create draft";
   const canSubmit = Boolean(prompt.trim()) && !composerBusy;
   const activePlan = planOptions.find(({ id }) => id === planMode);
@@ -463,18 +482,39 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     setChatTurns((previous) => previous.map((item) => item === plan ? next : item));
   }
 
+  function preparePrompt(index: number, kind: "follow" | "restore") {
+    const previous = draftContext?.kind === "restore" ? draftContext.previous : prompt;
+    if (kind === "restore") {
+      setDraftContext({ index, kind, previous });
+      setPrompt(chatTurns[index].question);
+    } else {
+      setDraftContext({ index, kind });
+      setPrompt(previous);
+    }
+    composer.current?.focus();
+  }
+
+  function cancelContext() {
+    if (draftContext?.kind === "restore") setPrompt(draftContext.previous);
+    setDraftContext(undefined);
+    composer.current?.focus();
+  }
+
   function submitBrief(description: string) {
     const question = description.trim();
     if (!question || composerBusy) return;
     if (!sendToChat) return createProject(question);
 
     const reply = conversationReply(question, "build");
-    const brief = [chatTurns.findLast(isPlanTurn)?.brief, question].filter(Boolean).join("\n").slice(-4000);
+    const base = draftContext ? chatTurns[draftContext.index] : chatTurns.findLast(isPlanTurn);
+    const priorBrief = draftContext?.kind !== "restore" && base && isPlanTurn(base) ? base.brief : undefined;
+    const brief = [priorBrief, question].filter(Boolean).join("\n").slice(-4000);
     const turn = reply ? { question, reply, createdAt: new Date().toISOString() }
       : planDraft(question, brief);
     setChatTurns((previous) => [...previous, turn]);
     setComposerPanel("chat");
-    setPrompt("");
+    setDraftContext(undefined);
+    setPrompt(draftContext?.kind === "restore" ? draftContext.previous : "");
     composer.current?.focus({ preventScroll: true });
   }
   const conversations = panel === "messages" ? projects.flatMap((project) => {
@@ -615,6 +655,14 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             }}>
               {chatOpen && <DemoChat
                 turns={chatTurns}
+                showTimestamps={preferences.showTimestamps}
+                autoScroll={preferences.autoScroll}
+                showChecks={preferences.showChecks}
+                draft={{
+                  feedback,
+                  onFeedback: (index, value) => setFeedback((old) => ({ ...old, [index]: value })),
+                  onPrompt: preparePrompt,
+                }}
                 canCreate={!composerBusy}
                 onImprove={() => changePlanOptions(selectedTargets, planMode, true)}
                 onApply={(text) => {
@@ -622,11 +670,6 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                   setComposerPanel(null);
                 }}
                 onBuild={(turn) => createProject(`${turn.brief}\n\n${formatPlan(turn)}`, turn)}
-                onFollowUp={() => composer.current?.focus()}
-                onClose={() => {
-                  setComposerPanel(null);
-                  chatToggle.current?.focus();
-                }}
               />}
               <div className="composer-targets" role="group" aria-label="Selected platforms">
                 {activeTargets.map((platform) => <span key={platform.id} className="composer-target" data-platform={platform.id}>
@@ -638,10 +681,14 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                   }}><X size={13} aria-hidden="true" /></button>
                 </span>)}
               </div>
+              {draftContext && <div className="draft-context">
+                <span>{draftContext.kind === "restore" ? "Editing" : "Following up on"} “{chatTurns[draftContext.index].question}”</span>
+                <button type="button" className="remove-target" aria-label="Cancel message action" onClick={cancelContext}><X size={14} /></button>
+              </div>}
               <label className="sr-only" htmlFor="brief">Project description</label>
               <textarea ref={composer} id="brief" value={visibleBrief} readOnly={dictating || Boolean(spokenPreview)}
                 onChange={(event) => setPrompt(event.target.value)} maxLength={4000}
-                placeholder={chatOpen ? "Ask AI Chat about your project…" : "Describe the app you want to build…"}
+                placeholder={draftContext?.kind === "follow" ? "Ask a follow-up question…" : "Describe the app you want to build…"}
                 onKeyDown={(event) => {
                   if (!preferences.enterToSend || event.key !== "Enter" || event.shiftKey || event.ctrlKey ||
                     event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
@@ -766,17 +813,21 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                   }}><Sparkles size={17} aria-hidden="true" /><span>Smart</span></button>
                 </div>
                 <div className="composer-tools">
+                  {!smartRunning && <button type="button"
+                    className={chatOpen || chatTurns.length ? "draft-toggle" : "icon-button chat-toggle"}
+                    aria-label={draftLabel} aria-expanded={chatOpen} aria-controls={chatOpen ? "demo-chat" : undefined}
+                    onClick={() => {
+                      setComposerPanel(chatOpen ? null : "chat");
+                      if (!chatOpen) composer.current?.focus({ preventScroll: true });
+                    }}>
+                    {chatOpen ? <X size={16} aria-hidden="true" /> : <Bot size={18} aria-hidden="true" />}
+                    {(chatOpen || chatTurns.length > 0) && <span>{draftLabel}</span>}
+                  </button>}
                   <MicrophoneControls onTranscript={appendBrief} onPreviewChange={setSpokenPreview} onDictationChange={setDictating} />
                   {smartRunning
                     ? <button type="button" className="create smart-stop-circle" aria-label="Stop Smart review" title="Stop Smart review" onClick={smartReview.stop}><Square size={13} fill="currentColor" aria-hidden="true" /></button>
-                    : <>
-                        <button ref={chatToggle} type="button" className="icon-button chat-toggle" aria-label="AI Chat" aria-expanded={chatOpen} aria-controls={chatOpen ? "demo-chat" : undefined} title="AI Chat" onClick={() => {
-                          setComposerPanel(chatOpen ? null : "chat");
-                          if (!chatOpen) composer.current?.focus({ preventScroll: true });
-                        }}><Bot size={18} aria-hidden="true" /></button>
-                        <button type="submit" className="create" aria-label={submitLabel}
-                          title={dictating ? "Finish dictation first" : submitLabel} disabled={!canSubmit}><ArrowUp size={19} aria-hidden="true" /></button>
-                      </>}
+                    : <button type="submit" className="create" aria-label={submitLabel}
+                        title={dictating ? "Finish dictation first" : submitLabel} disabled={!canSubmit}><ArrowUp size={19} aria-hidden="true" /></button>}
                 </div>
               </div>
               {addingImages && <p className="stack" role="status">Adding images…</p>}

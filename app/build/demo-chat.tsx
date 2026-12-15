@@ -1,7 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, Copy, Eye, ListChecks, LoaderCircle, MessageSquarePlus, RotateCcw, Sparkles, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, ChevronDown, Copy, Eye, ListChecks, LoaderCircle, MessageSquarePlus, RotateCcw, Sparkles } from "lucide-react";
+import { DraftMessage, useDraftReader, type DraftActions } from "./draft-message";
 import { findBriefQuestions, getBriefType } from "./brief-checklist";
 import { deploymentTargets } from "../settings/deployment/preferences";
 import type { DeploymentTarget } from "../settings/deployment/preferences";
@@ -113,8 +114,12 @@ export function makeDemoTurn(question: string, brief: string, platforms: string[
   return { question, brief, sections, revision, createdAt: new Date().toISOString(), deploymentTarget, stackPreferences };
 }
 
-export function formatPlan(turn: DemoTurn) {
-  return turn.sections.map(({ title, items, ordered }) => [
+function visibleSections(turn: DemoTurn, showChecks: boolean) {
+  return turn.sections.filter(({ title }) => showChecks || title !== "Acceptance checks");
+}
+
+export function formatPlan(turn: DemoTurn, showChecks = true) {
+  return visibleSections(turn, showChecks).map(({ title, items, ordered }) => [
     title,
     ...items.map((item, index) => `${ordered ? `${index + 1}.` : "-"} ${item}`),
   ].join("\n")).join("\n\n");
@@ -122,7 +127,7 @@ export function formatPlan(turn: DemoTurn) {
 
 export function DemoPlanSections({ turn, showChecks = true }: { turn: ChatTurn; showChecks?: boolean }) {
   if (!isPlanTurn(turn)) return <p className="demo-chat-reply">{turn.reply}</p>;
-  return turn.sections.filter(({ title }) => showChecks || title !== "Acceptance checks").map(({ title, items, ordered }) => {
+  return visibleSections(turn, showChecks).map(({ title, items, ordered }) => {
     const List = ordered ? "ol" : "ul";
     return <section key={title} className="demo-chat-section"><h3>{title}</h3><List>{items.map((item) => <li key={item}>{item}</li>)}</List></section>;
   });
@@ -160,24 +165,25 @@ function PreviewReviewCard({ turn, onShowPreview }: { turn: ChatReply; onShowPre
   </div>;
 }
 
-export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild, onFollowUp, onIssueAnswer, readingTurn, assistantDraft, previewReview, onShowPreview, onClose, inProject, autoScroll = true, showChecks = true, showTimestamps = false }: {
+export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild, onFollowUp, onIssueAnswer, readingTurn, assistantDraft, previewReview, onShowPreview, draft, inProject, autoScroll = true, showChecks = true, showTimestamps = false }: {
   turns: ChatTurn[];
   canCreate: boolean;
   onImprove: (turn: DemoTurn) => void;
   onApply: (text: string) => void;
   onBuild: (turn: DemoTurn) => void;
-  onFollowUp: () => void;
+  onFollowUp?: () => void;
   onIssueAnswer?: (issue: ProjectIssue) => void;
   readingTurn?: ChatReply;
   assistantDraft?: { turn: ChatReply; onDraft: () => void };
   previewReview?: ChatReply;
   onShowPreview?: () => void;
-  onClose?: () => void;
+  draft?: DraftActions;
   inProject?: boolean;
   autoScroll?: boolean;
   showChecks?: boolean;
   showTimestamps?: boolean;
 }) {
+  const reader = useDraftReader();
   const [copyStatus, setCopyStatus] = useState("");
   const thread = useRef<HTMLDivElement>(null);
   const visibleTurns = previewReview ? [...turns, previewReview] : turns;
@@ -185,22 +191,38 @@ export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild
   const latestPlan = turns.findLast(isPlanTurn);
   const latestIsReview = Boolean(latest && !isPlanTurn(latest) && (latest === previewReview || latest.previewSteps));
   const reviewRunning = Boolean(previewReview);
-  const turnTime = showTimestamps ? workspaceDateFormatter({ hour: "numeric", minute: "2-digit" }) : undefined;
+  const shortReply = Boolean(draft && latest && !isPlanTurn(latest));
+  const turnTime = showTimestamps ? workspaceDateFormatter({ hour: draft ? "2-digit" : "numeric", minute: "2-digit" }) : undefined;
   useLayoutEffect(() => {
     if (!autoScroll) return;
     const log = thread.current;
     const newestMessage = log?.lastElementChild;
     if (!log || !(newestMessage instanceof HTMLElement)) return;
+    if (shortReply) {
+      // Keep reply actions visible after resizing unless the reader has scrolled back.
+      let atEnd = true;
+      const follow = () => { if (atEnd) log.scrollTop = log.scrollHeight; };
+      const onScroll = () => { atEnd = log.scrollHeight - log.clientHeight - log.scrollTop < 2; };
+      follow();
+      const observer = new ResizeObserver(follow);
+      observer.observe(log);
+      observer.observe(newestMessage);
+      log.addEventListener("scroll", onScroll);
+      return () => {
+        observer.disconnect();
+        log.removeEventListener("scroll", onScroll);
+      };
+    }
     log.scrollTop = latestIsReview ? log.scrollHeight : newestMessage.offsetTop;
     if (inProject) log.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [autoScroll, inProject, latest?.createdAt, latest?.question, latestIsReview, reviewRunning, readingTurn]);
+  }, [autoScroll, inProject, shortReply, latest?.createdAt, latest?.question, latestIsReview, reviewRunning, readingTurn]);
   const planActions = latestPlan && (<>
     <div className="demo-chat-actions">
       <button type="button" className="secondary" onClick={() => { setCopyStatus(""); onImprove(latestPlan); }}><RotateCcw size={15} aria-hidden="true" />Improve again</button>
       <button type="button" className="secondary" onClick={() => onApply(formatPlan(latestPlan))}><Check size={15} aria-hidden="true" />Use in input</button>
       <button type="button" className="secondary demo-chat-primary" disabled={!canCreate} title={inProject ? "Apply this plan to the project preview" : "Open the project workspace with this plan"} onClick={() => onBuild(latestPlan)}><ArrowUp size={16} aria-hidden="true" />Build with this</button>
     </div>
-    <div className="demo-chat-utilities">
+    {inProject && <div className="demo-chat-utilities">
       <button type="button" onClick={async () => {
         try {
           await navigator.clipboard.writeText(formatPlan(latestPlan));
@@ -211,17 +233,21 @@ export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild
       }}><Copy size={14} aria-hidden="true" />Copy</button>
       <button type="button" onClick={onFollowUp}><MessageSquarePlus size={14} aria-hidden="true" />Follow up</button>
       <span role="status">{copyStatus}</span>
-    </div>
+    </div>}
   </>);
   return (
-    <section id="demo-chat" className="demo-chat" aria-labelledby="demo-chat-title">
-      {inProject ? <h2 id="demo-chat-title" className="sr-only">Project chat</h2> : <header className="demo-chat-header">
-        <Bot size={18} aria-hidden="true" /><h2 id="demo-chat-title">AI Chat</h2><span>Local planning</span>
-        {onClose && <button type="button" className="icon-button" aria-label="Close AI Chat" onClick={onClose}><X size={16} aria-hidden="true" /></button>}
-      </header>}
+    <section id="demo-chat" className={draft ? "demo-chat build-draft" : "demo-chat"} aria-labelledby="demo-chat-title">
+      <h2 id="demo-chat-title" className="sr-only">{inProject ? "Project chat" : "Build draft"}</h2>
       {latest ? <>
         <div ref={thread} className="demo-chat-thread" role="log" aria-label="Conversation" tabIndex={0}>
-          {visibleTurns.map((turn, index) => <article key={index}>
+          {visibleTurns.map((turn, index) => draft ? <article key={index}>
+            <DraftMessage index={index} actions={draft} reader={reader} question={turn.question}
+              reply={isPlanTurn(turn) ? formatPlan(turn, showChecks) : turn.reply}
+              time={turnTime && <MessageTime createdAt={turn.createdAt} formatter={turnTime} />}>
+              <DemoPlanSections turn={turn} showChecks={showChecks} />
+            </DraftMessage>
+            {turn === latestPlan && turn !== latest && planActions}
+          </article> : <article key={index}>
             <p className="demo-chat-question">{turn.question}</p>
             {turnTime && <MessageTime createdAt={turn.createdAt} formatter={turnTime} />}
             {turn === previewReview ? null : !isPlanTurn(turn) && turn.previewSteps ? (
