@@ -183,7 +183,8 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
             onClick={() => { action.clearFeedback(); void refresh(); }}>
             <RefreshCw size={15} aria-hidden="true" />{loadError ? "Retry" : "Refresh sessions"}
           </button>
-          {(fullPage || others.length > 0) && <button type="button" className="secondary" disabled={!canManage || others.length === 0}
+          {(fullPage || others.length > 0) && <button type="button" className={fullPage ? "secondary session-revoke-all" : "secondary"}
+            disabled={!canManage || others.length === 0}
             onClick={(event) => askForConfirmation("others", event.currentTarget)}>{fullPage ? "Revoke all other devices" : "Sign out other sessions"}</button>}
         </div>
         {confirm !== "history" && confirmation}
