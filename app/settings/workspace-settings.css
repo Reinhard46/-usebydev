@@ -24,6 +24,7 @@
 .workspace-profile-row.workspace-profile-security { grid-template-columns: minmax(0, 1fr) auto; }
 .workspace-profile-security .secondary { min-width: 5.25rem; }
 .workspace-profile-form-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16px; padding-top: 14px; }
+.workspace-profile-form-actions .secondary:disabled { opacity: .55; }
 .workspace-profile-form-actions p { margin: 0; font-size: .8125rem; }
 .workspace-profile-form .workspace-profile-error { color: var(--error); }
 @container (max-width: 39rem) {

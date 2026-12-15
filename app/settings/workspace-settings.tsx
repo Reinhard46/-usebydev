@@ -44,6 +44,10 @@ const profileFields = [
 type TextField = Exclude<keyof ProfileDetails, "photo">;
 const textFields: TextField[] = [...profileFields.map(({ key }) => key), "email"];
 
+function sameProfile(a: ProfileDetails, b: ProfileDetails) {
+  return a.photo === b.photo && textFields.every(key => a[key] === b[key]);
+}
+
 export function WorkspaceProfile({ profile }: { profile: WorkspaceProfileState }) {
   const { session, current, user, checking, failed } = profile;
   const loading = checking || session.isPending;
@@ -71,22 +75,27 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
   const photoFile = useRef<HTMLInputElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const descriptions = useId();
-  const [draft, setDraft] = useState<ProfileSnapshot>();
+  const [draft, setDraft] = useState<{ base: ProfileSnapshot; details: ProfileDetails }>();
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [readingPhoto, setReadingPhoto] = useState(false);
   const [editingEmail, setEditingEmail] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState("");
   const [saved, setSaved] = useState<number>();
-  const base = draft ?? current;
-  const values = base.details;
+  const base = draft?.base ?? current;
+  const values = draft?.details ?? current.details;
+  const normalised = normaliseProfile(values);
+  const changed = !sameProfile(normalised, current.details);
   const conflict = base.revision !== current.revision;
 
+  // Keep raw input while typing, but let a newer save replace an equivalent or reverted draft.
+  if (conflict && (!changed || sameProfile(normalised, base.details))) setDraft(undefined);
+
   function edit(key: keyof ProfileDetails, value: string) {
-    setDraft(previous => {
-      const source = previous ?? current;
-      return { ...source, details: { ...source.details, [key]: value } };
-    });
+    setDraft(previous => ({
+      base: previous?.base ?? current,
+      details: { ...(previous?.details ?? current.details), [key]: value },
+    }));
     setErrors(previous => ({ ...previous, [key]: undefined }));
     setSaved(undefined);
     setFailure("");
@@ -108,10 +117,14 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
     const input = (key: TextField) => form.elements.namedItem(key) as HTMLInputElement;
     const details = { ...values };
     for (const key of textFields) details[key] = input(key).value;
-    setDraft({ ...base, details });
+    const next = normaliseProfile(details);
+    if (sameProfile(next, current.details)) {
+      reset();
+      return;
+    }
+    setDraft({ base, details });
     setSaved(undefined);
     setFailure("");
-    const next = normaliseProfile(details);
     const issues = profileErrors(next);
     if (!input("email").validity.valid) issues.email = "Enter a valid email address.";
     if (errors.photo) issues.photo = errors.photo;
@@ -221,9 +234,9 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
           {conflict ? <p role="alert">Your profile changed elsewhere. Discard your draft to load the latest version.</p>
             : failure ? <p className="workspace-profile-error" role="alert">{failure}</p>
             : saved === current.revision ? <p role="status">Profile saved.</p>
-            : draft && <p role="status">Unsaved changes</p>}
-          {draft && <button type="button" className="secondary" disabled={saving || readingPhoto} onClick={reset}>Discard changes</button>}
-          <button type="submit" className="secondary" disabled={readingPhoto || saving || conflict || Boolean(errors.photo)}>
+            : changed && <p role="status">Unsaved changes</p>}
+          {changed && <button type="button" className="secondary" disabled={saving || readingPhoto} onClick={reset}>Discard changes</button>}
+          <button type="submit" className="secondary" disabled={!changed || readingPhoto || saving || conflict || Boolean(errors.photo)}>
             {saving ? "Saving…" : "Save changes"}
           </button>
         </div>
