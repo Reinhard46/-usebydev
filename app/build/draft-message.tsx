@@ -55,7 +55,7 @@ export function useDraftReader() {
   return { reading, failed, toggle };
 }
 
-function CopyAction({ text, compact = false }: { text: string; compact?: boolean }) {
+export function CopyAction({ text, compact = false }: { text: string; compact?: boolean }) {
   const [status, setStatus] = useState<"copied" | "error">();
   const timer = useRef<number | undefined>(undefined);
   useLayoutEffect(() => () => window.clearTimeout(timer.current), []);

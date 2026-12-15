@@ -1,93 +1,164 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ArrowUp, Check, RotateCcw, Sparkles, Square, X } from "lucide-react";
-import { findBriefQuestions } from "./brief-checklist";
+import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
+import { Check, RotateCcw, Sparkles, X } from "lucide-react";
+import { findBriefQuestions, getBriefType } from "./brief-checklist";
+import { CopyAction } from "./draft-message";
+import { conversationReply } from "./project-smart-assistant";
+import "./smart-review.css";
 
-type ReviewResult = { key: string; preview: string[]; hasAlternatives: boolean };
-export function useSmartReview(active: boolean, brief: string) {
-  const [request, setRequest] = useState({ offset: 0, revision: 0 });
-  const [stopped, setStopped] = useState(false);
-  const [result, setResult] = useState<ReviewResult | null>(null);
-  const { offset } = request;
-  const key = JSON.stringify([brief, request]);
+const guidance = {
+  booking: "Let people choose a service, see available times and confirm their booking. Show a summary before they book.",
+  shop: "Let shoppers browse products, check prices and review their basket before checkout.",
+  vehicles: "Let visitors filter listings by price and model, compare vehicles and enquire about a specific car.",
+  general: "Give the main screen one clear action. Make it easy to complete on a phone and show what happens next.",
+};
+
+// Keep the user's requirements intact. Only offer complete prompts that fit the editor.
+function suggestedPrompts(brief: string) {
+  const idea = brief.trim();
+  if (conversationReply(idea, "build")) {
+    return ["Help me plan my first project. Ask who it’s for and what it should do, then suggest a simple first version."];
+  }
+  const type = getBriefType(idea);
+  const detail = type === "booking" && /\bbarber(?:shop|s)?\b/i.test(idea)
+    ? "Let clients choose a service, pick a barber and book an available time. Show the price before they confirm."
+    : guidance[type];
+  const request = idea.replace(/^a ((?:booking )?(?:website|site)) for /i, "Build a mobile-friendly $1 for ");
+  const sentence = /[.!?]$/.test(request) ? request : request + ".";
+  const questions = findBriefQuestions(idea);
+  const options = [detail, ...questions].filter((item) => !idea.includes(item));
+  return options.map((item) => sentence + " " + item).filter((text) => text.length <= 4000);
+}
+
+type Panel = "hint" | "running" | "ready";
+
+export function useSmartReview(suspended: boolean) {
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const [prompt, update] = useState("");
+  const [original, setOriginal] = useState<string>();
+  const [panel, setPanel] = useState<Panel>();
+  const [index, setIndex] = useState(0);
+  const [typing, setTyping] = useState(false);
+  const idle = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(idle.current), []);
+  useEffect(() => {
+    if (suspended) setPanel(undefined);
+  }, [suspended]);
 
   useEffect(() => {
-    if (!active || stopped) return;
-
-    // Debounce the review while the user types.
-    const timer = window.setTimeout(() => {
-      const questions = brief.trim() ? findBriefQuestions(brief) : [];
-      const preview = questions.slice(0, 2).map((_, index) => questions[(offset + index) % questions.length]);
-      setResult({ key, preview, hasAlternatives: questions.length > 2 });
-    }, 450);
-
+    if (panel !== "hint" && panel !== "running") return;
+    const timer = window.setTimeout(() => setPanel(panel === "running" ? "ready" : undefined),
+      panel === "running" ? 650 : 6500);
     return () => window.clearTimeout(timer);
-  }, [active, stopped, key, offset, brief]);
+  }, [panel]);
 
-  const current = result?.key === key ? result : null;
-  const status = stopped ? "stopped" : current ? "ready" : "running";
+  function pulse(duration = 1050) {
+    window.clearTimeout(idle.current);
+    setTyping(true);
+    idle.current = window.setTimeout(() => setTyping(false), duration);
+  }
 
-  function restart(offset: number) {
-    setStopped(false);
-    setRequest((previous) => ({ offset, revision: previous.revision + 1 }));
+  function setPrompt(value: SetStateAction<string>) {
+    setPanel(undefined);
+    setOriginal(undefined);
+    update(value);
+  }
+
+  function close() {
+    setPanel(undefined);
+    setTyping(false);
+    window.clearTimeout(idle.current);
+  }
+
+  function toggle() {
+    composer.current?.focus({ preventScroll: true });
+    if (panel) return close();
+    setIndex(0);
+    setPanel(prompt.trim() ? "running" : "hint");
+    pulse(prompt.trim() ? 1050 : 1800);
+  }
+
+  function replace(text: string, undo = false) {
+    setOriginal(undo ? undefined : prompt);
+    setPanel(undefined);
+    update(text);
+    composer.current?.focus({ preventScroll: true });
+    pulse(1400);
   }
 
   return {
-    status,
-    preview: current?.preview ?? [],
-    canImprove: stopped || Boolean(current?.hasAlternatives),
-    start: () => restart(0),
-    improve: () => restart(stopped ? offset : offset + 1),
-    stop: () => setStopped(true),
+    composer, prompt, setPrompt, panel, typing, toggle, close,
+    edit: (value: string) => { setPrompt(value); pulse(); },
+    undo: original === undefined ? undefined : () => replace(original, true),
+    apply: (text: string) => replace(text),
+    index, next: () => setIndex((i) => i + 1),
   };
 }
 
-type SmartReviewProps = {
+export function SmartHint({ onClose }: { onClose: () => void }) {
+  const hint = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const node = hint.current;
+    const form = node?.closest("form");
+    if (!node || !form) return;
+    const placeHint = () => {
+      const bottom = form.getBoundingClientRect().bottom;
+      node.toggleAttribute("data-above", bottom + node.offsetHeight + 40 > window.innerHeight);
+    };
+    placeHint();
+    const area = form.closest(".build");
+    area?.addEventListener("scroll", placeHint);
+    window.addEventListener("resize", placeHint);
+    return () => {
+      area?.removeEventListener("scroll", placeHint);
+      window.removeEventListener("resize", placeHint);
+    };
+  }, []);
+  return <aside ref={hint} id="brief-hint" className="smart-hint" role="status">
+    <Sparkles size={19} aria-hidden="true" />
+    <div><strong>Start with a rough idea</strong>
+      <p>Type a few words, then tap Smart to turn them into a clear prompt.</p>
+    </div>
+    <button type="button" className="icon-button" aria-label="Dismiss hint" onClick={onClose}><X size={16} /></button>
+  </aside>;
+}
+
+export default function SmartReview({ review, onClose }: {
   review: ReturnType<typeof useSmartReview>;
-  hasBrief: boolean;
-  canCreate: boolean;
-  submitLabel: string;
-  onApply: (text: string) => void;
-  onCreate: (text: string) => void;
   onClose: () => void;
-};
-
-export default function SmartReview({ review, hasBrief, canCreate, submitLabel, onApply, onCreate, onClose }: SmartReviewProps) {
-  const running = review.status === "running";
-  const stopped = review.status === "stopped";
-  const suggestion = review.status === "ready" ? review.preview.join("\n\n") : "";
-
-  return (
-    <section id="brief-review" className="smart-review" aria-labelledby="brief-review-heading">
-      <header className="smart-review-header">
-        <Sparkles size={16} aria-hidden="true" />
-        <h2 id="brief-review-heading">Smart Assistant</h2>
-        <span aria-live="polite">{running ? "checking…" : stopped ? "stopped" : "ready to use"}</span>
-        <div className="smart-header-actions">
-          {running && <button type="button" className="secondary smart-stop" onClick={review.stop}><Square size={12} fill="currentColor" aria-hidden="true" />Stop</button>}
-          <button type="button" className="icon-button" aria-label="Close Smart Assistant" onClick={onClose}><X size={16} aria-hidden="true" /></button>
-        </div>
-      </header>
-      {running ? (
-        <div className="smart-progress" role="status">
-          <p><span className="smart-progress-icon"><Sparkles size={17} aria-hidden="true" /></span>Checking your brief<span className="smart-dots" aria-hidden="true">•••</span></p>
-          <div className="smart-skeleton" aria-hidden="true"><span /><span /><span /></div>
-        </div>
-      ) : <>
-        <div className="smart-review-preview" aria-live="polite">
-          {stopped ? <p>Review stopped. Select Improve again to restart.</p> : review.preview.length > 0
-            ? review.preview.map((item) => <p key={item}>{item}</p>)
-            : <p>{hasBrief ? "There are no more suggestions from this checklist." : "What app would you like to build, and what should its main screen let people do?"}</p>}
-        </div>
-        <div className="smart-review-actions">
-          <div className="smart-review-buttons">
-            <button type="button" className="secondary" disabled={!review.canImprove} onClick={review.improve}><RotateCcw size={15} aria-hidden="true" />Improve again</button>
-            <button type="button" className="secondary" disabled={!suggestion} onClick={() => onApply(suggestion)}><Check size={16} aria-hidden="true" />Use in input</button>
-            <button type="button" className="secondary smart-create" disabled={!suggestion || !canCreate} onClick={() => onCreate(suggestion)}><ArrowUp size={16} aria-hidden="true" />{submitLabel}</button>
-          </div>
-        </div>
-      </>}
-    </section>
-  );
+}) {
+  const suggestions = suggestedPrompts(review.prompt);
+  const suggestion = suggestions.length ? suggestions[review.index % suggestions.length] : undefined;
+  const running = review.panel === "running";
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const form = card.current?.closest("form");
+    const area = form?.closest(".build");
+    if (form && area && (form.getBoundingClientRect().bottom > area.getBoundingClientRect().bottom ||
+        form.getBoundingClientRect().top < area.getBoundingClientRect().top)) {
+      const target = form.clientHeight <= area.clientHeight ? form : card.current;
+      target?.scrollIntoView({ block: "nearest" });
+    }
+  }, []);
+  return <section ref={card} id="brief-review" className="smart-review" aria-labelledby="brief-review-heading">
+    <header className="smart-review-header">
+      <Sparkles size={16} aria-hidden="true" />
+      <h2 id="brief-review-heading">{running ? "Refining your idea…" : "Suggested prompt"}</h2>
+      {!running && suggestions.length > 1 && <button type="button" className="icon-button" aria-label="Improve again"
+        title="Improve again" onClick={review.next}><RotateCcw size={15} /></button>}
+      <button type="button" className="icon-button" aria-label="Close Smart Assistant" onClick={onClose}><X size={16} /></button>
+    </header>
+    <p className="smart-review-preview" role="status" key={review.index}>
+      {running ? "Preparing a suggestion…" : suggestion ?? (review.prompt.trim().length > 3750
+        ? "Shorten your idea to leave room for suggestions within the 4,000 character limit."
+        : "Your prompt already covers the checklist. You can edit or send it as it is.")}
+    </p>
+    {!running && suggestion && <div className="smart-review-actions">
+      <CopyAction key={suggestion} text={suggestion} />
+      <button type="button" className="smart-apply" onClick={() => review.apply(suggestion)}>
+        <Check size={15} aria-hidden="true" />Use prompt
+      </button>
+    </div>}
+  </section>;
 }
