@@ -24,7 +24,7 @@ export default function DraftHistory({ drafts, onPick, onClose }: {
       if (!event.currentTarget.open) onClose();
     }}>
     <header className="account-dialog-heading">
-      <h2 id="draft-history-title">Reopen draft</h2>
+      <h2 id="draft-history-title">Draft history</h2>
       <button type="button" className="icon-button" aria-label="Close draft list" onClick={() => dialog.current?.close()}>
         <X size={18} aria-hidden="true" />
       </button>

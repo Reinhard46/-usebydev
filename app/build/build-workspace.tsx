@@ -56,7 +56,7 @@ const panelActions = [
 ] as const;
 type Panel = typeof panelActions[number]["id"];
 const helpGuides = [
-  { title: "Getting started", text: "Send a message to plan your idea in chat. To create a draft directly, choose a platform first. Reopen drafts from My projects." },
+  { title: "Getting started", text: "Send a message to plan your idea in chat. To create a draft directly, choose a platform first. Find closed drafts in Messages under Draft history." },
   { title: "Preview your project", text: "Open a web project. Switch between Desktop and Mobile or expand the preview from its toolbar." },
   { title: "Publish a website", text: "Open a web project and select Publish. Choose Publish preview to create a website link you can copy and share." },
 ];
@@ -508,9 +508,6 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   const sendToChat = chatOpen || Boolean(draftContext) || selectedTargets.length === 0;
   const activeDraft = chatOpen || hasInput;
-  const hasDraft = activeDraft || chatTurns.length > 0 || closedDrafts.length > 0;
-  const chooseDraft = !activeDraft && !chatTurns.length && closedDrafts.length > 1;
-  const draftLabel = activeDraft ? "Close draft" : hasDraft ? "Reopen draft" : "AI Chat";
   const submitLabel = sendToChat ? "Send message" : "Create draft";
   const canSubmit = Boolean(prompt.trim()) && !composerBusy;
   const activePlan = planOptions.find(({ id }) => id === planMode);
@@ -534,49 +531,36 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     setChatTurns((previous) => previous.map((item) => item === plan ? next : item));
   }
 
-  function reopenDraft(index: number) {
-    const saved = closedDrafts[index];
+  // Closing always starts fresh. Only a selection in Messages loads a saved draft.
+  function switchDraft(index?: number) {
+    const next = index === undefined ? undefined : closedDrafts[index];
+    const current: SavedDraft | undefined = chatTurns.length || hasInput ? {
+      turns: chatTurns, feedback, platforms: selectedTargets, mode: planMode,
+      context: draftContext, prompt, images: briefImages, chatOpen,
+    } : undefined;
+    setClosedDrafts((drafts) => {
+      const remaining = index === undefined ? drafts : drafts.filter((_, i) => i !== index);
+      return current ? [current, ...remaining] : remaining;
+    });
     setShowDrafts(false);
-    setClosedDrafts((drafts) => drafts.filter((_, i) => i !== index));
-    setChatTurns(saved.turns);
-    setFeedback(saved.feedback ?? {});
-    setPrompt(saved.prompt ?? saved.contextPrompt ?? "");
-    setBriefImages(saved.images ?? []);
-    setDraftContext(saved.context);
-    setSelectedTargets(saved.platforms ?? []);
-    setPlanMode(saved.mode ?? null);
-    setChatOpen(saved.chatOpen ?? true);
+    setReplyStage(undefined);
+    setChatTurns(next?.turns ?? []);
+    setFeedback(next?.feedback ?? {});
+    setPrompt(next?.prompt ?? next?.contextPrompt ?? "");
+    setBriefImages(next?.images ?? []);
+    setAttachmentError("");
+    setDraftContext(next?.context);
+    setSelectedTargets(next?.platforms ?? []);
+    setPlanMode(next?.mode ?? null);
+    setChatOpen(next?.chatOpen ?? Boolean(next));
     composer.current?.focus({ preventScroll: true });
   }
 
   function toggleDraft() {
+    if (activeDraft) return switchDraft();
     smart.close();
-    if (activeDraft) {
-      if (chatTurns.length || hasInput) {
-        const saved: SavedDraft = {
-          turns: chatTurns, feedback, platforms: selectedTargets, mode: planMode,
-          context: draftContext, prompt, images: briefImages, chatOpen,
-        };
-        setClosedDrafts((drafts) => [saved, ...drafts]);
-        setPrompt("");
-        setBriefImages([]);
-        setAttachmentError("");
-        setChatTurns([]);
-        setFeedback({});
-        setDraftContext(undefined);
-        setSelectedTargets([]);
-        setPlanMode(null);
-      }
-      setReplyStage(undefined);
-      setChatOpen(false);
-    } else if (chooseDraft) {
-      setShowDrafts(true);
-    } else if (!chatTurns.length && closedDrafts.length === 1) {
-      reopenDraft(0);
-    } else {
-      setChatOpen(true);
-      composer.current?.focus({ preventScroll: true });
-    }
+    setChatOpen(true);
+    composer.current?.focus({ preventScroll: true });
   }
 
   function preparePrompt(index: number, kind: "follow" | "restore") {
@@ -699,7 +683,15 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                   <strong>{project.name}</strong><span className="header-message-preview">{latestMessage.question}</span>
                 </Link></li>
               )}</ul>
-            </> : <p>No messages yet.</p>)}
+            </> : <p>No project messages yet.</p>)}
+            {panel === "messages" && !inSettings && closedDrafts.length > 0 && (
+              <button type="button" className="secondary" aria-haspopup="dialog" disabled={dictating || addingImages}
+                onClick={() => {
+                  headerPanelTrigger.current?.focus({ preventScroll: true });
+                  setPanel(null);
+                  setShowDrafts(true);
+                }}>Draft history</button>
+            )}
             {panel === "notifications" && <>
               {hasNotifications ? <ul className="header-panel-list notification-bell-list">
                 {projectAlerts.map((project) => <li key={project.id}>
@@ -918,11 +910,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                     <Undo2 size={15} aria-hidden="true" /><span>Undo</span>
                   </button>}
                   <button type="button" disabled={dictating || addingImages}
-                    className={hasDraft ? "draft-toggle" : "icon-button chat-toggle"}
-                    aria-label={draftLabel} aria-expanded={activeDraft || showDrafts} aria-controls={chatOpen ? "demo-chat" : hasInput ? "brief" : undefined}
-                    aria-haspopup={chooseDraft ? "dialog" : undefined} onClick={toggleDraft}>
-                    {activeDraft ? <X size={16} aria-hidden="true" /> : <Bot size={18} aria-hidden="true" />}
-                    {hasDraft && <span>{draftLabel}</span>}
+                    className={activeDraft ? "draft-toggle" : "icon-button chat-toggle"}
+                    aria-label={activeDraft ? "Close draft" : "AI Chat"} aria-expanded={activeDraft}
+                    aria-controls={chatOpen ? "demo-chat" : hasInput ? "brief" : undefined} onClick={toggleDraft}>
+                    {activeDraft ? <><X size={16} aria-hidden="true" /><span>Close draft</span></> : <Bot size={18} aria-hidden="true" />}
                   </button>
                   <MicrophoneControls onTranscript={appendBrief} onPreviewChange={setSpokenPreview} onDictationChange={setDictating} />
                   {smartRunning
@@ -931,7 +922,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                         title={dictating ? "Finish dictation first" : submitLabel} disabled={!canSubmit}><ArrowUp size={19} aria-hidden="true" /></button>}
                 </div>
               </div>
-              {showDrafts && <DraftHistory drafts={closedDrafts} onPick={reopenDraft} onClose={() => setShowDrafts(false)} />}
+              {showDrafts && <DraftHistory drafts={closedDrafts} onPick={switchDraft} onClose={() => setShowDrafts(false)} />}
               {addingImages && <p className="stack" role="status">Adding images…</p>}
               {attachmentError && <p className="import-error" role="status">{attachmentError}</p>}
             </form>
