@@ -13,15 +13,13 @@
 .workspace-profile-row input:not([type="file"]) { min-width: 0; width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); color: var(--text); font: inherit; font-weight: 400; }
 .workspace-profile-row input[readonly] { color: var(--muted); }
 .workspace-profile-row small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 400; margin-top: 4px; }
-.workspace-profile-photo-controls, .workspace-profile-photo-actions, .workspace-profile-form-actions { display: flex; align-items: center; gap: 8px; }
-.workspace-profile-photo-actions, .workspace-profile-form-actions { flex-wrap: wrap; }
+.workspace-profile-photo-controls, .workspace-profile-photo-actions { display: flex; align-items: center; gap: 8px; }
+.workspace-profile-photo-actions { flex-wrap: wrap; }
 .workspace-profile-email { grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--profile-field-width) + 5.75rem)); margin-top: 12px; }
 .workspace-profile-email-controls { display: grid; grid-template-columns: minmax(0, 1fr) 5.25rem; gap: .5rem; }
 .workspace-profile-email-controls .secondary, .workspace-profile-security .secondary { justify-content: center; background: var(--inset); }
 .workspace-profile-row.workspace-profile-security { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: 0; border-bottom: 0; }
 .workspace-profile-security .secondary { min-width: 5.25rem; }
-.workspace-profile-form-actions { justify-content: flex-end; margin: 10px 0 1rem; }
-.workspace-profile-form-actions p { margin: 0; font-size: .875rem; color: var(--muted); }
 .workspace-profile-form .workspace-profile-error { color: var(--error); }
 @media (max-width: 560px) {
   .workspace-profile-row { grid-template-columns: minmax(0, 1fr); }
