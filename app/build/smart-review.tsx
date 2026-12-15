@@ -53,22 +53,28 @@ export function useSmartReview(suspended: boolean) {
     return () => window.clearTimeout(timer);
   }, [panel]);
 
-  function pulse(duration = 1050) {
+  function pulse() {
     window.clearTimeout(idle.current);
     setTyping(true);
-    idle.current = window.setTimeout(() => setTyping(false), duration);
+    idle.current = window.setTimeout(() => setTyping(false), 850);
   }
 
-  function setPrompt(value: SetStateAction<string>) {
+  function stopPulse() {
+    window.clearTimeout(idle.current);
+    setTyping(false);
+  }
+
+  function setPrompt(value: SetStateAction<string>, fromInput = false) {
     setPanel(undefined);
     setOriginal(undefined);
     update(value);
+    if (fromInput && value) pulse();
+    else stopPulse();
   }
 
   function close() {
     setPanel(undefined);
-    setTyping(false);
-    window.clearTimeout(idle.current);
+    stopPulse();
   }
 
   function toggle() {
@@ -76,7 +82,7 @@ export function useSmartReview(suspended: boolean) {
     if (panel) return close();
     setIndex(0);
     setPanel(prompt.trim() ? "running" : "hint");
-    pulse(prompt.trim() ? 1050 : 1800);
+    pulse();
   }
 
   function replace(text: string, undo = false) {
@@ -84,12 +90,12 @@ export function useSmartReview(suspended: boolean) {
     setPanel(undefined);
     update(text);
     composer.current?.focus({ preventScroll: true });
-    pulse(1400);
+    pulse();
   }
 
   return {
-    composer, prompt, setPrompt, panel, typing, toggle, close,
-    edit: (value: string) => { setPrompt(value); pulse(); },
+    composer, prompt, setPrompt, panel, typing, toggle, close, stopPulse,
+    edit: (value: string) => setPrompt(value, true),
     undo: original === undefined ? undefined : () => replace(original, true),
     apply: (text: string) => replace(text),
     index, next: () => setIndex((i) => i + 1),

@@ -782,7 +782,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               </div>}
               <label className="sr-only" htmlFor="brief">Project description</label>
               <textarea ref={composer} id="brief" value={visibleBrief} readOnly={dictating || Boolean(spokenPreview)}
-                onChange={(event) => smart.edit(event.target.value)} maxLength={4000}
+                onChange={(event) => smart.edit(event.target.value)} onBlur={smart.stopPulse} maxLength={4000}
                 aria-describedby={smart.panel === "hint" ? "brief-hint" : undefined}
                 placeholder={smart.panel === "hint" ? "Start with a rough idea, like “a booking website for my barbershop”…"
                   : draftContext?.kind === "follow" ? "Ask a follow-up question…" : "Describe the app you want to build…"}
