@@ -186,3 +186,35 @@
   @keyframes draft-phrase { from { opacity: 0; } }
   @keyframes draft-expand { from { max-block-size: 140px; } }
 }
+
+.draft-earlier {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  margin-bottom: 4px;
+  border-radius: 7px;
+  font-size: .8125rem;
+  color: var(--muted);
+}
+.draft-earlier[aria-expanded="true"] svg { transform: rotate(180deg); }
+.draft-history ul { display: grid; gap: 6px; }
+.draft-history li { min-width: 0; }
+.draft-history li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--rail);
+  text-align: left;
+}
+.draft-history li span { font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.draft-history li small { color: var(--muted); }
+.draft-history li svg { grid-column: 2; grid-row: 1 / 3; }
+.draft-earlier:hover, .draft-history li button:hover { background: var(--selected); color: var(--text); }
+.draft-history button:focus-visible { outline: 2px solid #319cff; outline-offset: 1px; }

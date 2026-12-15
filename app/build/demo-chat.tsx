@@ -183,6 +183,19 @@ export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild
   showChecks?: boolean;
   showTimestamps?: boolean;
 }) {
+  // Fold only identical replies already present on restore. Original indices
+  // keep feedback attached, and any deliberate repeat sent now stays visible.
+  const [earlier] = useState(() => {
+    const first = turns[0];
+    if (!draft || draft.replyStage || !first || isPlanTurn(first)) return 0;
+    let count = 0;
+    for (const turn of turns.slice(1)) {
+      if (isPlanTurn(turn) || turn.question !== first.question || turn.reply !== first.reply) break;
+      count++;
+    }
+    return count;
+  });
+  const [expanded, setExpanded] = useState(false);
   const reader = useDraftReader();
   const [copyStatus, setCopyStatus] = useState("");
   const thread = useRef<HTMLDivElement>(null);
@@ -250,8 +263,15 @@ export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild
     <section id="demo-chat" className={draft ? "demo-chat build-draft" : "demo-chat"} data-reply-stage={draft?.replyStage} aria-labelledby="demo-chat-title">
       <h2 id="demo-chat-title" className="sr-only">{inProject ? "Project chat" : "Build draft"}</h2>
       {latest ? <>
+        {earlier > 0 && <button className="draft-earlier" type="button" aria-expanded={expanded} onClick={() => {
+          setExpanded(!expanded);
+          if (!expanded && thread.current) thread.current.scrollTop = 0;
+        }}>
+          <ChevronDown size={14} aria-hidden="true" />
+          {expanded ? "Hide" : "Show"} {earlier} earlier {earlier === 1 ? "message" : "messages"}
+        </button>}
         <div ref={thread} className="demo-chat-thread" role="log" aria-label="Conversation" tabIndex={0}>
-          {visibleTurns.map((turn, index) => draft ? <article key={index}>
+          {visibleTurns.map((turn, index) => !expanded && index < earlier ? null : draft ? <article key={index}>
             <DraftMessage index={index} actions={draft} reader={reader} question={turn.question}
               pending={waiting && turn === latest ? (isPlanTurn(turn) ? "Preparing your plan" : "Replying") : undefined}
               reply={isPlanTurn(turn) ? formatPlan(turn, showChecks) : turn.reply}
