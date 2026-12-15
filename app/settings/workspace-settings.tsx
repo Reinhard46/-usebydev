@@ -5,7 +5,7 @@ import { ArrowDown, Clock, CornerDownLeft, ShieldCheck, Volume2 } from "lucide-r
 import { readImage } from "../build/brief-images";
 import { TwoFactorDialog } from "./account-security-settings";
 import type { ChatPreferences } from "./chat-preferences";
-import { normaliseProfile, profileErrors, shorterUsername, suggestUsername } from "./profile-details";
+import { hasFullNameUsername, normaliseProfile, profileErrors, suggestUsername } from "./profile-details";
 import { UsernameTakenError, useUsernameAvailability } from "./use-workspace-profile";
 import type { WorkspaceProfileState } from "./use-workspace-profile";
 import type { ProfileDetails, ProfileErrors, ProfileSnapshot } from "./profile-details";
@@ -84,17 +84,20 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
   const [saved, setSaved] = useState<number>();
   const base = draft?.base ?? current;
   const raw = draft?.details ?? current.details;
-  // Preview a missing handle without making an untouched form dirty. A custom handle always wins.
-  const suggesting = !base.details.username && !draft?.usernameEdited;
-  const values = suggesting ? { ...raw, username: suggestUsername(raw) } : raw;
   const normalised = normaliseProfile(raw);
   const changed = !sameProfile(normalised, current.details);
   const conflict = base.revision !== current.revision;
-  const username = suggesting ? values.username : normalised.username;
+  // Preview the first name directly. Editing only a photo or email must keep the saved handle.
+  const nameChanged = normalised.firstName !== base.details.firstName || normalised.lastName !== base.details.lastName;
+  const canShorten = (!changed || nameChanged) && saved !== base.revision && hasFullNameUsername(base.details);
+  const suggesting = !draft?.usernameEdited && (!base.details.username || canShorten);
+  const suggestion = suggesting ? suggestUsername(raw) : "";
+  const suggested = Boolean(suggestion && suggestion !== base.details.username);
+  const values = suggested ? { ...raw, username: suggestion } : raw;
+  const username = suggested ? suggestion : normalised.username;
   const { result, recheckAfterConflict } = useUsernameAvailability(username === current.details.username ? "" : username);
   const taken = result?.available === false;
-  const suggested = suggesting && Boolean(username);
-  const alternative = taken ? result.suggestion : !changed ? shorterUsername(current.details) : "";
+  const alternative = taken ? result.suggestion : "";
   const canSave = !readingPhoto && !saving && !conflict && !errors.photo;
 
   // Keep raw input while typing, but let a newer save replace an equivalent or reverted draft.
@@ -128,13 +131,13 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
     const details = { ...values };
     for (const key of textFields) details[key] = input(key).value;
     const usernameEdited = Boolean(draft?.usernameEdited) || details.username !== values.username;
-    if (suggesting && !usernameEdited) details.username = suggestUsername(details);
+    if (suggesting && !usernameEdited) details.username = suggestUsername(details) || base.details.username;
     const next = normaliseProfile(details);
     if (sameProfile(next, current.details)) {
       reset();
       return;
     }
-    setDraft({ base, details: suggesting && !usernameEdited ? { ...details, username: "" } : details, usernameEdited });
+    setDraft({ base, details: suggesting && !usernameEdited ? { ...details, username: base.details.username } : details, usernameEdited });
     setSaved(undefined);
     setFailure("");
     const issues = profileErrors(next);
@@ -234,6 +237,8 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
                 onClick={() => edit("username", alternative)}>Use @{alternative}</button></>}
               {suggested && !changed && !taken && <> <button type="submit" className="workspace-username-action"
                 disabled={!canSave}>Save username</button></>}
+              {suggested && base.details.username && <> <button type="button" className="workspace-username-action"
+                disabled={saving} onClick={() => edit("username", base.details.username)}>Keep current</button></>}
             </small>
           </div>
           <div className="workspace-username-field">
@@ -265,7 +270,8 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
           {conflict ? <p role="alert">Your profile changed elsewhere. Discard your draft to load the latest version.</p>
             : failure ? <p className="workspace-profile-error" role="alert">{failure}</p>
             : saved === current.revision ? <p role="status">Profile saved.</p>
-            : changed && <p role="status">Unsaved changes</p>}
+            : changed && <p role="status">{suggested && base.details.username
+              ? "Saving will also change your username." : "Unsaved changes"}</p>}
           {changed && <>
             <button type="button" className="secondary" disabled={saving || readingPhoto} onClick={reset}>Discard changes</button>
             <button type="submit" className="secondary" disabled={!canSave || taken}>

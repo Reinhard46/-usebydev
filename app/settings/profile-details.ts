@@ -6,21 +6,24 @@ export type ProfileErrors = Partial<Record<keyof ProfileDetails, string>>;
 export const usernamePattern = /^[a-z0-9_-]{3,30}$/;
 
 function usernameSlug(name: string) {
-  const slug = name.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
+  return name.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
     .replace(/[^a-z0-9]+/g, "_").slice(0, 30).replace(/^_|_$/g, "");
-  return slug && slug.length < 3 ? slug + "_dev" : slug;
 }
 
 export function suggestUsername({ firstName }: ProfileDetails) {
-  return firstName.includes("@") ? "" : usernameSlug(firstName);
+  const slug = firstName.includes("@") ? "" : usernameSlug(firstName);
+  return slug && slug.length < 3 ? slug + "_dev" : slug;
 }
 
-// Offer a shortcut for the old first_last format without replacing a saved username.
-export function shorterUsername(profile: ProfileDetails) {
-  const { firstName, lastName, username } = profile;
-  if (!username || !lastName || username !== usernameSlug(firstName + " " + lastName)) return "";
-  const shorter = suggestUsername(profile);
-  return shorter === username ? "" : shorter;
+export function hasFullNameUsername({ firstName, lastName, username }: ProfileDetails) {
+  if (!username || !lastName || firstName.includes("@") || lastName.includes("@")) return false;
+  const first = usernameSlug(firstName);
+  const last = usernameSlug(lastName);
+  if (!first || !last || username === first) return false;
+  if (username === usernameSlug(firstName + " " + lastName)) return true;
+
+  // Older suggestions could be saved before the last letter of the first name was entered.
+  return first.length >= 4 && username === first.slice(0, -1) + "_" + last;
 }
 
 export function normaliseProfile(details: ProfileDetails): ProfileDetails {
