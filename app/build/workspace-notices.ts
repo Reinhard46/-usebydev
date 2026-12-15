@@ -1,3 +1,5 @@
+import { useAccountSession } from "../auth/client";
+import { historyKey, validNotices } from "../settings/notification-history";
 import { inQuietHours, notificationPreferences } from "../settings/notification-preferences";
 import type { NotificationPreferences, NoticeTopic, WorkspaceNotice } from "../settings/notification-preferences";
 
@@ -5,15 +7,11 @@ export const workspaceNoticeChange = "usebydev-notice-change";
 const storagePrefix = "usebydev.notifications.";
 let audio: AudioContext | undefined;
 
-function activeScope() {
-  return sessionStorage.getItem(storagePrefix + "scope") || localStorage.getItem(storagePrefix + "scope") || "browser";
-}
-
-export function noticeScope(scope: string) {
-  try {
-    sessionStorage.setItem(storagePrefix + "scope", scope);
-    localStorage.setItem(storagePrefix + "scope", scope);
-  } catch { /* Use browser defaults. */ }
+export function useNotificationIdentity() {
+  const session = useAccountSession();
+  const userId = session.data?.user.id;
+  const scope = session.error || (session.isPending && !userId) ? undefined : userId ?? "browser";
+  return { scope, userId, session };
 }
 
 export function readNotices<T>(key: string, fallback: T): T {
@@ -27,9 +25,10 @@ export function writeNotices(key: string, value: unknown) {
   localStorage.setItem(storagePrefix + key, JSON.stringify(value));
 }
 
-export function playWorkspaceTone(kind: "sound" | "generationSound", settings?: NotificationPreferences, topic?: NoticeTopic) {
+export function playWorkspaceTone(kind: "sound" | "generationSound", settings?: NotificationPreferences, topic?: NoticeTopic, scope?: string) {
   try {
-    const preferences = settings ?? notificationPreferences(readNotices("preferences." + activeScope(), {}));
+    if (!settings && !scope) return;
+    const preferences = settings ?? notificationPreferences(readNotices("preferences." + scope, {}));
     if (!preferences[kind] || inQuietHours(preferences) ||
       (kind === "sound" && (!preferences.inApp || (topic && !preferences[topic])))) return;
     audio ??= new AudioContext();
@@ -51,13 +50,16 @@ export function playWorkspaceTone(kind: "sound" | "generationSound", settings?: 
   }
 }
 
-export function addWorkspaceNotice(notice: Omit<WorkspaceNotice, "id">, tone: "sound" | "generationSound" = "sound") {
+export function addWorkspaceNotice(scope: string | undefined, notice: Omit<WorkspaceNotice, "id">, tone: "sound" | "generationSound" = "sound") {
+  if (!scope) return;
   try {
-    const notices = readNotices<WorkspaceNotice[]>("activity.browser", []);
-    writeNotices("activity.browser", [{ ...notice, id: crypto.randomUUID() }, ...notices].slice(0, 30));
+    const key = historyKey(scope);
+    const notices = validNotices(readNotices(key, []));
+    const next = { ...notice, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+    writeNotices(key, [next, ...notices].slice(0, 30));
     window.dispatchEvent(new Event(workspaceNoticeChange));
-    playWorkspaceTone(tone, undefined, notice.topic);
+    playWorkspaceTone(tone, undefined, notice.topic, scope);
   } catch {
-    // Workspace actions still complete if browser storage is unavailable.
+    // The project action still succeeds if browser storage is unavailable.
   }
 }

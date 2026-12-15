@@ -36,7 +36,7 @@ import { useProjectChatPreferences } from "../../settings/chat-preferences";
 import { isSettingsPage } from "../../settings/settings-pages";
 import type { SettingsPage } from "../../settings/settings-pages";
 import ProjectSplit from "./project-split";
-import { addWorkspaceNotice } from "../../build/workspace-notices";
+import { useNotificationIdentity, addWorkspaceNotice } from "../../build/workspace-notices";
 import ProjectTeam from "./project-team";
 import ProjectToolsPanel, { GitHubMark, ToolButton } from "./project-tools";
 import type { ProjectTool } from "./project-tools";
@@ -156,6 +156,7 @@ export default function ProjectPage() {
   const awaitingDetails = choosingIssue || clarifyingColors || waitingForIssueDetails;
   const pending = !awaitingDetails && lastPlanOrRequest && !isPlanTurn(lastPlanOrRequest) && !asksAboutProjectIssue(lastPlanOrRequest.question)
     && !asksAboutProjectColors(lastPlanOrRequest.question) ? lastPlanOrRequest : undefined;
+  const { scope: noticeScope } = useNotificationIdentity();
   const appearanceSettings = useAppearance();
   const { appearance } = appearanceSettings;
   const { preferences, changePreference, playReplySound } = useProjectChatPreferences();
@@ -866,7 +867,7 @@ export default function ProjectPage() {
     setWorkspaceView("activity");
     resetPreview();
     const { id, name } = currentProject();
-    addWorkspaceNotice({ topic: "projects", title: "Build preview ready", detail: name, projectId: id }, "generationSound");
+    addWorkspaceNotice(noticeScope, { topic: "projects", title: "Build preview ready", detail: name, projectId: id }, "generationSound");
     setStatus("Plan applied to the preview.");
   }
 

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useAccountSession } from "../auth/client";
-import { noticeScope, playWorkspaceTone, readNotices, workspaceNoticeChange, writeNotices } from "../build/workspace-notices";
+import { playWorkspaceTone, readNotices, useNotificationIdentity, workspaceNoticeChange, writeNotices } from "../build/workspace-notices";
+import { loadPublishNotifications, publishNotificationsKey, setPublishNotification } from "../build/publish-notifications";
+import { historyKey, latestNotices, validNotices } from "./notification-history";
 import { notificationDefaults, notificationPreferences } from "./notification-preferences";
 import type { NotificationPreferences, PreferenceKey, WorkspaceNotice } from "./notification-preferences";
 
@@ -18,12 +19,10 @@ function showPendingPreferences(saved: PreferenceSnapshot, changes: Set<Preferen
 }
 
 export function useWorkspaceNotifications() {
-  const session = useAccountSession();
-  const userId = session.data?.user.id;
-  const scope = userId ?? "browser";
+  const { scope, userId, session } = useNotificationIdentity();
   const [snapshot, setSnapshot] = useState<PreferenceSnapshot>();
   const [feed, setFeed] = useState<{ scope: string; notices: WorkspaceNotice[] }>();
-  const [local, setLocal] = useState<{ scope: string; notices: WorkspaceNotice[]; dismissed: string[] }>();
+  const [local, setLocal] = useState<{ scope: string; notices: WorkspaceNotice[]; publish: string[] }>();
   const [feedback, setFeedback] = useState("");
   const [failure, setFailure] = useState("");
   const [loadingError, setLoadingError] = useState(false);
@@ -33,84 +32,131 @@ export function useWorkspaceNotifications() {
   const pending = useRef(new Set<PreferenceChange>());
   const saveQueue = useRef(Promise.resolve(false));
   const version = useRef(0);
-  const lastAccountNotice = useRef<{ scope: string; id?: string } | undefined>(undefined);
+  const previousFeed = useRef<{ scope: string; ids: Set<string> } | undefined>(undefined);
   const identity = useRef(scope);
+  const hasQuietZone = useRef(false);
 
-  const preferences = snapshot?.scope === scope ? snapshot.preferences : notificationDefaults;
+  const ready = !!scope && snapshot?.scope === scope;
+  const preferences = ready ? snapshot.preferences : notificationDefaults;
 
   useEffect(() => {
     identity.current = scope;
-    if (session.isPending && !userId) return;
-    noticeScope(scope);
+    hasQuietZone.current = false;
+    savedPreferences.current = undefined;
+    previousFeed.current = undefined;
+    setSnapshot(undefined);
+    setFeed(undefined);
+    setLoadingError(false);
+    setFailure("");
+    setFeedback("");
+    if (!scope) return;
+    const owner = scope;
 
     function readLocal() {
       setLocal({
-        scope,
-        notices: readNotices("activity.browser", []),
-        dismissed: readNotices("dismissed." + scope, []),
+        scope: owner,
+        notices: validNotices(readNotices(historyKey(owner), [])),
+        publish: loadPublishNotifications(owner),
       });
       if (!userId) {
-        const saved = { scope, preferences: notificationPreferences(readNotices("preferences." + scope, {})) };
+        const stored = readNotices<Partial<NotificationPreferences>>("preferences." + owner, {});
+        hasQuietZone.current = typeof stored.quietZone === "string";
+        const saved = { scope: owner, preferences: notificationPreferences(stored) };
         savedPreferences.current = saved;
         setSnapshot(showPendingPreferences(saved, pending.current));
       }
     }
+
+    function onStorage(event: StorageEvent) {
+      if (event.key === null || event.key === publishNotificationsKey(owner)
+        || event.key === "usebydev.notifications." + historyKey(owner)
+        || event.key === "usebydev.notifications.preferences." + owner) readLocal();
+    }
+
     readLocal();
     window.addEventListener(workspaceNoticeChange, readLocal);
-    window.addEventListener("storage", readLocal);
+    window.addEventListener("storage", onStorage);
     return () => {
+      identity.current = undefined;
       window.removeEventListener(workspaceNoticeChange, readLocal);
-      window.removeEventListener("storage", readLocal);
+      window.removeEventListener("storage", onStorage);
     };
-  }, [scope, session.isPending, userId]);
+  }, [scope, userId]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !scope) return;
+    const owner = userId;
     const controller = new AbortController();
-    let requesting = false;
+    let reading = false;
+    let requested = false;
     async function refresh() {
-      if (requesting || document.hidden) return;
-      requesting = true;
+      if (controller.signal.aborted || document.hidden) return;
+      if (reading) {
+        requested = true;
+        return;
+      }
+      reading = true;
       const readVersion = version.current;
       try {
         const response = await fetch("/api/auth/workspace-notifications", { signal: controller.signal, cache: "no-store" });
-        if (!response.ok) throw new Error("Notifications could not be loaded.");
-        const next = await response.json() as { preferences: NotificationPreferences; notices: WorkspaceNotice[] };
+        if (!response.ok) throw new Error();
+        const next = await response.json();
         if (controller.signal.aborted) return;
+        if (next?.accountId !== owner || !next.preferences || !Array.isArray(next.notices)) throw new Error();
         const saved = notificationPreferences(next.preferences);
-        if (!pending.current.size && readVersion === version.current) {
-          const confirmed = { scope, preferences: saved };
-          savedPreferences.current = confirmed;
-          setSnapshot(confirmed);
-          try { writeNotices("preferences." + scope, saved); } catch { /* Account settings are saved on the server. */ }
-          const last = lastAccountNotice.current;
-          const first = next.notices[0];
-          if (first && last?.scope === scope && first.id !== last.id && saved[first.topic]) playWorkspaceTone("sound", saved);
+        const notices = validNotices(next.notices);
+        if (readVersion !== version.current) return;
+        if (!pending.current.size) {
+          hasQuietZone.current = next.hasQuietZone === true;
+          const current = { scope: owner, preferences: saved };
+          savedPreferences.current = current;
+          setSnapshot(current);
+          try { writeNotices("preferences." + owner, saved); } catch { /* Server preferences are authoritative. */ }
+          const last = previousFeed.current;
+          const first = notices[0];
+          if (first && last?.scope === owner && !last.ids.has(first.id) && saved[first.topic]) {
+            playWorkspaceTone("sound", saved);
+          }
         }
-        lastAccountNotice.current = { scope, id: next.notices[0]?.id };
-        setFeed({ scope, notices: next.notices });
+        previousFeed.current = { scope: owner, ids: new Set(notices.map((notice) => notice.id)) };
+        setFeed({ scope: owner, notices });
         setLoadingError(false);
       } catch {
         if (!controller.signal.aborted) setLoadingError(true);
       } finally {
-        requesting = false;
+        reading = false;
+        if (requested) {
+          requested = false;
+          void refresh();
+        }
       }
+    }
+    function changed(event: StorageEvent) {
+      if (event.key === "usebydev.notifications.refresh." + owner) void refresh();
     }
     void refresh();
     const timer = window.setInterval(() => void refresh(), 30000);
     window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("storage", changed);
     return () => {
       controller.abort();
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("storage", changed);
     };
   }, [userId, scope, retry]);
 
+  function signalRefresh(owner: string) {
+    try { writeNotices("refresh." + owner, crypto.randomUUID()); } catch { /* Other tabs also poll. */ }
+  }
+
   async function save<Key extends PreferenceKey>(key: Key, value: NotificationPreferences[Key]) {
     const saved = savedPreferences.current;
-    if (saved?.scope !== scope) return false;
+    if (!scope || saved?.scope !== scope) return false;
     const patch: Partial<NotificationPreferences> = { [key]: value };
-    if (key === "quiet" && value) patch.quietZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (key === "quiet" && value && !hasQuietZone.current) patch.quietZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const change = { scope, patch };
     pending.current.add(change);
     version.current++;
@@ -127,13 +173,16 @@ export function useWorkspaceNotifications() {
         if (identity.current !== scope || confirmed?.scope !== scope) return false;
         if (userId) {
           const response = await fetch("/api/auth/workspace-notifications/preferences", {
-            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch),
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountId: userId, changes: patch }),
           });
-          if (!response.ok) throw new Error("Preference not saved.");
+          if (!response.ok || (await response.json()).status !== true) throw new Error();
+          signalRefresh(userId);
         }
         const updated = { ...confirmed.preferences, ...patch };
-        try { writeNotices("preferences." + scope, updated); } catch (error) { if (!userId) throw error; }
+        const cached = { ...updated, quietZone: patch.quietZone || (hasQuietZone.current ? updated.quietZone : undefined) };
+        try { writeNotices("preferences." + scope, cached); } catch (error) { if (!userId) throw error; }
         if (identity.current !== scope) return false;
+        if (patch.quietZone) hasQuietZone.current = true;
         savedPreferences.current = { scope, preferences: updated };
         if (typeof value !== "boolean") setFeedback("Notification preferences saved.");
         return true;
@@ -153,28 +202,57 @@ export function useWorkspaceNotifications() {
     return saveQueue.current;
   }
 
-  function dismiss(id: string) {
-    const previous = local?.scope === scope ? local : { scope, notices: [], dismissed: [] };
-    const next = { ...previous, dismissed: [id, ...previous.dismissed.filter((item) => item !== id)].slice(0, 200) };
+  function dismissPublish(id: string) {
+    if (!setPublishNotification(scope, id, false)) {
+      setFailure("Could not dismiss this publishing alert. Try again.");
+      return false;
+    }
+    setFailure("");
+    return true;
+  }
+
+  async function dismiss(id: string) {
+    if (!scope) return false;
     try {
-      writeNotices("dismissed." + scope, next.dismissed);
-      setLocal(next);
-      window.dispatchEvent(new Event(workspaceNoticeChange));
+      if (local?.scope === scope && local.notices.some((notice) => notice.id === id)) {
+        const key = historyKey(scope);
+        writeNotices(key, validNotices(readNotices(key, [])).filter((notice) => notice.id !== id));
+        window.dispatchEvent(new Event(workspaceNoticeChange));
+      } else if (userId && feed?.scope === scope) {
+        const response = await fetch("/api/auth/workspace-notifications/dismiss", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: userId, id }),
+        });
+        if (!response.ok || (await response.json()).status !== true) throw new Error();
+        if (identity.current !== scope) return false;
+        version.current++;
+        setFeed((current) => current?.scope === scope
+          ? { scope, notices: current.notices.filter((notice) => notice.id !== id) } : current);
+        signalRefresh(scope);
+      } else return false;
+      setFailure("");
+      return true;
     } catch {
-      setFailure("This notification couldn’t be dismissed. Try again.");
+      if (identity.current === scope) setFailure("Could not dismiss this notification. Try again.");
+      return false;
     }
   }
 
-  const localNotices = local?.scope === scope ? local : undefined;
-  const accountNotices = feed?.scope === scope ? feed.notices : [];
-  const notices = preferences.inApp
-    ? [...(localNotices?.notices ?? []), ...accountNotices].filter(({ id, topic }) =>
-      preferences[topic] && !localNotices?.dismissed.includes(id))
+  const currentLocal = scope && local?.scope === scope ? local : undefined;
+  const accountNotices = scope && feed?.scope === scope ? feed.notices : [];
+  const notices = ready && preferences.inApp
+    ? latestNotices(currentLocal?.notices ?? [], accountNotices).filter(({ topic }) => preferences[topic])
     : [];
 
   return {
-    preferences, notices, busy, feedback, failure, loadingError: Boolean(userId && loadingError),
-    ready: snapshot?.scope === scope, save, dismiss, retry: () => setRetry((value) => value + 1),
+    scope, preferences, notices, busy, feedback, failure, ready, save, dismiss, dismissPublish,
+    publishAlerts: ready ? currentLocal?.publish ?? [] : [],
+    loadingError: !!session.error || (!!userId && loadingError),
+    sessionError: !!session.error,
+    retry: () => {
+      if (session.error) void session.refetch();
+      else setRetry((value) => value + 1);
+    },
   };
 }
 

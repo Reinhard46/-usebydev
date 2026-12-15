@@ -1,23 +1,26 @@
-export const publishNotificationsKey = "usebydev.publish-notifications.v1";
-const notificationLimit = 10;
+import { workspaceNoticeChange } from "./workspace-notices";
 
-export function loadPublishNotifications(): string[] {
+export const publishNotificationsKey = (scope: string) => "usebydev.publish-notifications.v2." + scope;
+
+export function loadPublishNotifications(scope: string): string[] {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(publishNotificationsKey) ?? "[]");
-    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : [];
+    const saved: unknown = JSON.parse(localStorage.getItem(publishNotificationsKey(scope)) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string").slice(0, 10) : [];
   } catch {
     return [];
   }
 }
 
-export function setPublishNotification(projectId: string, failed: boolean) {
-  const remaining = loadPublishNotifications().filter((id) => id !== projectId);
-  const next = failed ? [projectId, ...remaining].slice(0, notificationLimit) : remaining;
+export function setPublishNotification(scope: string | undefined, projectId: string, failed: boolean) {
+  if (!scope) return false;
+  const remaining = loadPublishNotifications(scope).filter((id) => id !== projectId);
+  const next = failed ? [projectId, ...remaining].slice(0, 10) : remaining;
   try {
-    if (next.length) localStorage.setItem(publishNotificationsKey, JSON.stringify(next));
-    else localStorage.removeItem(publishNotificationsKey);
-    return next;
+    if (next.length) localStorage.setItem(publishNotificationsKey(scope), JSON.stringify(next));
+    else localStorage.removeItem(publishNotificationsKey(scope));
+    window.dispatchEvent(new Event(workspaceNoticeChange));
+    return true;
   } catch {
-    return loadPublishNotifications();
+    return false;
   }
 }

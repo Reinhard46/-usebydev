@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ExternalLink, X } from "lucide-react";
 import { loadProjects, projectPlatforms, saveProject } from "../build/project-data";
 import type { Project } from "../build/project-data";
-import { addWorkspaceNotice } from "../build/workspace-notices";
+import { useNotificationIdentity, addWorkspaceNotice } from "../build/workspace-notices";
 import { GitHubMark } from "../github/mark";
 import { githubRepository } from "../github/repository-url";
 import AppSelect from "../ui/app-select";
@@ -94,6 +94,7 @@ export default function SourceControlSettings({ projects, currentProjectId, onPr
   currentProjectId?: string;
   onProjectsChange: (projects: Project[]) => void;
 }) {
+  const { scope: noticeScope } = useNotificationIdentity();
   const [projectId, setProjectId] = useState<string>();
   const [dialog, setDialog] = useState<{ projectId: string; browse?: boolean; result?: string }>();
   const [feedback, setFeedback] = useState("");
@@ -140,7 +141,7 @@ export default function SourceControlSettings({ projects, currentProjectId, onPr
     onProjectsChange(saved.projects);
     setTemporaryLinks((previous) => saved.persisted ? new Set() : new Set([...previous, projectId]));
     const title = repository ? "Repository link saved" : "Repository link removed";
-    if (saved.persisted) addWorkspaceNotice({ topic: "connectors", title, detail: project.name, projectId });
+    if (saved.persisted) addWorkspaceNotice(noticeScope, { topic: "connectors", title, detail: project.name, projectId });
     setFeedback(saved.persisted ? `${title}.` : `${title} for this visit only.`);
     return true;
   }

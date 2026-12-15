@@ -18,6 +18,7 @@ export type WorkspaceNotice = {
   detail?: string;
   projectId?: string;
   ticketId?: string;
+  createdAt?: string;
 };
 
 export function notificationPreferences(input: unknown): NotificationPreferences {

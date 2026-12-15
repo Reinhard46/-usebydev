@@ -102,7 +102,7 @@ export default function BillingSettings({ projects, notifications, onOpenSection
     <section className="appearance-card notification-card notification-settings" aria-labelledby="billing-notifications-title"
       data-preferences-ready={ready} aria-busy={busy}>
       <h2 id="billing-notifications-title">Billing notifications</h2>
-      <p>Save your notification preferences for future invoices and plan changes.</p>
+      <p>Billing service not connected. You can save preferences for future billing alerts.</p>
       <SettingSwitch label="In-app alerts" icon={Bell} checked={preferences.billing}
         onChange={ready ? value => void save("billing", value) : undefined} />
       <SettingSwitch label="Email alerts" icon={Mail} checked={preferences.emailBilling}

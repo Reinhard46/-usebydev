@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import { loadProjects, saveProject } from "../../../build/project-data";
 import type { GitHubRepository } from "../../../github/repositories";
-import { addWorkspaceNotice } from "../../../build/workspace-notices";
+import { useNotificationIdentity, addWorkspaceNotice } from "../../../build/workspace-notices";
 import AppSelect from "../../../ui/app-select";
 
 export default function RepositoryPicker({ projectId, repositories }: { projectId: string; repositories: GitHubRepository[] }) {
+  const { scope: noticeScope } = useNotificationIdentity();
   const [selected, setSelected] = useState("");
   const [projectName, setProjectName] = useState<string | null>();
   const [feedback, setFeedback] = useState("");
@@ -27,7 +28,7 @@ export default function RepositoryPicker({ projectId, repositories }: { projectI
     }
     const { persisted } = saveProject({ ...project, repository: repo.url });
     if (persisted) {
-      addWorkspaceNotice({ topic: "connectors", title: "GitHub repository linked", detail: project.name, projectId });
+      addWorkspaceNotice(noticeScope, { topic: "connectors", title: "GitHub repository linked", detail: project.name, projectId });
       setLinked(true);
       setFeedback(`Linked ${repo.name}. Your project tab is ready.`);
     } else {

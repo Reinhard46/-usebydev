@@ -40,7 +40,6 @@ import { ensureProjectWorkspace } from "./project-workspace";
 import { addWorkspaceNotice } from "./workspace-notices";
 import { useWorkspaceNotifications } from "../settings/use-workspace-notifications";
 import { workspaceNoticeDetail, workspaceNoticeLink } from "../settings/notification-settings";
-import { loadPublishNotifications, publishNotificationsKey, setPublishNotification } from "./publish-notifications";
 import WorkspaceNavigation from "./workspace-navigation";
 import {
   Activity, ArrowLeft, ArrowRight, ArrowUp, Bell, BookOpen, Bot, Camera, Check, ChevronRight, CircleHelp, CodeXml, CreditCard,
@@ -136,7 +135,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const settingsPage = onReturnToProject ? projectSettingsPage : isSettingsPage(routeSection) ? routeSection : undefined;
   const [panel, setPanel] = useState<Panel | null>(null);
   const notifications = useWorkspaceNotifications();
-  const [publishNotifications, setPublishNotifications] = useState<string[]>([]);
+  const publishNotifications = notifications.publishAlerts;
   const profile = useWorkspaceProfile(settingsPage === "profile" || settingsPage === "security");
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobileSidebar, setMobileSidebar] = useState(false);
@@ -189,10 +188,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     }
     function handleStorage(event: StorageEvent) {
       if (event.key === projectStorageKey || event.key === null) refreshProjects();
-      if (event.key === publishNotificationsKey || event.key === null) setPublishNotifications(loadPublishNotifications());
     }
     refreshProjects();
-    setPublishNotifications(loadPublishNotifications());
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
   }, []);
@@ -459,7 +456,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       }
     }
     setProjects(saved.projects);
-    addWorkspaceNotice({ topic: "projects", title: "Project draft created", detail: project.name, projectId: project.id }, "generationSound");
+    addWorkspaceNotice(notifications.scope, { topic: "projects", title: "Project draft created", detail: project.name, projectId: project.id }, "generationSound");
     router.push(`/projects/${encodeURIComponent(project.id)}`);
     setChatOpen(false);
     setBriefImages([]);
@@ -696,7 +693,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                   <Link href={`/projects/${encodeURIComponent(project.id)}`}><strong>Publishing needs attention</strong><span>{project.name}</span></Link>
                   <button type="button" className="icon-button" aria-label={`Dismiss publishing alert for ${project.name}`} onClick={() => {
                     headerPanel.current?.focus({ preventScroll: true });
-                    setPublishNotifications(setPublishNotification(project.id, false));
+                    notifications.dismissPublish(project.id);
                   }}><X size={15} aria-hidden="true" /></button>
                 </li>)}
                 {notifications.notices.map((notice) => <li key={notice.id}>
@@ -723,7 +720,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           : settingsPage === "deployment" ? <DeploymentSettings />
           : settingsPage ? <AdditionalWorkspaceSettings key={settingsPage} section={settingsPage} profile={profile} projects={loadedProjects}
             currentProjectId={settingsProjectId} onManageGitHub={onManageGitHub}
-            notificationSettings={notifications} notificationIds={publishNotifications} onDismissNotification={(id) => setPublishNotifications(setPublishNotification(id, false))}
+            notificationSettings={notifications} notificationIds={publishNotifications} onDismissNotification={notifications.dismissPublish}
             onOpenSection={openSettingsPage} onProjectsChange={setProjects} />
           : <main className="build" aria-label="Build content" tabIndex={0}>
           <div className="build-entry">

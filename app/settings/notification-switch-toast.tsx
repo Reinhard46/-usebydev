@@ -49,7 +49,7 @@ export default function NotificationSwitchToast({ confirmation, onDismiss, autoD
       dismiss();
     }}>
     <Check size={17} aria-hidden="true" />
-    <span className="notification-switch-toast-message" title={label}>{label && <span className="sr-only">{label}: </span>}{message}</span>
+    <span className="notification-switch-toast-message" title={label}>{label && <span>{label} </span>}{label ? message.toLowerCase() : message}</span>
     <button type="button" className="icon-button" aria-label={copyLabel} title={copyLabel} onClick={() => void copy()}>
       {copied === "success" ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
     </button>

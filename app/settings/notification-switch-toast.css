@@ -28,3 +28,6 @@
 }
 .notification-switch-toast-message { padding-inline-start: 4px; }
 .notification-switch-toast .icon-button { width: 29px; height: 29px; border-radius: 6px; }
+
+.notification-switch-toast-message { overflow-wrap: anywhere; }
+.notification-switch-toast-message > span { font-weight: 650; }

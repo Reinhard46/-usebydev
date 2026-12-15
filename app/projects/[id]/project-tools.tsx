@@ -9,7 +9,7 @@ import { githubRepository } from "../../github/repository-url";
 import { DemoPlanSections } from "../../build/demo-chat";
 import { downloadJson, downloadProject, loadProjects, workspaceSteps } from "../../build/project-data";
 import type { Project, ProjectWorkspace } from "../../build/project-data";
-import { addWorkspaceNotice, playWorkspaceTone } from "../../build/workspace-notices";
+import { useNotificationIdentity, addWorkspaceNotice, playWorkspaceTone } from "../../build/workspace-notices";
 import { setPublishNotification } from "../../build/publish-notifications";
 import WorkspaceNavigation from "../../build/workspace-navigation";
 import type { SiteContent } from "../site-content";
@@ -91,6 +91,7 @@ type Props = {
 };
 
 export default function ProjectToolsPanel({ tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist }: Props) {
+  const { scope: noticeScope } = useNotificationIdentity();
   const repositoryField = useRef<HTMLInputElement>(null);
   const shareField = useRef<HTMLInputElement>(null);
   const shareQrDialog = useRef<HTMLDialogElement>(null);
@@ -232,25 +233,25 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
       const snapshot = project.websiteCode || favicon ? { site, files: project.websiteCode, favicon } : site;
       const response = await fetch("/api/published", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(snapshot) });
       if (response.status === 401) {
-        setPublishNotification(project.id, true);
-        playWorkspaceTone("sound", undefined, "projects");
+        setPublishNotification(noticeScope, project.id, true);
+        playWorkspaceTone("sound", undefined, "projects", noticeScope);
         setNeedsPublishingAccess(true);
         setFeedback("Sign in as the platform owner to publish.");
         return;
       }
       const result = await response.json();
       if (!response.ok || typeof result.id !== "string" || !/^[a-f0-9]{32}$/.test(result.id)) {
-        setPublishNotification(project.id, true);
-        playWorkspaceTone("sound", undefined, "projects");
+        setPublishNotification(noticeScope, project.id, true);
+        playWorkspaceTone("sound", undefined, "projects", noticeScope);
         setFeedback(typeof result.error === "string" ? result.error : "Publishing failed. Please try again.");
         return;
       }
       onUpdate({ publishedSite: result.id });
-      setPublishNotification(project.id, false);
-      addWorkspaceNotice({ topic: "projects", title: "Website published", detail: project.name, projectId: project.id });
+      setPublishNotification(noticeScope, project.id, false);
+      addWorkspaceNotice(noticeScope, { topic: "projects", title: "Website published", detail: project.name, projectId: project.id });
       setFeedback("Website published.");
     } catch {
-      setPublishNotification(project.id, true);
+      setPublishNotification(noticeScope, project.id, true);
       setFeedback("The publishing server could not be reached. Please try again.");
     } finally {
       publishingRequest.current = false;
@@ -267,14 +268,14 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
     }
     const saved = onUpdate({ repository: value });
     setRepository(value);
-    if (saved) addWorkspaceNotice({ topic: "connectors", title: "GitHub repository linked", detail: project.name, projectId: project.id });
+    if (saved) addWorkspaceNotice(noticeScope, { topic: "connectors", title: "GitHub repository linked", detail: project.name, projectId: project.id });
     setFeedback(saved ? "Repository link saved." : "Repository link saved for this visit.");
   }
 
   function removeRepository() {
     repositoryField.current?.focus({ preventScroll: true });
     const saved = onUpdate({ repository: undefined });
-    if (saved) addWorkspaceNotice({ topic: "connectors", title: "GitHub repository link removed", detail: project.name, projectId: project.id });
+    if (saved) addWorkspaceNotice(noticeScope, { topic: "connectors", title: "GitHub repository link removed", detail: project.name, projectId: project.id });
     setRepository("");
     setFeedback(saved ? "Repository link removed." : "Repository link removed for this visit.");
   }
