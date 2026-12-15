@@ -14,7 +14,7 @@ import { SettingsLink } from "./settings-navigation";
 import { workspaceDateFormatter } from "./workspace-region";
 import "./support-settings.css";
 
-import { combineThread, displayTime, readConversation } from "./support-data";
+import { displayTime, readConversation } from "./support-data";
 import { useSupportRequest, useSupportResource } from "./use-support";
 
 type SelectedTicket = { id: string; asTeam: boolean };
@@ -99,6 +99,7 @@ function SupportDesk({ projects, account, checking, block }: DeskProps) {
   const ticketRequest = useRef<string | undefined>(undefined);
   const threadHeading = useRef<HTMLHeadingElement>(null);
   const ticketsHeading = useRef<HTMLHeadingElement>(null);
+  const teamHeading = useRef<HTMLHeadingElement>(null);
   const threadTrigger = useRef<HTMLElement | null>(null);
   const replyField = useRef<HTMLTextAreaElement>(null);
   const selectedRef = useRef<SelectedTicket | undefined>(undefined);
@@ -250,7 +251,7 @@ function SupportDesk({ projects, account, checking, block }: DeskProps) {
         setDrafts(prev => ({ ...prev, [key]: { text: saved.previousSubmission ? reply : "" } }));
       }
       if (selectedRef.current === target) {
-        thread.replace(threadPath(target), combineThread(conversation, saved));
+        thread.replace(threadPath(target), saved);
         setResult({ key, text: action === "status" ? (saved.ticket.resolvedAt ? "Ticket resolved." : "Ticket reopened.")
           : saved.previousSubmission ? "Your previous reply arrived. Review your edits before sending a new reply." : "Reply sent." });
       }
@@ -350,12 +351,15 @@ function SupportDesk({ projects, account, checking, block }: DeskProps) {
       </>}
       {ownTickets.length > 0 ? <TicketList tickets={ownTickets} selected={selected} disabled={Boolean(pending)} onOpen={openTicket} />
         : inbox.snapshot && !inbox.error ? <p className="support-empty">{page ? "No more tickets." : "No tickets yet. Submit one above when you need help."}</p> : null}
-        <TicketPages page={page} more={inbox.snapshot?.data.more} onPage={setPage} />
+        <TicketPages page={page} more={inbox.snapshot?.data.more} onPage={next => {
+          setPage(next);
+          ticketsHeading.current?.focus();
+        }} />
       {!signedIn && !checking && <p className="support-empty">Sign in to view your tickets.</p>}
     </section>
 
-    {teamTickets && <section className="appearance-card support-card" aria-labelledby="support-team-inbox">
-      <h2 id="support-team-inbox">Team inbox</h2>
+    {inbox.hasTeamInbox && <section className="appearance-card support-card" aria-labelledby="support-team-inbox">
+      <h2 id="support-team-inbox" ref={teamHeading} tabIndex={-1}>Team inbox</h2>
       <p>Review and reply to customer tickets.</p>
       <div className="support-filter">
         <AppSelect label="Filter team tickets" withinWorkspace value={filter}
@@ -363,9 +367,12 @@ function SupportDesk({ projects, account, checking, block }: DeskProps) {
             { value: "customer", label: "Awaiting customer" }, { value: "resolved", label: "Resolved" }]}
           onChange={value => { setFilter(value); setTeamPage(0); }} />
       </div>
-      {teamTickets.length ? <TicketList tickets={teamTickets} asTeam selected={selected} disabled={Boolean(pending)} onOpen={openTicket} />
-        : <p className="support-empty">No matching tickets.</p>}
-      <TicketPages page={teamPage} more={inbox.snapshot?.data.teamMore} onPage={setTeamPage} />
+      {teamTickets?.length ? <TicketList tickets={teamTickets} asTeam selected={selected} disabled={Boolean(pending)} onOpen={openTicket} />
+        : teamTickets ? <p className="support-empty">No matching tickets.</p> : null}
+      <TicketPages page={teamPage} more={inbox.snapshot?.data.teamMore} onPage={next => {
+        setTeamPage(next);
+        teamHeading.current?.focus();
+      }} />
     </section>}
 
     {signedIn && selected && <section className="appearance-card support-card support-thread" aria-labelledby="support-thread-heading">
@@ -385,8 +392,9 @@ function SupportDesk({ projects, account, checking, block }: DeskProps) {
         {conversation.ticket.project && <p className="support-related">Related project · {conversation.ticket.project.name}</p>}
         {conversation.ticket.resolvedAt && <p>Resolved · {displayTime(conversation.ticket.resolvedAt, dates)}</p>}
         {duplicate?.id === conversation.ticket.id && <p role="status">Your original ticket arrived. Review your edits in New ticket above.</p>}
+        {conversation.older && thread.olderFailed && <p role="alert" className="support-error">Could not load earlier messages.</p>}
         {conversation.older && <button type="button" className="secondary" disabled={thread.olderPending} onClick={() => void thread.earlier()}>
-          {thread.olderPending ? "Loading…" : "Load earlier messages"}
+          {thread.olderPending ? "Loading…" : thread.olderFailed ? "Retry loading earlier messages" : "Load earlier messages"}
         </button>}
         <span className="support-sr-only" role="status">
           {conversation.messages.at(-1)?.author === (asTeam ? "customer" : "team") && "Latest reply received. " + conversation.messages.length + " messages shown."}

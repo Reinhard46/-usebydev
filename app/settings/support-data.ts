@@ -70,6 +70,12 @@ export function readConversation(data: SupportThread, expected?: string): Suppor
 
 export function combineThread(base: SupportThread, next: SupportThread, earlier = false): SupportThread {
   if (base.accountId !== next.accountId || base.ticket.id !== next.ticket.id || base.asTeam !== next.asTeam) return next;
+  // A write returns only the newest page. Without overlap, keep the last known
+  // message as the cursor so the next incremental refresh fills the entire gap.
+  const last = base.messages.at(-1);
+  if (!earlier && next.older && last && next.messages[0]?.id > last.id) {
+    return { ...base, ticket: next.ticket, newer: true };
+  }
   const entries = new Map(base.messages.map(message => [message.id, message]));
   for (const item of next.messages) entries.set(item.id, item);
   return {

@@ -125,3 +125,48 @@ test("Damaged ticket rows are skipped and invalid times cannot break Support", t
   assert.throws(() => readConversation(thread, randomUUID()));
   assert.equal(displayTime("bad date", new Intl.DateTimeFormat()), "Time unavailable");
 });
+
+test("Replies and status changes cannot skip a page of incoming messages", t => {
+  const { store } = fixture(t);
+  for (const count of [19, 20, 21, 22, 40, 65]) {
+    for (const action of ["reply", "resolve"]) {
+      const id = randomUUID();
+      let visible = store.create("one", id, "Subject", "Initial message", null);
+      const expected = ["Initial message"];
+      for (let n = 0; n < count; n++) {
+        const text = "Incoming " + n;
+        store.reply("staff", id, true, randomUUID(), text);
+        expected.push(text);
+      }
+
+      const saved = action === "reply"
+        ? store.reply("one", id, false, randomUUID(), "My reply")
+        : store.resolve("one", id, false, true);
+      if (action === "reply") expected.push("My reply");
+      visible = combineThread(visible, saved);
+      assert.equal(!!visible.ticket.resolvedAt, action === "resolve");
+      // Simulate retrying the refresh from the last message actually displayed.
+      do {
+        const query = new URLSearchParams({ after: String(visible.messages.at(-1).id) });
+        visible = combineThread(visible, store.thread("one", id, query));
+      } while (visible.newer);
+      assert.deepEqual(visible.messages.map(message => message.body), expected);
+      assert.equal(visible.older, false);
+    }
+  }
+});
+
+test("An older page and a concurrent reply both survive a history retry", t => {
+  const { store, id } = fixture(t);
+  for (let n = 0; n < 24; n++) store.reply("staff", id, true, randomUUID(), String(n));
+  const page = store.thread("one", id);
+  const before = new URLSearchParams({ before: String(page.messages[0].id) });
+  const earlier = store.thread("one", id, before);
+  const saved = store.reply("one", id, false, randomUUID(), "Latest");
+  const merged = combineThread(combineThread(page, saved), earlier, true);
+  assert.equal(merged.messages.length, 26);
+  assert.equal(merged.older, false);
+  assert.equal(merged.messages.at(-1).body, "Latest");
+  assert.equal(merged.ticket.waitingOn, "team");
+  assert.deepEqual(combineThread(combineThread(page, earlier, true), saved), merged);
+});
