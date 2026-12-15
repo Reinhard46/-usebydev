@@ -5,11 +5,22 @@ export type ProfileErrors = Partial<Record<keyof ProfileDetails, string>>;
 
 export const usernamePattern = /^[a-z0-9_-]{3,30}$/;
 
-export function suggestUsername({ firstName, lastName }: ProfileDetails) {
-  const name = [firstName, lastName].filter(part => !part.includes("@")).join(" ");
+function usernameSlug(name: string) {
   const slug = name.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
     .replace(/[^a-z0-9]+/g, "_").slice(0, 30).replace(/^_|_$/g, "");
   return slug && slug.length < 3 ? slug + "_dev" : slug;
+}
+
+export function suggestUsername({ firstName }: ProfileDetails) {
+  return firstName.includes("@") ? "" : usernameSlug(firstName);
+}
+
+// Offer a shortcut for the old first_last format without replacing a saved username.
+export function shorterUsername(profile: ProfileDetails) {
+  const { firstName, lastName, username } = profile;
+  if (!username || !lastName || username !== usernameSlug(firstName + " " + lastName)) return "";
+  const shorter = suggestUsername(profile);
+  return shorter === username ? "" : shorter;
 }
 
 export function normaliseProfile(details: ProfileDetails): ProfileDetails {

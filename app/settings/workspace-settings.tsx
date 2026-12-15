@@ -5,7 +5,7 @@ import { ArrowDown, Clock, CornerDownLeft, ShieldCheck, Volume2 } from "lucide-r
 import { readImage } from "../build/brief-images";
 import { TwoFactorDialog } from "./account-security-settings";
 import type { ChatPreferences } from "./chat-preferences";
-import { normaliseProfile, profileErrors, suggestUsername } from "./profile-details";
+import { normaliseProfile, profileErrors, shorterUsername, suggestUsername } from "./profile-details";
 import { UsernameTakenError, useUsernameAvailability } from "./use-workspace-profile";
 import type { WorkspaceProfileState } from "./use-workspace-profile";
 import type { ProfileDetails, ProfileErrors, ProfileSnapshot } from "./profile-details";
@@ -94,6 +94,7 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
   const { result, recheckAfterConflict } = useUsernameAvailability(username === current.details.username ? "" : username);
   const taken = result?.available === false;
   const suggested = suggesting && Boolean(username);
+  const alternative = taken ? result.suggestion : !changed ? shorterUsername(current.details) : "";
   const canSave = !readingPhoto && !saving && !conflict && !errors.photo;
 
   // Keep raw input while typing, but let a newer save replace an equivalent or reverted draft.
@@ -228,9 +229,9 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
             <small id={descriptions + "-username"} role="status" className={errors.username ? "workspace-profile-error" : undefined}>
               {errors.username || (taken ? "That username is taken." : result && result.available === undefined
                 ? "We’ll check availability when you save." : suggested
-                ? "Suggested from your name." : result?.available ? "Username available." : "Your handle in the profile menu.")}
-              {taken && result.suggestion && <> <button type="button" className="workspace-username-action" disabled={saving}
-                onClick={() => edit("username", result.suggestion)}>Use @{result.suggestion}</button></>}
+                ? "Suggested from your first name." : result?.available ? "Username available." : "Your handle in the profile menu.")}
+              {alternative && <> <button type="button" className="workspace-username-action" disabled={saving}
+                onClick={() => edit("username", alternative)}>Use @{alternative}</button></>}
               {suggested && !changed && !taken && <> <button type="submit" className="workspace-username-action"
                 disabled={!canSave}>Save username</button></>}
             </small>
