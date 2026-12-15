@@ -1,12 +1,21 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+
+export const AccountDialogBusy = createContext<(busy: boolean) => void>(null);
 
 export function useAccountAction() {
+  const setDialogBusy = useContext(AccountDialogBusy);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  useLayoutEffect(() => {
+    if (!busy || !setDialogBusy) return;
+    setDialogBusy(true);
+    return () => setDialogBusy(false);
+  }, [busy, setDialogBusy]);
 
   function clearFeedback() {
     setError("");

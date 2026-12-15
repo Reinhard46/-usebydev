@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAccountSession } from "../auth/client";
-import { notifyAccountTabs } from "../auth/account-events";
+import { accountChannel, notifyAccountTabs } from "../auth/account-events";
 import { usernamePattern } from "./profile-details";
 import type { ProfileDetails, ProfileSnapshot } from "./profile-details";
 
@@ -92,6 +92,7 @@ export function useWorkspaceProfile(viewingProfile: boolean) {
   }
 
   const reload = useEffectEvent(refresh);
+  const securityChanged = useEffectEvent(() => session.refetch());
   const accountChanged = useEffectEvent(checkAccount);
   useEffect(() => {
     if (!userId) setSnapshot(undefined);
@@ -111,6 +112,7 @@ export function useWorkspaceProfile(viewingProfile: boolean) {
 
   useEffect(() => {
     function sync(kind: string) {
+      if (kind === "security") void securityChanged();
       if (kind === "identity") void accountChanged();
       if (kind === "profile") void reload();
     }
@@ -120,13 +122,14 @@ export function useWorkspaceProfile(viewingProfile: boolean) {
     function restore(event: PageTransitionEvent) {
       if (event.persisted) void accountChanged();
     }
-    const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("usebydev.account") : null;
-    if (channel) channel.onmessage = event => sync(event.data);
+    const channel = accountChannel();
+    function message(event: MessageEvent) { sync(event.data); }
+    channel?.addEventListener("message", message);
     window.addEventListener("storage", storage);
     window.addEventListener("pageshow", restore);
     return () => {
       generation.current++;
-      channel?.close();
+      channel?.removeEventListener("message", message);
       window.removeEventListener("storage", storage);
       window.removeEventListener("pageshow", restore);
     };

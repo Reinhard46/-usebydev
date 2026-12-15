@@ -2,6 +2,8 @@
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
+import { ConfirmFactor, confirmAction } from "./confirm-action";
+import { notifyAccountTabs } from "./account-events";
 import { authClient } from "./client";
 import { AccountField, formValue } from "./fields";
 import { requireAccountSuccess, useAccountAction } from "./use-account-action";
@@ -44,14 +46,20 @@ export default function AuthenticatorForm({ email, enabled, onCancel, onVerified
       if (setup) {
         requireAccountSuccess(await authClient.twoFactor.verifyTotp({ code: formValue(fields, "code") }));
         setRecovery(setup.backupCodes);
+        notifyAccountTabs("security");
         onVerified();
       } else if (regenerating) {
-        const result = await authClient.twoFactor.generateBackupCodes({ password: formValue(fields, "password") });
+        const result = await authClient.twoFactor.generateBackupCodes({
+          password: formValue(fields, "password"), fetchOptions: await confirmAction(fields, "/two-factor/generate-backup-codes"),
+        });
         requireAccountSuccess(result);
         if (!result.data) throw new Error("Recovery codes could not be generated.");
         setRecovery(result.data.backupCodes);
       } else if (enabled) {
-        requireAccountSuccess(await authClient.twoFactor.disable({ password: formValue(fields, "password") }));
+        requireAccountSuccess(await authClient.twoFactor.disable({
+          password: formValue(fields, "password"), fetchOptions: await confirmAction(fields, "/two-factor/disable"),
+        }));
+        notifyAccountTabs("security");
         onSaved("Two-factor authentication disabled.");
       } else {
         const result = await authClient.twoFactor.enable({ password: formValue(fields, "password") });
@@ -77,6 +85,7 @@ export default function AuthenticatorForm({ email, enabled, onCancel, onVerified
           : <>Confirm your password to connect an authenticator app to <bdi>{email}</bdi>.</>}</p>
         <AccountField key={regenerating ? "replace" : enabled ? "disable" : "enable"} id={id + "-password"}
           label="Current password" name="password" type="password" autoComplete="current-password" maxLength={128} required autoFocus />
+        {enabled && <ConfirmFactor key={regenerating ? "replace-factor" : "disable-factor"} />}
       </>}
       <button type="submit" className="secondary">{action.busy ? "Working…" : setup ? "Verify authenticator"
         : regenerating ? "Generate recovery codes" : enabled ? "Disable two-factor authentication" : "Continue setup"}</button>
@@ -84,6 +93,6 @@ export default function AuthenticatorForm({ email, enabled, onCancel, onVerified
     {enabled && !setup && <div className="auth-links"><button type="button" disabled={action.busy}
       onClick={() => { action.clearFeedback(); setRegenerating(!regenerating); }}>{regenerating ? "Back to two-factor settings" : "Replace recovery codes"}</button></div>}
     {action.error && <p className="auth-message" role="alert">{action.error}</p>}
-    <div className="account-dialog-actions"><button type="button" className="secondary" onClick={onCancel}>Cancel</button></div>
+    <div className="account-dialog-actions"><button type="button" className="secondary" disabled={action.busy} onClick={onCancel}>Cancel</button></div>
   </form>;
 }

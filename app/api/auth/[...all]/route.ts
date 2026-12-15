@@ -1,5 +1,5 @@
 import { accountConfig, accountMailConfig } from "../../../auth/config";
-import { usebydevAuth } from "../../../auth/server";
+import { usebydevAuth, withEmailChangeDelivery } from "../../../auth/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,6 +45,17 @@ async function handle(request: Request) {
       }
     }
     const auth = await usebydevAuth();
+    const currentInbox = path === "/email-otp/send-verification-otp" && request.headers.get("x-account-purpose") === "change-email";
+    if (currentInbox) {
+      const session = await auth!.api.getSession({ headers: request.headers });
+      const body = await request.clone().json().catch(() => null);
+      if (!session?.user.email || body?.email !== session.user.email || body?.type !== "email-verification") {
+        return Response.json({ message: "Refresh your sign-in details and try again." }, { status: 403, headers: noStore });
+      }
+    }
+    if (path === "/email-otp/request-email-change" || currentInbox) {
+      return await withEmailChangeDelivery(() => auth!.handler(request));
+    }
     return await auth!.handler(request);
   } catch {
     console.error("The Usebydev account service could not handle a request.");

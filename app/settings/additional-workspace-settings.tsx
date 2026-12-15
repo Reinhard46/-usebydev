@@ -58,7 +58,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
   if (section === "about") return <AboutSettings onOpenSection={onOpenSection} />;
   if (section === "region") return <RegionSettings />;
   if (section === "team") return <TeamSettings />;
-  if (section === "security") return <AccountSecuritySettings key={profile.user?.id} profile={profile} />;
+  if (section === "security") return <AccountSecuritySettings profile={profile} />;
 
   function sectionButton(page: SettingsPage, label = settingsPageLabels[page]) {
     return <button type="button" className="secondary" onClick={() => onOpenSection(page)}>{label}</button>;

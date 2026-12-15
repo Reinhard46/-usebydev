@@ -64,7 +64,7 @@ function checkUsername(database: DatabaseSync, userId: string, username: string)
   return { available: false };
 }
 
-function writeProfile(database: DatabaseSync, userId: string, body: ProfileSnapshot): ProfileSnapshot {
+function writeProfile(database: DatabaseSync, userId: string, name: string, body: ProfileSnapshot): ProfileSnapshot & { unchanged?: boolean } {
   // The session owns the row. The supplied identity only guards against an account switch in another tab.
   if (body?.userId !== userId || !Number.isSafeInteger(body.revision) || body.revision < 0) {
     throw new APIError("CONFLICT", { message: "Reload your profile before saving." });
@@ -84,12 +84,17 @@ function writeProfile(database: DatabaseSync, userId: string, body: ProfileSnaps
   database.exec("BEGIN IMMEDIATE");
   try {
     // Check inside the write lock. Leave existing handles alone, including any legacy duplicates.
-    const prior = database.prepare("SELECT username, usernameMode FROM usebydev_account_profile WHERE userId = ?").get(userId);
-    const sameUsername = prior && String(prior.username).toLowerCase() === username;
+    const base = readProfile(database, userId, name);
+    if (body.revision === base.revision && (body.usernameMode ?? base.usernameMode) === base.usernameMode &&
+        Object.keys(emptyProfile).every(key => details[key] === base.details[key])) {
+      database.exec("COMMIT");
+      return { ...base, unchanged: true };
+    }
+    const sameUsername = base.revision > 0 && base.details.username.toLowerCase() === username;
     if (username && !sameUsername && usernameTaken(database, userId, username)) {
       throw new APIError("CONFLICT", { code: "USERNAME_TAKEN", message: "That username is taken." });
     }
-    const usernameMode = body.usernameMode ?? (sameUsername ? prior.usernameMode : null);
+    const usernameMode = body.usernameMode ?? (sameUsername ? base.usernameMode ?? null : null);
     const result = body.revision === 0
       ? database.prepare(`
         INSERT INTO usebydev_account_profile (revision, firstName, lastName, username, usernameMode, email, photo, userId)
@@ -132,7 +137,7 @@ export function accountProfile(database: DatabaseSync) {
         method: "POST", use: [sensitiveSessionMiddleware],
       }, async (ctx) => {
         ctx.setHeader("Cache-Control", "private, no-store");
-        return ctx.json(writeProfile(database, ctx.context.session.user.id, ctx.body));
+        return ctx.json(writeProfile(database, ctx.context.session.user.id, ctx.context.session.user.name, ctx.body));
       }),
     },
   } satisfies BetterAuthPlugin;

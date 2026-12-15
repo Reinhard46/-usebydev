@@ -517,3 +517,9 @@ html[data-density="Compact"] .density-preview { padding-block: 12px; }
 .density-preview svg { color: var(--accent); }
 .density-preview span:last-child { margin-left: auto; color: var(--muted); }
 
+
+@media (max-width: 370px) {
+  .workspace[data-settings] > .topbar { padding-inline: 5px; }
+  .workspace[data-settings] > .topbar :is(.top-left, .top-actions) { gap: 0; }
+  .workspace[data-settings] > .topbar .icon-button { width: 32px; height: 32px; }
+}

@@ -10,6 +10,8 @@ const messages: Record<string, { topic: NoticeTopic; title: string }> = {
   "Password reset": { topic: "security", title: "Password reset" },
   "Authenticator code checked": { topic: "security", title: "Authenticator code checked" },
   "Backup code checked": { topic: "security", title: "Backup code checked" },
+  "Recovery codes replaced": { topic: "security", title: "Recovery codes replaced" },
+  "Two-factor authentication enabled": { topic: "security", title: "Two-factor authentication enabled" },
   "Two-factor authentication disabled": { topic: "security", title: "Two-factor authentication disabled" },
   "Device session revoked": { topic: "security", title: "A device was signed out" },
   "Other device sessions revoked": { topic: "security", title: "Other devices were signed out" },

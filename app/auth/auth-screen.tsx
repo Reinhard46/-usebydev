@@ -46,7 +46,7 @@ function CredentialPage({ kind }: { kind: "password" | "email" }) {
   if (session.isPending) return <p role="status">Checking your sign-in…</p>;
   if (!session.data) return <div className="auth-links"><Link href="/login?next=/settings/security">Sign in to continue</Link></div>;
   return <>
-    <ChangeCredentials kind={kind} email={session.data.user.email} canMail={Boolean(availability?.mail)}
+    <ChangeCredentials kind={kind} email={session.data.user.email} availability={availability} twoFactor={!!session.data.user.twoFactorEnabled}
       onSaved={() => void session.refetch()} />
     <div className="auth-links"><Link href="/settings/security">Back to Account &amp; Security</Link></div>
   </>;
@@ -117,7 +117,8 @@ function PublicAuthForm({ flow }: { flow: keyof typeof submitLabels }) {
 
   return <>
     {signedOut && <p role="status">You’re signed out.</p>}
-    {availability && (!availability.configured || (needsMail && !availability.mail)) &&
+    {availability?.failed ? <p role="alert">Couldn’t check account services. <button type="button" className="secondary" onClick={availability.retry}>Retry</button></p>
+      : availability && (!availability.configured || (needsMail && !availability.mail)) &&
       <p className="auth-message" role="status">{availability.configured ? "Account email delivery is pending. You’ll be able to use this form once a sender is connected."
         : "Usebydev sign-in is not configured."}</p>}
     <form className="auth-form" onSubmit={(event) => {

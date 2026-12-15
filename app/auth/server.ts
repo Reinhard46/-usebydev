@@ -1,6 +1,9 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { APIError } from "better-auth/api";
+import { accountProtection, rememberEmailChange } from "./account-protection";
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { emailOTP, twoFactor } from "better-auth/plugins";
@@ -16,6 +19,19 @@ import { accountPrivacy, findPublicProfiles, initialisePrivacy, readPublicProfil
 import { initialiseSessionHistory } from "./session-history";
 import { accountConfig, accountMailConfig } from "./config";
 
+// Better Auth waits for its email callback but logs and swallows callback errors.
+// Keep delivery failures scoped to the current email-change request, never to
+// public signup or recovery requests (which must not disclose account existence).
+const delivery = new AsyncLocalStorage<{ failed: boolean }>();
+
+export async function withEmailChangeDelivery(handle: () => Promise<Response>) {
+  const state = { failed: false };
+  const response = await delivery.run(state, handle);
+  if (!state.failed) return response;
+  return Response.json({ code: "MAIL_FAILED", message: "We couldn’t send the code. Please try again." },
+    { status: 503, headers: { "Cache-Control": "no-store" } });
+}
+
 function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
   const file = process.env.USEBYDEV_AUTH_DATABASE || join(process.cwd(), ".usebydev", "accounts", "auth.sqlite");
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
@@ -27,26 +43,29 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
     connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
   });
 
-  async function sendCode(email: string, subject: string, code: string) {
-    if (!mail || !transport) return;
+  async function sendCode(email: string, subject: string, code: string, repeat = false) {
+    const failure = new APIError("SERVICE_UNAVAILABLE", { code: "MAIL_FAILED", message: "We couldn’t send the code. Please try again." });
+    if (!mail || !transport) throw failure;
     try {
-      await transport.sendMail({
+      const receipt = await transport.sendMail({
         from: mail.from, to: email, subject,
-        text: `${subject}: ${code}\n\nThis code expires in 10 minutes. If you did not request it, you can ignore this message.`,
+        text: `${subject}: ${code}\n\n${repeat ? "This code expires 10 minutes after the first message." : "This code expires in 10 minutes."} If you did not request it, you can ignore this message.`,
       });
+      if (!receipt.accepted.length) throw failure;
     } catch {
       console.error("Usebydev account email delivery failed. Check the SMTP service.");
+      throw failure;
     }
   }
 
-  async function sendNotice(userId: string, subject: string, text: string, delivery: "required" | "project") {
+  async function sendNotice(userId: string, subject: string, text: string, delivery: "required" | "project", previousEmail?: string) {
     if (!mail || !transport) return;
     try {
       if (delivery === "project") {
         const preferences = loadAccountNotificationPreferences(database, userId);
         if (!preferences.emailProjects || inQuietHours(preferences)) return;
       }
-      const recipient = database.prepare('SELECT email FROM "user" WHERE id = ? AND emailVerified = 1').get(userId);
+      const recipient = previousEmail ? { email: previousEmail } : database.prepare('SELECT email FROM "user" WHERE id = ? AND emailVerified = 1').get(userId);
       if (typeof recipient?.email !== "string") return;
       await transport.sendMail({ from: mail.from, to: recipient.email, subject, text });
     } catch {
@@ -70,6 +89,8 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
     },
     session: { expiresIn: 60 * 60 * 24 * 14, freshAge: 60 * 15, cookieCache: { enabled: false } },
     rateLimit: { enabled: true, storage: "database", window: 60, max: 60, customRules: {
+      "/workspace-confirm-action": { window: 60, max: 5 },
+      "/workspace-email/resend": { window: 60, max: 3 },
       "/sign-up/email": { window: 60, max: 5 },
       "/sign-in/email": { window: 60, max: 10 },
       "/email-otp/request-password-reset": { window: 60, max: 5 },
@@ -86,19 +107,34 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
     },
     plugins: [
       accountSessionManagement(database),
+      accountProtection(async (headers, password, factor) => {
+        await auth.api.verifyPassword({ headers, body: { password } });
+        if (!factor) return;
+        const body = { code: factor.code };
+        if (factor.recovery) await auth.api.verifyBackupCode({ headers, body });
+        else await auth.api.verifyTOTP({ headers, body });
+      }, (email, code) => sendCode(email, "Confirm your new Usebydev email", code, true)),
       emailOTP({
         overrideDefaultEmailVerification: true, expiresIn: 600, allowedAttempts: 5, storeOTP: "hashed",
         disableSignUp: true, changeEmail: { enabled: true, verifyCurrentEmail: true },
-        async sendVerificationOTP({ email, otp, type }) {
+        async sendVerificationOTP({ email, otp, type }, ctx) {
           if (type === "sign-in") return;
           const subject = type === "forget-password" ? "Reset your Usebydev password" : type === "change-email"
             ? "Confirm your new Usebydev email" : "Verify your Usebydev email";
-          await sendCode(email, subject, otp);
+          const currentInbox = type === "email-verification" && ctx?.headers?.get("x-account-purpose") === "change-email";
+          try {
+            if (type === "change-email") await rememberEmailChange(ctx!, email, otp);
+            await sendCode(email, currentInbox ? "Confirm your UseByDev sign-in email change" : subject, otp);
+          } catch (error) {
+            const status = delivery.getStore();
+            if (!status) throw error;
+            status.failed = true;
+          }
         },
       }),
       twoFactor({ issuer: "Usebydev" }),
-      accountAudit(database, mail ? (userId, action) => sendNotice(userId, `Usebydev security: ${action}`,
-        `${action} on your Usebydev account. Review your account and signed-in devices at ${config.baseURL}/settings/security.`, "required") : undefined),
+      accountAudit(database, mail ? (userId, action, previousEmail) => sendNotice(userId, `Usebydev security: ${action}`,
+        `${action} on your Usebydev account. If this was unexpected, review your sessions at ${config.baseURL}/settings/security or report it at ${config.baseURL}/settings/support.`, "required", previousEmail) : undefined),
       accountNotifications(database),
       accountSupport(database),
       accountLegal(database),

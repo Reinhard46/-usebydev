@@ -129,3 +129,18 @@ html[data-theme="light"] .auth-settings {
 .account-dialog .account-auth-intro { margin-bottom: 0; line-height: 1.55; overflow-wrap: anywhere; }
 .account-auth-intro bdi { color: var(--text); font-weight: 550; }
 .account-dialog-actions { display: flex; justify-content: flex-end; margin-top: .85rem; }
+
+.account-method, .account-method > div, .account-row > div { min-width: 0; max-width: 100%; }
+.account-method p, .account-dialog p, .account-dialog bdi { overflow-wrap: anywhere; }
+.account-dialog .auth-form { grid-template-columns: minmax(0, 1fr); }
+.account-dialog .auth-form fieldset { grid-template-columns: minmax(0, 1fr); }
+.account-dialog .auth-form fieldset p { margin: 0; }
+.account-settings .account-row .account-result {
+  flex: 1 0 100%;
+  text-align: end;
+  color: var(--text);
+  font-size: .875rem;
+  scroll-margin-block: 5rem 1rem;
+}
+.account-result a { text-decoration: underline; text-underline-offset: 3px; }
+.account-dialog button:disabled { cursor: default; opacity: .65; }

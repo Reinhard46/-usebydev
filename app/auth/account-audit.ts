@@ -16,6 +16,7 @@ const auditedActions: Record<string, string> = {
   "/email-otp/verify-email": "Email verified",
   "/email-otp/change-email": "Email changed",
   "/email-otp/reset-password": "Password reset",
+  "/two-factor/generate-backup-codes": "Recovery codes replaced",
   "/two-factor/enable": "Two-factor setup requested",
   "/two-factor/disable": "Two-factor authentication disabled",
   "/two-factor/verify-totp": "Authenticator code checked",
@@ -25,7 +26,7 @@ const auditedActions: Record<string, string> = {
   "/workspace-sessions/history/clear": "Session history cleared",
 };
 const accountEmailActions = new Set(["/sign-in/email", "/sign-up/email", "/email-otp/verify-email", "/email-otp/reset-password"]);
-const securityEmailActions = new Set(["/change-password", "/email-otp/reset-password", "/email-otp/change-email", "/two-factor/disable"]);
+const securityEmailActions = new Set(["/change-password", "/email-otp/reset-password", "/email-otp/change-email", "/two-factor/disable", "/two-factor/generate-backup-codes"]);
 const signInActions = new Set(["/sign-in/email", "/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
 
 export function initialiseAccountAudit(database: DatabaseSync) {
@@ -44,7 +45,8 @@ export function initialiseAccountAudit(database: DatabaseSync) {
   `);
 }
 
-export function accountAudit(database: DatabaseSync, sendSecurityAlert?: (userId: string, subject: string) => Promise<void>) {
+export function accountAudit(database: DatabaseSync, sendSecurityAlert?: (userId: string, subject: string, previousEmail?: string) => Promise<void>) {
+  const before = new WeakMap<Request, { email: string; enabled: boolean }>();
   return {
     id: "usebydev-account-audit",
     endpoints: {
@@ -84,12 +86,15 @@ export function accountAudit(database: DatabaseSync, sendSecurityAlert?: (userId
     },
     hooks: {
       before: [{
-        matcher: (context) => context.path === "/sign-out",
+        matcher: (context) => ["/sign-out", "/email-otp/change-email", "/two-factor/verify-totp"].includes(context.path),
         handler: createAuthMiddleware(async (ctx) => {
           try {
-            await getAuthoritativeSessionFromCtx(ctx);
+            const session = await getAuthoritativeSessionFromCtx(ctx);
+            if (ctx.request && session?.user) {
+              before.set(ctx.request, { email: session.user.email, enabled: !!session.user.twoFactorEnabled });
+            }
           } catch {
-            console.error("Could not identify the account for the sign-out audit entry.");
+            console.error("Could not identify the account for the account audit entry.");
           }
         }),
       }],
@@ -98,11 +103,14 @@ export function accountAudit(database: DatabaseSync, sendSecurityAlert?: (userId
         handler: createAuthMiddleware(async (ctx) => {
           try {
             const path = ctx.path;
-            const action = auditedActions[path];
+            const previous = ctx.request && before.get(ctx.request);
             const result = ctx.context.returned as { user?: { id: string; email: string }; status?: boolean; twoFactorRedirect?: boolean } | null;
             const failure = isAPIError(result) || result?.status === false;
             if (path === "/get-session" && (!ctx.request || !result?.user || failure)) return;
             if (result?.twoFactorRedirect) return;
+            if (path === "/workspace-profile/save" && (result as { unchanged?: boolean })?.unchanged) return;
+            const activated = path === "/two-factor/verify-totp" && previous && !previous.enabled && !failure;
+            const action = activated ? "Two-factor authentication enabled" : auditedActions[path];
 
             let user = result?.user ?? ctx.context.newSession?.user;
             if (!user) {
@@ -128,7 +136,10 @@ export function accountAudit(database: DatabaseSync, sendSecurityAlert?: (userId
 
             if (sendSecurityAlert && !failure) {
               const userId = user.id;
-              if (securityEmailActions.has(path)) {
+              if (activated || securityEmailActions.has(path)) {
+                if (path === "/email-otp/change-email" && previous?.email) {
+                  after(() => sendSecurityAlert(userId, action, previous.email));
+                }
                 after(() => sendSecurityAlert(userId, action));
               } else if (signInActions.has(path) && ctx.context.newSession) {
                 const device = ctx.context.newSession.session;
