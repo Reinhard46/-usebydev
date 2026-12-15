@@ -16,7 +16,7 @@ import { accountSupport, initialiseSupport } from "./account-support";
 import { accountLegal, initialiseLegal } from "./account-legal";
 import { accountProfile, initialiseProfile } from "./account-profile";
 import { accountPrivacy, findPublicProfiles, initialisePrivacy, readPublicProfile } from "./account-privacy";
-import { initialiseSessionHistory } from "./session-history";
+import { initialiseSessionHistory, recordSessionEnd } from "./session-history";
 import { accountConfig, accountMailConfig } from "./config";
 
 // Better Auth waits for its email callback but logs and swallows callback errors.
@@ -86,6 +86,19 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
     advanced: {
       useSecureCookies: !config.local,
       ipAddress: { ipAddressHeaders: ["x-forwarded-for"] },
+    },
+    databaseHooks: {
+      session: {
+        delete: {
+          after: async (session, ctx) => {
+            if (ctx?.path === "/sign-out") {
+              recordSessionEnd(database, session.userId, session.id, "signed_out");
+            } else if (ctx?.path && ["/revoke-session", "/revoke-other-sessions", "/revoke-sessions"].includes(ctx.path)) {
+              recordSessionEnd(database, session.userId, session.id, "revoked");
+            }
+          },
+        },
+      },
     },
     session: { expiresIn: 60 * 60 * 24 * 14, freshAge: 60 * 15, cookieCache: { enabled: false } },
     rateLimit: { enabled: true, storage: "database", window: 60, max: 60, customRules: {

@@ -22,6 +22,7 @@ const auditedActions: Record<string, string> = {
   "/two-factor/verify-totp": "Authenticator code checked",
   "/two-factor/verify-backup-code": "Backup code checked",
   "/workspace-sessions/:id/revoke": "Device session revoked",
+  "/workspace-sessions/revoke-others": "Other device sessions revoked",
   "/revoke-other-sessions": "Other device sessions revoked",
   "/workspace-sessions/history/clear": "Session history cleared",
 };
@@ -108,7 +109,8 @@ export function accountAudit(database: DatabaseSync, sendSecurityAlert?: (userId
             const failure = isAPIError(result) || result?.status === false;
             if (path === "/get-session" && (!ctx.request || !result?.user || failure)) return;
             if (result?.twoFactorRedirect) return;
-            if (path === "/workspace-profile/save" && (result as { unchanged?: boolean })?.unchanged) return;
+            if ((path === "/workspace-profile/save" || path.startsWith("/workspace-sessions/")) &&
+              (result as { unchanged?: boolean })?.unchanged) return;
             const activated = path === "/two-factor/verify-totp" && previous && !previous.enabled && !failure;
             const action = activated ? "Two-factor authentication enabled" : auditedActions[path];
 

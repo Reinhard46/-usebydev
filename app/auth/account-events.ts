@@ -7,7 +7,7 @@ export function accountChannel() {
   catch { return undefined; }
 }
 
-export function notifyAccountTabs(kind: "identity" | "profile" | "security") {
+export function notifyAccountTabs(kind: "identity" | "profile" | "security" | "sessions") {
   const broadcast = accountChannel();
   if (broadcast) broadcast.postMessage(kind);
   else {

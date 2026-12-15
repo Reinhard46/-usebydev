@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Globe2, Monitor, RefreshCw, Smartphone, Tablet } from "lucide-react";
 import { workspaceDateFormatter } from "../settings/workspace-region";
-import { authClient, useAccountSession } from "./client";
+import { useAccountSession } from "./client";
 import type { AccountSession } from "./client";
 import type { SessionDevice, SessionHistoryEntry, SessionOverview } from "./session-history";
-import { requireAccountSuccess, useAccountAction } from "./use-account-action";
+import { accountChannel, notifyAccountTabs } from "./account-events";
+import { useAccountAction } from "./use-account-action";
 import "./auth.css";
 import "./account-sessions.css";
 
@@ -26,7 +27,15 @@ function describeDevice(agent = "") {
   };
 }
 
-function DeviceCard({ device, current, history, children }: {
+const historyLabels = { signed_out: "Signed out", revoked: "Revoked", expired: "Expired", ended: "Ended" };
+
+function deviceLabel(device: SessionDevice, index: number) {
+  const { name } = describeDevice(device.userAgent ?? "");
+  return `${name}, session ${index + 1}`;
+}
+
+function DeviceCard({ device, current, history, children, sequence }: {
+  sequence?: number;
   device: SessionDevice;
   current?: boolean;
   history?: SessionHistoryEntry;
@@ -38,24 +47,28 @@ function DeviceCard({ device, current, history, children }: {
     ["Signed in", device.createdAt],
     ["Last refreshed", device.updatedAt],
     ["Expires", device.expiresAt],
-    [history?.status === "revoked" ? "Revoked" : "Expired", history?.endedAt],
+    [history ? historyLabels[history.status] : "Ended", history?.endedAt],
   ];
   return <li className="session-device" data-current={current || undefined}>
     <span className="session-device-icon"><Icon size={22} aria-hidden="true" /></span>
     <div className="session-device-info">
-      <div className="session-device-title"><strong>{current ? "This device" : name}</strong><span className="session-device-kind">{kind}</span></div>
+      <div className="session-device-title"><strong>{current ? "This device" : name}</strong>{sequence && <span>Session {sequence}</span>}<span className="session-device-kind">{kind}</span></div>
       {(current || device.ipAddress) && <p>{current ? name : ""}{current && device.ipAddress ? " · " : ""}{device.ipAddress}</p>}
       <div className="session-device-dates">
         {fields.map(([label, value]) => value && <span key={label}>{label} <time dateTime={value}>{dates.format(new Date(value))}</time></span>)}
       </div>
     </div>
     {current ? <span className="account-badge account-badge-current">Current</span>
-      : history ? <span className="account-badge" data-status={history.status}>{history.status === "revoked" ? "Revoked" : "Expired"}</span>
+      : history ? <span className="account-badge" data-status={history.status}>{historyLabels[history.status]}</span>
       : children}
   </li>;
 }
 
-type Confirmation = SessionDevice | "others" | "history";
+function signInTime(device: SessionDevice) {
+  return workspaceDateFormatter({ dateStyle: "medium", timeStyle: "medium" }).format(new Date(device.createdAt));
+}
+
+type Confirmation = { device: SessionDevice; label: string } | "others" | "history";
 
 export function AccountSessions({ current, fullPage = false }: { current: AccountSession["session"]; fullPage?: boolean }) {
   const [overview, setOverview] = useState<SessionOverview>();
@@ -68,32 +81,102 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
   const refreshButton = useRef<HTMLButtonElement>(null);
   const action = useAccountAction();
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setCheckedOthers(false);
-    setLoadError(undefined);
-    try {
-      const response = await fetch("/api/auth/workspace-session-overview", { signal, cache: "no-store" });
-      if (signal?.aborted) return;
-      if (!response.ok) {
-        setLoadError(response.status === 401 ? "sign-in" : "retry");
-        return;
-      }
-      const latest = await response.json() as SessionOverview;
-      if (signal?.aborted) return;
-      setOverview(latest);
-      return latest;
-    } catch {
-      if (!signal?.aborted) setLoadError("retry");
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
+  const request = useRef<AbortController | null>(null);
+  const [lastChecked, setLastChecked] = useState<Date>();
+  const [incomplete, setIncomplete] = useState("");
+  const endSession = useCallback(() => {
+    confirmationTrigger.current = null;
+    setConfirm(undefined);
+    setOverview(undefined);
+    setLastChecked(undefined);
+    setLoadError("sign-in");
   }, []);
 
-  useEffect(() => {
+  const refresh = useCallback(async (offset = 0, completed = "", background = false) => {
+    request.current?.abort();
     const controller = new AbortController();
-    void refresh(controller.signal);
-    return () => controller.abort();
+    request.current = controller;
+    const { signal } = controller;
+    if (!background) setLoading(true);
+    setCheckedOthers(false);
+    try {
+      const query = offset ? `?offset=${offset}` : "";
+      const response = await fetch("/api/auth/workspace-session-overview" + query, { signal, cache: "no-store" });
+      if (signal.aborted) return;
+      if (response.status === 401) return endSession();
+      if (!response.ok) throw new Error();
+      const latest = await response.json() as SessionOverview;
+      if (signal.aborted) return;
+      if (latest.currentId !== current.id) return endSession();
+      setOverview(previous => {
+        if (!previous) return latest;
+        if (offset && previous.nextOffset === offset) {
+          const seen = new Set(previous.history.map(entry => entry.id));
+          return { ...latest, history: [...previous.history, ...latest.history.filter(entry => !seen.has(entry.id))] };
+        }
+        // Keep expanded pages on focus if neither the first page nor totals changed.
+        if (!offset && previous.history.length > latest.history.length &&
+            latest.history.every((entry, i) => previous.history[i]?.id === entry.id) &&
+            JSON.stringify(previous.historyCounts) === JSON.stringify(latest.historyCounts)) {
+          return { ...latest, history: previous.history, nextOffset: previous.nextOffset };
+        }
+        return latest;
+      });
+      setLastChecked(new Date());
+      setLoadError(undefined);
+      setIncomplete("");
+      return latest;
+    } catch {
+      if (!signal.aborted) {
+        setLoadError("retry");
+        setIncomplete(completed);
+      }
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  }, [current.id, endSession]);
+
+  const sync = useEffectEvent((periodic = false) => {
+    if (action.busy || loadError === "sign-in" || (periodic && (loading || !!confirm || !!loadError))) return;
+    if (!confirm) action.clearFeedback();
+    void refresh(0, "", periodic);
+  });
+
+  useEffect(() => {
+    void refresh();
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(() => sync(), 120);
+    }
+    function visible() { if (!document.hidden) schedule(); }
+    // A remote sign-out cannot broadcast here. Recheck an idle, visible list
+    // even when the browser never sends a focus event.
+    const interval = setInterval(() => { if (!document.hidden) sync(true); }, 30_000);
+    function restore(event: PageTransitionEvent) { if (event.persisted) visible(); }
+    function onChange(kind: string) {
+      if (kind === "sessions" || kind === "identity" || kind === "security") schedule();
+    }
+    function message(event: MessageEvent) { onChange(event.data); }
+    function storage(event: StorageEvent) {
+      if (event.key === "usebydev.account-event") onChange(event.newValue?.split(":")[0] ?? "");
+    }
+    const channel = accountChannel();
+    channel?.addEventListener("message", message);
+    window.addEventListener("storage", storage);
+    window.addEventListener("focus", visible);
+    window.addEventListener("pageshow", restore);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(interval);
+      request.current?.abort();
+      channel?.removeEventListener("message", message);
+      window.removeEventListener("storage", storage);
+      window.removeEventListener("focus", visible);
+      window.removeEventListener("pageshow", restore);
+      document.removeEventListener("visibilitychange", visible);
+    };
   }, [refresh]);
 
   useLayoutEffect(() => {
@@ -123,36 +206,40 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
   }
 
   function applyConfirmation() {
-    if (!confirm) return;
+    if (!confirm || action.busy || loading) return;
+    request.current?.abort();
     void action.run(async () => {
-      if (confirm === "others") {
-        const result = await authClient.revokeOtherSessions({ query: {} });
-        requireAccountSuccess(result);
-        if (!result.data?.status) throw new Error("The other sessions could not be signed out. Try again.");
-      } else {
-        const target = confirm === "history" ? "history/clear" : `${encodeURIComponent(confirm.id)}/revoke`;
-        const response = await fetch(`/api/auth/workspace-sessions/${target}`, { method: "POST" });
-        if (!response.ok) throw new Error(confirm === "history" ? "History could not be cleared. Try again." : "The session could not be signed out. Try again.");
+      const target = confirm === "history" ? "history/clear" : confirm === "others" ? "revoke-others"
+        : `${encodeURIComponent(confirm.device.id)}/revoke`;
+      let result: { status: boolean; unchanged?: boolean };
+      try {
+        const response = await fetch(`/api/auth/workspace-sessions/${target}`, {
+          method: "POST", headers: { "x-workspace-session": current.id },
+        });
+        if (response.status === 401) return endSession();
+        if (!response.ok) throw new Error();
+        result = await response.json();
+        if (!result.status) throw new Error();
+      } catch {
+        throw new Error(confirm === "history" ? "History could not be cleared. Try again." :
+          "The session could not be signed out. Try again.");
       }
-      setOverview((previous) => {
-        if (!previous) return previous;
-        if (confirm === "history") return { ...previous, history: [] };
-        return {
-          ...previous,
-          devices: previous.devices.filter(({ id }) => confirm === "others" ? id === current.id : id !== confirm.id),
-        };
-      });
+      const message = confirm === "history" ? "Session history cleared."
+        : confirm === "others" ? (result.unchanged ? "No other sessions are active." : "Other sessions signed out.")
+        : result.unchanged ? "Session already ended." : "Session signed out.";
       confirmationTrigger.current = null;
       setConfirm(undefined);
-      await refresh();
-      action.setNotice(confirm === "others" ? "Other sessions signed out." : confirm === "history" ? "Session history cleared." : "Session signed out.");
+      setOverview(undefined);
+      if (!result.unchanged) notifyAccountTabs("sessions");
+      const updated = await refresh(0, message);
+      if (updated) action.setNotice(message);
       requestAnimationFrame(() => refreshButton.current?.focus());
     });
   }
 
   const devices = overview?.devices ?? [];
   const history = overview?.history ?? [];
-  const revokedCount = history.filter(({ status }) => status === "revoked").length;
+  const totals = overview?.historyCounts;
   const currentDevice = devices.find(({ id }) => id === current.id) ?? {
     id: current.id, createdAt: new Date(current.createdAt).toISOString(), userAgent: current.userAgent,
   };
@@ -167,34 +254,38 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
         event.stopPropagation();
         if (!action.busy) setConfirm(undefined);
       }}>
-      <p>{confirm === "history" ? "Clear the record of revoked and expired sessions? Your active sessions will stay signed in."
-        : confirm === "others" ? "Sign out of all other devices? You’ll stay signed in here." : `Sign out of ${describeDevice(confirm.userAgent ?? "").name}?`}</p>
+      <p>{confirm === "history" ? "Clear all session history, including entries you haven’t loaded? Your active sessions will stay signed in."
+        : confirm === "others" ? "Sign out of all other devices? You’ll stay signed in here." : <>Sign out of {confirm.label}, signed in <time dateTime={confirm.device.createdAt}>{signInTime(confirm.device)}</time>?</>}</p>
       <div className="account-row-actions">
-        <button type="button" className="secondary" onClick={applyConfirmation} disabled={action.busy}>
+        <button type="button" className="secondary" onClick={applyConfirmation} disabled={action.busy || loading || !!loadError}>
           {confirm === "history" ? "Confirm clear history" : "Confirm sign out"}
         </button>
         <button ref={cancelButton} type="button" className="secondary" onClick={() => setConfirm(undefined)} disabled={action.busy}>Cancel</button>
       </div>
       {action.error && <p className="auth-message" role="alert">{action.error}</p>}
     </div>;
-  const content = <div className="auth-settings account-sessions" data-page-reload-pending={(fullPage && loading) || undefined}>
+  const content = <div className="auth-settings account-sessions" data-page-reload-pending={(fullPage && loading && !overview) || undefined}>
     {loadError === "sign-in" && <p className="auth-message" role="alert">Your session has ended. Sign in to manage your devices.</p>}
     {loading && !overview && <p role="status">Loading sessions…</p>}
     {loadError === "sign-in" ? <div className="workspace-detail-actions"><Link className="secondary" href="/login?next=/settings/sessions">Sign in</Link></div>
       : <>
-        {fullPage && overview && <dl className="session-counts" aria-label="Session counts">
+        {lastChecked && <p className="sessions-updated">Last checked <time dateTime={lastChecked.toISOString()}>
+          {workspaceDateFormatter({ timeStyle: "medium" }).format(lastChecked)}</time>{loadError && " · Out of date"}</p>}
+        {fullPage && totals && <dl className="session-counts" aria-label="Session counts">
           <div><dt>Active</dt><dd>{devices.length}</dd></div>
-          <div><dt>Revoked</dt><dd>{revokedCount}</dd></div>
-          <div><dt>Expired</dt><dd>{history.length - revokedCount}</dd></div>
+          <div><dt>Revoked</dt><dd>{totals.revoked}</dd></div>
+          <div><dt>Expired</dt><dd>{totals.expired}</dd></div>
+          <div><dt>Signed out</dt><dd>{totals.signed_out}</dd></div>
+          {totals.ended > 0 && <div><dt>Ended</dt><dd>{totals.ended}</dd></div>}
         </dl>}
         <h3 className="session-section-heading"><Monitor size={16} aria-hidden="true" />This device</h3>
         <ul className="account-session-list"><DeviceCard device={currentDevice} current /></ul>
         <h3 className="session-section-heading"><Globe2 size={16} aria-hidden="true" />Other active devices</h3>
         {others.length > 0 ? <ul className="account-session-list">
-          {others.map((device) => <DeviceCard key={device.id} device={device}>
+          {others.map((device, index) => <DeviceCard key={device.id} device={device} sequence={index + 1}>
             <button type="button" className="secondary" disabled={!canManage}
-              aria-label={`${fullPage ? "Revoke" : "Sign out"} ${describeDevice(device.userAgent ?? "").name} session`}
-              onClick={(event) => askForConfirmation(device, event.currentTarget)}>{fullPage ? "Revoke" : "Sign out"}</button>
+              aria-label={`${fullPage ? "Revoke" : "Sign out"} ${deviceLabel(device, index)}, signed in ${signInTime(device)}`}
+              onClick={(event) => askForConfirmation({ device, label: deviceLabel(device, index) }, event.currentTarget)}>{fullPage ? "Revoke" : "Sign out"}</button>
           </DeviceCard>)}
         </ul> : overview && !loadError && <p className="session-empty" role="status">
           {loading ? "Checking sessions…" : checkedOthers
@@ -206,23 +297,29 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
             onClick={() => { action.clearFeedback(); void refresh(); }}>
             <RefreshCw size={15} aria-hidden="true" />{loadError ? "Retry" : "Refresh sessions"}
           </button>
-          {(fullPage || others.length > 0) && <button type="button" className="secondary" disabled={!canRefresh}
+          {(fullPage || others.length > 0) && <button type="button" className="secondary" disabled={!canManage}
             onClick={(event) => void checkOtherDevices(event.currentTarget)}>{fullPage ? "Revoke all other devices" : "Sign out other sessions"}</button>}
         </div>
         {loading && others.length > 0 && <p role="status">Checking sessions…</p>}
-        {loadError === "retry" && <p className="auth-message" role="alert">Sessions couldn’t be loaded. Try again.</p>}
+        {loadError === "retry" && <p className="auth-message" role="alert">
+          {incomplete ? `${incomplete} Refresh to update the totals.` : "Sessions couldn’t be loaded. Try again."}
+        </p>}
         {confirm !== "history" && confirmation}
-        {action.notice && <p role="status" className="account-notice">{action.notice}</p>}
+        {action.notice && !loadError && <p role="status" className="account-notice">{action.notice}</p>}
         {fullPage && <section className="session-history" aria-labelledby="session-history-title">
           <div className="session-history-header">
             <h3 id="session-history-title">Session history</h3>
             {history.length > 0 && <button type="button" className="secondary" disabled={!canManage}
               onClick={(event) => askForConfirmation("history", event.currentTarget)}>Clear history</button>}
           </div>
+          {history.length > 0 && <p>History stays here until you clear it. Your audit log is kept separately.</p>}
+          {!!totals?.ended && <p>“Ended” means the reason was not recorded.</p>}
           {confirm === "history" && confirmation}
           {history.length > 0 ? <ul className="account-session-list">
             {history.map((entry) => <DeviceCard key={entry.id} device={entry} history={entry} />)}
-          </ul> : overview && !loadError && <p className="session-empty">No revoked or expired sessions recorded.</p>}
+          </ul> : overview && !loadError && <p className="session-empty">No past sessions recorded.</p>}
+          {overview?.nextOffset != null && <button className="secondary session-more" type="button"
+            disabled={!canManage} onClick={() => void refresh(overview.nextOffset ?? 0)}>Show more</button>}
         </section>}
       </>}
   </div>;
@@ -230,7 +327,8 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
   return <>
     <details className="appearance-card session-policy">
       <summary>Platform session policy<ChevronDown size={17} aria-hidden="true" /></summary>
-      {overview && <p>Sessions expire {overview.durationDays} days after sign-in or their latest renewal.</p>}
+      {overview && <p>By default, a password sign-in lasts up to 24 hours. With “Keep me signed in” selected,
+        the session lasts up to {overview.durationDays} days after sign-in or renewal. Check the expiry on each device.</p>}
       <p>Revoking a session signs that device out immediately. The device must sign in again to regain access.</p>
     </details>
     <section className="appearance-card" aria-labelledby="device-sessions-title">

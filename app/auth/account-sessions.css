@@ -15,7 +15,7 @@
 .account-sessions { margin-top: .7rem; }
 .session-counts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
   gap: .55rem;
   margin-block: 1rem;
 }
@@ -104,6 +104,8 @@
   margin-block: .85rem;
 }
 .session-history { margin-top: 1rem; padding-top: .25rem; border-top: 1px solid var(--line); }
+.session-more { margin-top: .75rem; }
+.account-sessions .sessions-updated { font-size: .78rem; color: var(--muted); }
 .session-history h3 { font-size: .9rem; font-weight: 650; }
 .account-sessions button:disabled { opacity: .6; }
 .account-session-confirmation {
