@@ -26,6 +26,7 @@ export type AuditGroup = {
 };
 
 export type AccountAudit = {
+  through: string;
   records: AuditEvent[];
   groups: AuditGroup[];
   actions: string[];
@@ -36,3 +37,19 @@ export function auditDays(range: AuditRange, today: string) {
   return Array.from({ length: Number(range) }, (_, index) =>
     new Date(midnight - (Number(range) - 1 - index) * 86400000).toISOString().slice(0, 10));
 }
+
+export function inAuditPeriod(timestamp: number, startDay: string, through: string) {
+  return timestamp >= Date.parse(startDay + "T00:00:00.000Z") && timestamp <= Date.parse(through);
+}
+
+export function resolveAuditProject(selected: string, projects: readonly { id: string }[]) {
+  if (selected === "*" && projects.length) return selected;
+  return projects.some(project => project.id === selected) ? selected : "";
+}
+
+export function auditRequestState(status: number) {
+  if (status === 401) return "signed-out";
+  return status === 200 ? "ready" : "unavailable";
+}
+
+export const auditTimeOptions = { dateStyle: "short", timeStyle: "short", timeZone: "UTC" } as const;

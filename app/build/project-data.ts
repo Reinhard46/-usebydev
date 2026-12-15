@@ -1,3 +1,4 @@
+import { rememberNewProject } from "./project-audit";
 import { Apple, Atom, CodeXml, GitBranch, Globe2, ListChecks, Monitor } from "lucide-react";
 import type { WebsiteFile } from "../projects/website-code-data";
 import type { BriefImage } from "./brief-images";
@@ -73,12 +74,14 @@ export function loadProjects() {
 
 export function saveProject(project: Project) {
   const stored = loadProjects();
-  const projects = stored.projects.some(({ id }) => id === project.id)
+  const existing = stored.projects.some(({ id }) => id === project.id);
+  const projects = existing
     ? stored.projects.map((previous) => previous.id === project.id ? project : previous)
     : [project, ...stored.projects];
   if (stored.persisted) {
     try {
       persistProjects(projects);
+      if (!existing) void rememberNewProject(project.id);
       return { projects, persisted: true };
     } catch {
       // Keep changes available during client-side navigation when storage is full.

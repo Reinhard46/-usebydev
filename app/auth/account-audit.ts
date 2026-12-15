@@ -1,3 +1,4 @@
+import { APIError } from "better-auth/api";
 import type { DatabaseSync } from "node:sqlite";
 import { createAuthEndpoint, createAuthMiddleware, getAuthoritativeSessionFromCtx, getIP, isAPIError, sensitiveSessionMiddleware } from "better-auth/api";
 import type { BetterAuthPlugin } from "better-auth";
@@ -55,9 +56,17 @@ export function accountAudit(database: DatabaseSync, sendSecurityAlert?: (userId
         method: "GET",
         use: [sensitiveSessionMiddleware],
       }, async (ctx) => {
+        ctx.setHeader("Cache-Control", "no-store");
+        const expected = ctx.headers?.get("x-workspace-session");
+        if (expected && expected !== ctx.context.session.session.id) {
+          throw new APIError("UNAUTHORIZED", { message: "Sign in again to view activity." });
+        }
         const params = ctx.request ? new URL(ctx.request.url).searchParams : new URLSearchParams();
         const days = auditRanges.find(({ value }) => value === params.get("days"))?.value ?? "30";
         const now = new Date().toISOString();
+        if (params.get("scope") === "project") {
+          return ctx.json({ through: now, actions: [], records: [], groups: [] });
+        }
         const today = now.slice(0, 10);
         const since = auditDays(days, today)[0] + "T00:00:00.000Z";
         const action = (params.get("action") ?? "").slice(0, 120);
@@ -80,8 +89,7 @@ export function accountAudit(database: DatabaseSync, sendSecurityAlert?: (userId
           FROM usebydev_account_audit WHERE ${filtered} GROUP BY day, action
         `).all(...values) as AuditGroup[];
 
-        const result: AccountAudit = { actions, records, groups };
-        ctx.setHeader("Cache-Control", "no-store");
+        const result: AccountAudit = { actions, records, groups, through: now };
         return ctx.json(result);
       }),
     },
