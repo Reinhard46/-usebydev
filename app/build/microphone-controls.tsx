@@ -363,7 +363,8 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
         <summary className={`icon-button ${activity === "listening" ? "mic-device-active" : ""}`} aria-label="Microphone settings" title="Microphone settings">
           {showRecording ? <Monitor size={18} aria-hidden="true" /> : menuOpen ? <ChevronUp size={17} aria-hidden="true" /> : <ChevronDown size={17} aria-hidden="true" />}
         </summary>
-        <div className="composer-menu-panel mic-panel" role="group" aria-label="Microphone settings">
+        {/* Keep focus inside the menu while a click on a label transfers to its input. */}
+        <div className="composer-menu-panel mic-panel" role="group" aria-label="Microphone settings" tabIndex={-1}>
           <button type="button" className="mic-meter-row" aria-label="Test microphone" aria-pressed={testing} data-tooltip={testing ? "Stop microphone test" : undefined}
             disabled={showRecording || !canTest} onClick={() => testing ? stop() : void start("test")}>
             <Mic size={17} aria-hidden="true" />
