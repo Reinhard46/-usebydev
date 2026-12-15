@@ -80,7 +80,8 @@ function accountExport(database: DatabaseSync, userId: string, privacy: PrivacyS
       SELECT createdAt, action, subject, outcome, ipAddress FROM usebydev_account_audit WHERE userId = ? ORDER BY id
     `).all(userId),
     supportTickets: database.prepare(`
-      SELECT id, subject, projectId, projectName, waitingOn, updatedAt FROM usebydev_support_ticket
+      SELECT id, subject, projectId, projectName, waitingOn, updatedAt, resolvedAt
+      FROM usebydev_support_ticket LEFT JOIN usebydev_support_resolution ON ticketId = id
       WHERE userId = ? ORDER BY updatedAt
     `).all(userId),
     supportMessages: database.prepare(`

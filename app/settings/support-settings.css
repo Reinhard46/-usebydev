@@ -131,3 +131,20 @@
   .support-ticket { grid-template-columns: minmax(0, 1fr) auto; }
   .support-ticket-meta { grid-column: 1; grid-row: 2; justify-items: start; }
 }
+
+.support-page .support-help > summary { min-height: 2rem; padding-block: .35rem; cursor: pointer }
+.support-page .support-related, .support-page .support-error, .support-page .support-feedback { overflow-wrap: anywhere }
+.support-page .support-pages { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; min-width: 0 }
+.support-page .support-ticket-list + .support-pages, .support-page .support-filter { margin-top: .8rem }
+.support-page .support-filter { width: min(100%, 17rem) }
+.support-page .support-filter button { width: 100% }
+.support-page .support-hint { margin: 0; font-size: .82rem; line-height: 1.5 }
+.support-page .support-ticket:is([aria-pressed="true"], :hover) :is(.support-ticket-meta, .support-ticket-label small) { color: var(--text) }
+.support-settings :is(input, textarea, button, summary, h2, a) { scroll-margin-block: 5.5rem 1.25rem }
+.support-settings .support-field > .support-sr-only { position: absolute; overflow: hidden; width: 1px; height: 1px }
+.support-settings .support-form { min-width: 0 }
+.support-settings .support-form > [role="status"]:empty { position: absolute }
+.support-settings .support-thread-heading h2:focus-visible, .support-settings #your-support-tickets:focus-visible { outline: 2px solid currentColor; outline-offset: 3px }
+@media (max-height: 520px) {
+  .support-settings .support-card .support-field textarea { min-height: 5rem; height: 27dvh }
+}

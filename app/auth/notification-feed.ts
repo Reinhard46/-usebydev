@@ -34,7 +34,7 @@ export function initializeNotificationTables(database: DatabaseSync) {
   `);
 }
 
-function recentNotifications(database: DatabaseSync, userId: string) {
+function recentNotifications(database: DatabaseSync, userId: string, owner: boolean) {
   const actions = Object.keys(messages);
   const since = new Date(Date.now() - 30 * 86400000).toISOString();
   const rows = database.prepare(`
@@ -66,17 +66,33 @@ function recentNotifications(database: DatabaseSync, userId: string) {
       detail: String(subject), createdAt: String(createdAt), ticketId: String(ticketId),
     } });
   }
+  if (owner) {
+    const incoming = database.prepare(`
+      SELECT m.id, m.createdAt, m.ticketId, t.subject, m.requestId = t.id AS firstMessage
+      FROM usebydev_support_message m JOIN usebydev_support_ticket t ON t.id = m.ticketId
+      WHERE m.author = 'customer' AND t.userId <> ? AND m.createdAt >= ?
+      ORDER BY m.createdAt DESC, m.id DESC LIMIT 60
+    `).all(userId, since);
+    for (const row of incoming) {
+      const time = String(row.createdAt);
+      events.push({ time, notice: {
+        id: `support-incoming-${row.id}-${time}`, topic: "team", createdAt: time,
+        title: row.firstMessage ? "New support ticket" : "Customer replied",
+        detail: String(row.subject), ticketId: String(row.ticketId),
+      } });
+    }
+  }
   return events.sort((a, b) => b.time.localeCompare(a.time)).slice(0, 60).map(({ notice }) => notice);
 }
 
-export function listAccountNotices(database: DatabaseSync, userId: string) {
+export function listAccountNotices(database: DatabaseSync, userId: string, owner = false) {
   const dismissed = database.prepare("SELECT noticeId FROM usebydev_notification_dismissals WHERE userId = ?").all(userId);
   const hidden = new Set(dismissed.map(({ noticeId }) => String(noticeId)));
-  return recentNotifications(database, userId).filter((notice) => !hidden.has(notice.id));
+  return recentNotifications(database, userId, owner).filter((notice) => !hidden.has(notice.id));
 }
 
-export function dismissAccountNotice(database: DatabaseSync, userId: string, id: string) {
-  if (!recentNotifications(database, userId).some((notice) => notice.id === id)) return;
+export function dismissAccountNotice(database: DatabaseSync, userId: string, id: string, owner = false) {
+  if (!recentNotifications(database, userId, owner).some((notice) => notice.id === id)) return;
   database.prepare("DELETE FROM usebydev_notification_dismissals WHERE userId = ? AND createdAt < ?")
     .run(userId, new Date(Date.now() - 30 * 86400000).toISOString());
   database.prepare("INSERT OR IGNORE INTO usebydev_notification_dismissals (userId, noticeId, createdAt) VALUES (?, ?, ?)")
