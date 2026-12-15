@@ -1,6 +1,7 @@
 export const emptyProfile = { firstName: "", lastName: "", username: "", email: "", photo: "" };
 export type ProfileDetails = typeof emptyProfile;
-export type ProfileSnapshot = { userId: string; revision: number; details: ProfileDetails };
+export type UsernameMode = "firstName" | "custom";
+export type ProfileSnapshot = { userId: string; revision: number; details: ProfileDetails; usernameMode?: UsernameMode };
 export type ProfileErrors = Partial<Record<keyof ProfileDetails, string>>;
 
 export const usernamePattern = /^[a-z0-9_-]{3,30}$/;
@@ -24,6 +25,31 @@ export function hasFullNameUsername({ firstName, lastName, username }: ProfileDe
 
   // Older suggestions could be saved before the last letter of the first name was entered.
   return first.length >= 4 && username === first.slice(0, -1) + "_" + last;
+}
+
+export function profileUsernameMode(profile: ProfileSnapshot): UsernameMode {
+  if (profile.usernameMode) return profile.usernameMode;
+  // Older profiles didn't record how the handle was chosen. Compare with the saved
+  // name once, never with the changing text in the first-name field.
+  const { username } = profile.details;
+  const first = suggestUsername(profile.details);
+  if (!username || username === first || hasFullNameUsername(profile.details)) return "firstName";
+  // The first name may already have been shortened or extended in an earlier save.
+  const plainName = /^[a-z]{3,30}$/;
+  if (plainName.test(first) && plainName.test(username) &&
+    (username.startsWith(first) || first.startsWith(username))) return "firstName";
+  return "custom";
+}
+
+export function profileUsername(base: ProfileSnapshot, details: ProfileDetails, mode: UsernameMode) {
+  if (mode === "custom") return details.username;
+  const saved = base.details;
+  // Leave a pending suggestion out of an unrelated profile update.
+  if (saved.username && mode === profileUsernameMode(base) && details.firstName.trim() === saved.firstName &&
+    (details.lastName.trim() !== saved.lastName || details.email.trim() !== saved.email || details.photo !== saved.photo)) {
+    return saved.username;
+  }
+  return suggestUsername(details) || saved.username;
 }
 
 export function normaliseProfile(details: ProfileDetails): ProfileDetails {

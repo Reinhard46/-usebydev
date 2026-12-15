@@ -5,10 +5,10 @@ import { ArrowDown, Clock, CornerDownLeft, ShieldCheck, Volume2 } from "lucide-r
 import { readImage } from "../build/brief-images";
 import { TwoFactorDialog } from "./account-security-settings";
 import type { ChatPreferences } from "./chat-preferences";
-import { hasFullNameUsername, normaliseProfile, profileErrors, suggestUsername } from "./profile-details";
+import { normaliseProfile, profileErrors, profileUsername, profileUsernameMode, suggestUsername } from "./profile-details";
 import { UsernameTakenError, useUsernameAvailability } from "./use-workspace-profile";
 import type { WorkspaceProfileState } from "./use-workspace-profile";
-import type { ProfileDetails, ProfileErrors, ProfileSnapshot } from "./profile-details";
+import type { ProfileDetails, ProfileErrors, ProfileSnapshot, UsernameMode } from "./profile-details";
 import SettingSwitch from "./setting-switch";
 import "./workspace-settings.css";
 
@@ -75,7 +75,7 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
   const photoFile = useRef<HTMLInputElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const descriptions = useId();
-  const [draft, setDraft] = useState<{ base: ProfileSnapshot; details: ProfileDetails; usernameEdited: boolean }>();
+  const [draft, setDraft] = useState<{ base: ProfileSnapshot; details: ProfileDetails; mode: UsernameMode }>();
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [readingPhoto, setReadingPhoto] = useState(false);
   const [editingEmail, setEditingEmail] = useState(false);
@@ -84,30 +84,26 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
   const [saved, setSaved] = useState<number>();
   const base = draft?.base ?? current;
   const raw = draft?.details ?? current.details;
+  const mode = draft?.mode ?? profileUsernameMode(base);
   const normalised = normaliseProfile(raw);
-  const changed = !sameProfile(normalised, current.details);
+  const changed = !sameProfile(normalised, current.details) || mode !== profileUsernameMode(current);
   const conflict = base.revision !== current.revision;
-  // Preview the first name directly. Editing only a photo or email must keep the saved handle.
-  const nameChanged = normalised.firstName !== base.details.firstName || normalised.lastName !== base.details.lastName;
-  const canShorten = (!changed || nameChanged) && saved !== base.revision && hasFullNameUsername(base.details);
-  const suggesting = !draft?.usernameEdited && (!base.details.username || canShorten);
-  const suggestion = suggesting ? suggestUsername(raw) : "";
-  const suggested = Boolean(suggestion && suggestion !== base.details.username);
-  const values = suggested ? { ...raw, username: suggestion } : raw;
-  const username = suggested ? suggestion : normalised.username;
+  const values = { ...raw, username: profileUsername(base, raw, mode) };
+  const suggested = mode === "firstName" && values.username !== base.details.username;
+  const username = mode === "firstName" ? values.username : normalised.username;
   const { result, recheckAfterConflict } = useUsernameAvailability(username === current.details.username ? "" : username);
   const taken = result?.available === false;
   const alternative = taken ? result.suggestion : "";
   const canSave = !readingPhoto && !saving && !conflict && !errors.photo;
 
   // Keep raw input while typing, but let a newer save replace an equivalent or reverted draft.
-  if (conflict && (!changed || sameProfile(normalised, base.details))) setDraft(undefined);
+  if (conflict && (!changed || (sameProfile(normalised, base.details) && mode === profileUsernameMode(base)))) setDraft(undefined);
 
-  function edit(key: keyof ProfileDetails, value: string) {
+  function edit(key: keyof ProfileDetails, value: string, usernameMode: UsernameMode = "custom") {
     setDraft(previous => ({
       base: previous?.base ?? current,
       details: { ...(previous?.details ?? current.details), [key]: value },
-      usernameEdited: key === "username" || Boolean(previous?.usernameEdited),
+      mode: key === "username" ? usernameMode : previous?.mode ?? profileUsernameMode(current),
     }));
     setErrors(previous => ({ ...previous, [key]: undefined }));
     setSaved(undefined);
@@ -130,14 +126,15 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
     const input = (key: TextField) => form.elements.namedItem(key) as HTMLInputElement;
     const details = { ...values };
     for (const key of textFields) details[key] = input(key).value;
-    const usernameEdited = Boolean(draft?.usernameEdited) || details.username !== values.username;
-    if (suggesting && !usernameEdited) details.username = suggestUsername(details) || base.details.username;
+    const submittedMode = details.username === values.username ? mode : "custom";
+    details.username = profileUsername(base, details, submittedMode);
     const next = normaliseProfile(details);
-    if (sameProfile(next, current.details)) {
+    if (sameProfile(next, current.details) && submittedMode === profileUsernameMode(current)) {
       reset();
       return;
     }
-    setDraft({ base, details: suggesting && !usernameEdited ? { ...details, username: base.details.username } : details, usernameEdited });
+    setDraft({ base, mode: submittedMode,
+      details: submittedMode === "firstName" ? { ...details, username: base.details.username } : details });
     setSaved(undefined);
     setFailure("");
     const issues = profileErrors(next);
@@ -150,7 +147,7 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
     }
     setSaving(true);
     try {
-      const result = await state.save(base, details);
+      const result = await state.save(base, details, submittedMode);
       reset();
       setSaved(result.revision);
     } catch (error) {
@@ -231,14 +228,16 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
             <label htmlFor={descriptions + "-handle"}>Username</label>
             <small id={descriptions + "-username"} role="status" className={errors.username ? "workspace-profile-error" : undefined}>
               {errors.username || (taken ? "That username is taken." : result && result.available === undefined
-                ? "We’ll check availability when you save." : suggested
-                ? "Suggested from your first name." : result?.available ? "Username available." : "Your handle in the profile menu.")}
+                ? "We’ll check availability when you save." : suggested ? "Suggested from your first name."
+                : mode === "firstName" ? "Follows your first name." : result?.available ? "Username available." : "Custom username.")}
               {alternative && <> <button type="button" className="workspace-username-action" disabled={saving}
                 onClick={() => edit("username", alternative)}>Use @{alternative}</button></>}
               {suggested && !changed && !taken && <> <button type="submit" className="workspace-username-action"
                 disabled={!canSave}>Save username</button></>}
               {suggested && base.details.username && <> <button type="button" className="workspace-username-action"
                 disabled={saving} onClick={() => edit("username", base.details.username)}>Keep current</button></>}
+              {mode === "custom" && suggestUsername(raw) && <> <button type="button" className="workspace-username-action"
+                disabled={saving} onClick={() => edit("username", base.details.username, "firstName")}>Use first name</button></>}
             </small>
           </div>
           <div className="workspace-username-field">

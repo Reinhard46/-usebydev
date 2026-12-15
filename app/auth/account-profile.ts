@@ -12,23 +12,37 @@ export function initialiseProfile(database: DatabaseSync) {
       firstName TEXT NOT NULL,
       lastName TEXT NOT NULL,
       username TEXT NOT NULL,
+      usernameMode TEXT,
       email TEXT NOT NULL,
       photo TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS usebydev_profile_username ON usebydev_account_profile(username COLLATE NOCASE);
   `);
+  // Existing accounts keep their saved handles. Only record a preference on save.
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const columns = database.prepare("PRAGMA table_info(usebydev_account_profile)").all();
+    if (!columns.some(column => column.name === "usernameMode")) {
+      database.exec("ALTER TABLE usebydev_account_profile ADD COLUMN usernameMode TEXT");
+    }
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 export function readProfile(database: DatabaseSync, userId: string, name: string): ProfileSnapshot {
   const stored = database.prepare(`
-    SELECT revision, firstName, lastName, username, email, photo FROM usebydev_account_profile WHERE userId = ?
+    SELECT revision, firstName, lastName, username, usernameMode, email, photo FROM usebydev_account_profile WHERE userId = ?
   `).get(userId);
   if (!stored) {
     const [firstName, ...rest] = name.trim().split(/\s+/);
     return { userId, revision: 0, details: { ...emptyProfile, firstName, lastName: rest.join(" ") } };
   }
-  const { revision, ...details } = stored;
-  return { userId, revision: Number(revision), details: details as ProfileSnapshot["details"] };
+  const { revision, usernameMode, ...details } = stored;
+  return { userId, revision: Number(revision), details: details as ProfileSnapshot["details"],
+    usernameMode: usernameMode === "firstName" || usernameMode === "custom" ? usernameMode : undefined };
 }
 
 function usernameTaken(database: DatabaseSync, userId: string, username: string) {
@@ -58,6 +72,9 @@ function writeProfile(database: DatabaseSync, userId: string, body: ProfileSnaps
   if (!body.details || Object.keys(emptyProfile).some(key => typeof body.details[key] !== "string")) {
     throw new APIError("BAD_REQUEST", { message: "Complete the profile form." });
   }
+  if (body.usernameMode !== undefined && body.usernameMode !== "custom" && body.usernameMode !== "firstName") {
+    throw new APIError("BAD_REQUEST", { message: "Choose a valid username preference." });
+  }
   const details = normaliseProfile(body.details);
   const error = Object.values(profileErrors(details))[0];
   if (error) throw new APIError("BAD_REQUEST", { message: error });
@@ -67,29 +84,31 @@ function writeProfile(database: DatabaseSync, userId: string, body: ProfileSnaps
   database.exec("BEGIN IMMEDIATE");
   try {
     // Check inside the write lock. Leave existing handles alone, including any legacy duplicates.
-    if (username && usernameTaken(database, userId, username) && !database.prepare(
-      "SELECT 1 FROM usebydev_account_profile WHERE userId = ? AND username = ? COLLATE NOCASE"
-    ).get(userId, username)) {
+    const prior = database.prepare("SELECT username, usernameMode FROM usebydev_account_profile WHERE userId = ?").get(userId);
+    const sameUsername = prior && String(prior.username).toLowerCase() === username;
+    if (username && !sameUsername && usernameTaken(database, userId, username)) {
       throw new APIError("CONFLICT", { code: "USERNAME_TAKEN", message: "That username is taken." });
     }
+    const usernameMode = body.usernameMode ?? (sameUsername ? prior.usernameMode : null);
     const result = body.revision === 0
       ? database.prepare(`
-        INSERT INTO usebydev_account_profile (revision, firstName, lastName, username, email, photo, userId)
-        VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(userId) DO NOTHING
-      `).run(revision, firstName, lastName, username, email, photo, userId)
+        INSERT INTO usebydev_account_profile (revision, firstName, lastName, username, usernameMode, email, photo, userId)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(userId) DO NOTHING
+      `).run(revision, firstName, lastName, username, usernameMode, email, photo, userId)
       : database.prepare(`
-        UPDATE usebydev_account_profile SET revision = ?, firstName = ?, lastName = ?, username = ?, email = ?, photo = ?
+        UPDATE usebydev_account_profile SET revision = ?, firstName = ?, lastName = ?, username = ?, usernameMode = ?, email = ?, photo = ?
         WHERE userId = ? AND revision = ?
-      `).run(revision, firstName, lastName, username, email, photo, userId, body.revision);
+      `).run(revision, firstName, lastName, username, usernameMode, email, photo, userId, body.revision);
     if (!result.changes) throw new APIError("CONFLICT", { message: "Your profile has changed elsewhere." });
     database.prepare(`UPDATE "user" SET name = ?, updatedAt = ? WHERE id = ?`)
       .run([firstName, lastName].filter(Boolean).join(" "), new Date().toISOString(), userId);
+    const saved = readProfile(database, userId, firstName);
     database.exec("COMMIT");
+    return saved;
   } catch (error) {
     database.exec("ROLLBACK");
     throw error;
   }
-  return { userId, revision, details };
 }
 
 export function accountProfile(database: DatabaseSync) {

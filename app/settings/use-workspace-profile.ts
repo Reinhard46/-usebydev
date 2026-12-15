@@ -132,13 +132,13 @@ export function useWorkspaceProfile(viewingProfile: boolean) {
     };
   }, []);
 
-  async function save(base: ProfileSnapshot, details: ProfileDetails) {
+  async function save(base: ProfileSnapshot, details: ProfileDetails, usernameMode = base.usernameMode) {
     if (!current || base.userId !== userId || current.revision !== base.revision) {
       throw new Error("This profile has changed. Reload the saved details before editing.");
     }
     const response = await fetch(endpoint + "/save", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId, revision: base.revision, details }),
+      body: JSON.stringify({ userId, revision: base.revision, details, usernameMode }),
     }).catch(() => null);
     if (response?.status === 401) {
       void checkAccount();
