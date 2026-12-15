@@ -15,7 +15,7 @@ import SkillsSettings from "../settings/skills/skills-settings";
 import StacksSettings from "../settings/stacks/stacks-settings";
 import type { ProjectStackSelection } from "../settings/stacks/stacks-settings";
 import { loadStackPreferences } from "../settings/stacks/preferences";
-import { emptyProfile, loadProfile, profileStorageKey } from "../settings/profile-details";
+import { useWorkspaceProfile } from "../settings/use-workspace-profile";
 import { WorkspaceProfile } from "../settings/workspace-settings";
 import "../settings/settings-focus.css";
 import Appearance, { useAppearance } from "./appearance";
@@ -137,7 +137,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const [panel, setPanel] = useState<Panel | null>(null);
   const notifications = useWorkspaceNotifications();
   const [publishNotifications, setPublishNotifications] = useState<string[]>([]);
-  const [profile, setProfile] = useState(emptyProfile);
+  const profile = useWorkspaceProfile(settingsPage === "profile" || settingsPage === "security");
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobileSidebar, setMobileSidebar] = useState(false);
   const [mobileLayout, setMobileLayout] = useState(false);
@@ -190,11 +190,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     function handleStorage(event: StorageEvent) {
       if (event.key === projectStorageKey || event.key === null) refreshProjects();
       if (event.key === publishNotificationsKey || event.key === null) setPublishNotifications(loadPublishNotifications());
-      if (event.key === profileStorageKey || event.key === null) setProfile(loadProfile());
     }
     refreshProjects();
     setPublishNotifications(loadPublishNotifications());
-    setProfile(loadProfile());
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
   }, []);
@@ -715,7 +713,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             </>}
           </div>}
         </header>
-        {settingsPage === "profile" ? <WorkspaceProfile profile={profile} onProfileSaved={setProfile} />
+        {settingsPage === "profile" ? <WorkspaceProfile profile={profile} />
           : settingsPage === "appearance" ? <Appearance {...appearance} />
           : settingsPage === "knowledge" ? <KnowledgeSettings projects={loadedProjects} initialProjectId={settingsProjectId}
             startAdding={addKnowledge} onProjectsChange={setProjects} />
@@ -726,7 +724,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           : settingsPage ? <AdditionalWorkspaceSettings key={settingsPage} section={settingsPage} profile={profile} projects={loadedProjects}
             currentProjectId={settingsProjectId} onManageGitHub={onManageGitHub}
             notificationSettings={notifications} notificationIds={publishNotifications} onDismissNotification={(id) => setPublishNotifications(setPublishNotification(id, false))}
-            onOpenSection={openSettingsPage} onProfileSaved={setProfile} onProjectsChange={setProjects} />
+            onOpenSection={openSettingsPage} onProjectsChange={setProjects} />
           : <main className="build" aria-label="Build content" tabIndex={0}>
           <div className="build-entry">
             <section className="intro">

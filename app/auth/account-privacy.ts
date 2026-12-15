@@ -5,6 +5,7 @@ import type { BetterAuthPlugin } from "better-auth";
 import { isRetentionPeriod, privacyDefaults } from "../settings/privacy-data";
 import type { PrivacySnapshot } from "../settings/privacy-data";
 import { loadAccountNotificationPreferences } from "./account-notifications";
+import { readProfile } from "./account-profile";
 import { listSessionHistory } from "./session-history";
 
 type PrivacyRow = Omit<PrivacySnapshot, "trainingOptOut"> & { trainingOptOut: number };
@@ -60,12 +61,14 @@ function readPreference(body: unknown) {
 }
 
 function accountExport(database: DatabaseSync, userId: string, privacy: PrivacySnapshot) {
+  const account = database.prepare(`
+    SELECT id, name, email, emailVerified, createdAt, updatedAt, twoFactorEnabled FROM "user" WHERE id = ?
+  `).get(userId);
   return {
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),
-    account: database.prepare(`
-      SELECT id, name, email, emailVerified, createdAt, updatedAt, twoFactorEnabled FROM "user" WHERE id = ?
-    `).get(userId),
+    account,
+    profile: readProfile(database, userId, String(account?.name ?? "")).details,
     privacy,
     notifications: loadAccountNotificationPreferences(database, userId),
     devices: database.prepare(`

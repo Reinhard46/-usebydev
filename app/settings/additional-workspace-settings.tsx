@@ -7,7 +7,7 @@ import AccountSecuritySettings from "./account-security-settings";
 import BillingSettings from "./billing-settings";
 import PlansSettings from "./plans-settings";
 import type { Project } from "../build/project-data";
-import type { ProfileDetails } from "./profile-details";
+import type { WorkspaceProfileState } from "./use-workspace-profile";
 import { settingsPageLabels } from "./settings-pages";
 import type { SettingsPage } from "./settings-pages";
 import NotificationSettings from "./notification-settings";
@@ -43,9 +43,9 @@ function SettingsCard({ title, children }: { title: string; children: ReactNode 
   </section>;
 }
 
-export default function AdditionalWorkspaceSettings({ section, profile, projects, currentProjectId, onManageGitHub, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProfileSaved, onProjectsChange }: {
+export default function AdditionalWorkspaceSettings({ section, profile, projects, currentProjectId, onManageGitHub, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProjectsChange }: {
   section: AdditionalSection | "team";
-  profile: ProfileDetails;
+  profile: WorkspaceProfileState;
   projects: Project[] | undefined;
   currentProjectId?: string;
   onManageGitHub?: () => void;
@@ -53,13 +53,12 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
   notificationIds: string[];
   onDismissNotification: (id: string) => void;
   onOpenSection: (page: SettingsPage) => void;
-  onProfileSaved: (profile: ProfileDetails) => void;
   onProjectsChange: (projects: Project[]) => void;
 }) {
   if (section === "about") return <AboutSettings onOpenSection={onOpenSection} />;
   if (section === "region") return <RegionSettings />;
   if (section === "team") return <TeamSettings />;
-  if (section === "security") return <AccountSecuritySettings email={profile.email} onProfileSaved={onProfileSaved} />;
+  if (section === "security") return <AccountSecuritySettings key={profile.user?.id} profile={profile} />;
 
   function sectionButton(page: SettingsPage, label = settingsPageLabels[page]) {
     return <button type="button" className="secondary" onClick={() => onOpenSection(page)}>{label}</button>;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import { authClient } from "./client";
 import { AccountField, formValue } from "./fields";
@@ -16,6 +16,10 @@ export default function AuthenticatorForm({ email, enabled, onCancel, onVerified
   const id = useId();
   const [setup, setSetup] = useState<{ totpURI: string; backupCodes: string[] }>();
   const [recovery, setRecovery] = useState<string[]>();
+  const recoveryHeading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (recovery) recoveryHeading.current?.focus();
+  }, [recovery]);
   const [regenerating, setRegenerating] = useState(false);
   const action = useAccountAction();
   const qr = setup && !recovery ? qrcode(0, "M") : undefined;
@@ -25,7 +29,10 @@ export default function AuthenticatorForm({ email, enabled, onCancel, onVerified
   }
 
   if (recovery) return <div className="auth-form">
-    <p role="status">{regenerating ? "Recovery codes replaced." : "Two-factor authentication is enabled."} Save these codes somewhere safe. Each works once.</p>
+    <h3 ref={recoveryHeading} tabIndex={-1} aria-describedby={id + "-instructions"}>
+      {regenerating ? "Recovery codes replaced" : "Two-factor authentication enabled"}
+    </h3>
+    <p id={id + "-instructions"}>Save these recovery codes somewhere safe. Each works once.</p>
     <ul className="account-recovery-codes">{recovery.map((code) => <li key={code}><code>{code}</code></li>)}</ul>
     <button type="button" className="secondary" onClick={() => onSaved(regenerating ? "Recovery codes replaced." : "Two-factor authentication enabled.")}>Done</button>
   </div>;

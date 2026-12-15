@@ -2,13 +2,13 @@
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ShieldCheck, UserRound } from "lucide-react";
-import { useAccountSession } from "../auth/client";
-import type { ProfileDetails } from "../settings/profile-details";
+import { emptyProfile } from "../settings/profile-details";
+import type { WorkspaceProfileState } from "../settings/use-workspace-profile";
 import { ProfileAvatar } from "../settings/workspace-settings";
 import "./profile-menu.css";
 
-export default function ProfileMenu({ profile, onOpen, onProfileSettings, onSecurity }: {
-  profile: ProfileDetails;
+export default function ProfileMenu({ profile: state, onOpen, onProfileSettings, onSecurity }: {
+  profile: WorkspaceProfileState;
   onOpen: () => void;
   onProfileSettings: () => void;
   onSecurity: () => void;
@@ -18,10 +18,11 @@ export default function ProfileMenu({ profile, onOpen, onProfileSettings, onSecu
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const user = useAccountSession().data?.user;
-  const localName = [profile.firstName, profile.lastName].filter(Boolean).join(" ");
-  const localHandle = profile.username ? `@${profile.username}` : "";
-  const avatar = user && !localName && !localHandle ? { ...profile, firstName: user.name } : profile;
+  const { user } = state;
+  const profile = state.current?.details ?? emptyProfile;
+  const displayName = [profile.firstName, profile.lastName].filter(Boolean).join(" ");
+  const handle = profile.username ? `@${profile.username}` : "";
+  const avatar = user && !displayName && !handle ? { ...profile, firstName: user.name } : profile;
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -71,8 +72,9 @@ export default function ProfileMenu({ profile, onOpen, onProfileSettings, onSecu
       <div className="profile-menu-identity">
         <ProfileAvatar profile={avatar} className="avatar workspace-profile-avatar" />
         <div>
-          <strong>{user?.name || localName || localHandle || "You"}</strong>
-          <p>{user?.email || (localName && localHandle) || "Local workspace"}</p>
+          <strong>{displayName || user?.name || "You"}</strong>
+          {handle && <p>{handle}</p>}
+          <p>{user?.email || "Local workspace"}</p>
         </div>
       </div>
       <div className="profile-menu-actions">
@@ -83,11 +85,11 @@ export default function ProfileMenu({ profile, onOpen, onProfileSettings, onSecu
           <ShieldCheck size={17} aria-hidden="true" />Account &amp; Security
         </button>
       </div>
-      <form className="profile-menu-account" method="post" action="/api/auth/sign-out">
+      {user ? <form className="profile-menu-account" method="post" action="/api/auth/sign-out">
         <button type="submit" className="profile-menu-action profile-menu-sign-out">
           <ArrowLeft size={17} aria-hidden="true" />Sign out
         </button>
-      </form>
+      </form> : <a className="profile-menu-action" href="/login?next=/settings/profile">Sign in</a>}
     </div>}
   </div>;
 }

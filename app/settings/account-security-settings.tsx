@@ -10,8 +10,8 @@ import { authClient, useAccountSession } from "../auth/client";
 import { AccountField, formValue } from "../auth/fields";
 import { platformOwnerRole } from "../auth/platform-role";
 import { requireAccountSuccess, useAccountAction } from "../auth/use-account-action";
-import { loadProfile, saveProfile } from "./profile-details";
-import type { ProfileDetails } from "./profile-details";
+import { notifyAccountTabs } from "../auth/account-events";
+import type { WorkspaceProfileState } from "./use-workspace-profile";
 import "./account-security-settings.css";
 
 type AccountAction = "profileEmail" | "email" | "password" | "authentication" | "sessions" | "logout" | "deletion";
@@ -72,25 +72,24 @@ export function TwoFactorDialog({ session, onClose }: {
   </AccountDialog>;
 }
 
-function ProfileEmailForm({ onSaved }: { onSaved: (profile: ProfileDetails) => void }) {
+function ProfileEmailForm({ profile, onSaved }: { profile: WorkspaceProfileState; onSaved: (message: string) => void }) {
   const action = useAccountAction();
+  const [base] = useState(profile.current);
+  if (!base) return null;
   return <form className="auth-form" onSubmit={(event) => {
     event.preventDefault();
-    const value = formValue(new FormData(event.currentTarget), "profile-email").trim();
+    const email = formValue(new FormData(event.currentTarget), "profile-email").trim();
     void action.run(async () => {
-      const profile = { ...loadProfile(), email: value };
-      try {
-        saveProfile(profile);
-      } catch {
-        throw new Error("Your browser couldn’t save the email. Check that browser storage is available.");
-      }
-      onSaved(profile);
+      await profile.save(base, { ...base.details, email });
+      onSaved(email ? "Profile email saved." : "Profile email removed.");
     });
   }}>
-    <p id="account-email-hint">This address is saved with your browser profile. Leave it blank to remove it.</p>
+    <p id="account-email-hint">This private address is separate from your sign-in email. Leave it blank to remove it.</p>
     <AccountField id="profile-email-draft" name="profile-email" label="Profile email" type="email" autoComplete="email" maxLength={254}
-      defaultValue={loadProfile().email} autoFocus aria-describedby="account-email-hint" />
-    <button type="submit" className="secondary" disabled={action.busy}>Save email</button>
+      defaultValue={base.details.email} autoFocus aria-describedby="account-email-hint" />
+    {base.revision !== profile.current?.revision
+      ? <p role="alert">Your profile changed elsewhere. Close this dialog and open it again.</p>
+      : <button type="submit" className="secondary" disabled={action.busy}>Save email</button>}
     {action.error && <p className="auth-message" role="alert">{action.error}</p>}
   </form>;
 }
@@ -107,6 +106,7 @@ function AccountExitForm({ deleting, onDone }: { deleting: boolean; onDone: () =
       } else {
         requireAccountSuccess(await authClient.signOut({}));
       }
+      notifyAccountTabs("identity");
       onDone();
     });
   }}>
@@ -125,11 +125,11 @@ function AccountExitForm({ deleting, onDone }: { deleting: boolean; onDone: () =
   </form>;
 }
 
-export default function AccountSecuritySettings({ email, onProfileSaved }: { email: string; onProfileSaved: (profile: ProfileDetails) => void }) {
+export default function AccountSecuritySettings({ profile }: { profile: WorkspaceProfileState }) {
   const [action, setAction] = useState<AccountAction>();
   const [notice, setNotice] = useState("");
-  const session = useAccountSession();
-  const account = session.data;
+  const { session } = profile;
+  const account = profile.user ? session.data : null;
   const availability = useAccountAvailability();
 
   function finish(message: string) {
@@ -200,15 +200,15 @@ export default function AccountSecuritySettings({ email, onProfileSaved }: { ema
       </AccountCard>
     </>}
 
-    <AccountCard id="profile-email-card" title="Browser profile">
+    {account && profile.current && <AccountCard id="profile-email-card" title="Profile">
       <div className="account-row">
-        <div><h3>Profile email</h3><p>Saved with your local workspace profile.</p></div>
+        <div><h3>Profile email</h3><p>Private and separate from your sign-in email.</p></div>
         <div className="account-row-actions account-email-actions">
-          <span className="account-email-address">{email || "No email added"}</span>
-          {control("profileEmail", account ? "Change profile email" : "Change email")}
+          <span className="account-email-address">{profile.current.details.email || "No email added"}</span>
+          {control("profileEmail", "Change profile email")}
         </div>
       </div>
-    </AccountCard>
+    </AccountCard>}
 
     {account && <AccountCard id="account-danger-card" title="Danger zone" danger>
       <p>Account deletion is permanent.</p>
@@ -223,11 +223,8 @@ export default function AccountSecuritySettings({ email, onProfileSaved }: { ema
     </AccountCard>}
 
     {action === "authentication" && <TwoFactorDialog session={session} onClose={(message) => finish(message ?? "")} />}
-    {action && action !== "authentication" && (account || action === "profileEmail") && <AccountDialog action={action} onClose={() => setAction(undefined)}>
-      {action === "profileEmail" && <ProfileEmailForm onSaved={(profile) => {
-        onProfileSaved(profile);
-        finish(profile.email ? "Profile email saved in this browser." : "Profile email removed.");
-      }} />}
+    {action && action !== "authentication" && account && <AccountDialog action={action} onClose={() => setAction(undefined)}>
+      {action === "profileEmail" && <ProfileEmailForm profile={profile} onSaved={finish} />}
       {account && (action === "email" || action === "password") &&
         <ChangeCredentials kind={action} email={account.user.email} canMail={Boolean(availability?.mail)} onSaved={refreshAccount} />}
       {account && action === "sessions" && <AccountSessions key={account.session.id} current={account.session} />}

@@ -11,6 +11,7 @@ import { inQuietHours } from "../settings/notification-preferences";
 import { accountSessionManagement } from "./account-session-management";
 import { accountSupport, initialiseSupport } from "./account-support";
 import { accountLegal, initialiseLegal } from "./account-legal";
+import { accountProfile, initialiseProfile } from "./account-profile";
 import { accountPrivacy, findPublicProfiles, initialisePrivacy, readPublicProfile } from "./account-privacy";
 import { initialiseSessionHistory } from "./session-history";
 import { accountConfig, accountMailConfig } from "./config";
@@ -101,6 +102,7 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
       accountNotifications(database),
       accountSupport(database),
       accountLegal(database),
+      accountProfile(database),
       accountPrivacy(database),
     ],
   });
@@ -123,6 +125,7 @@ function accountServices() {
       initialiseNotifications(database);
       initialiseSupport(database);
       initialiseLegal(database);
+      initialiseProfile(database);
       initialisePrivacy(database);
       return services;
     } catch (error) {

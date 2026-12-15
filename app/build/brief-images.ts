@@ -6,8 +6,8 @@ export type BriefImage = {
 
 export const referencePhotoLimit = 15;
 
-function encodeImage(name: string, source: CanvasImageSource, width: number, height: number): BriefImage {
-  const scale = Math.min(1, 1152 / Math.max(width, height));
+function encodeImage(name: string, source: CanvasImageSource, width: number, height: number, maxSide = 1152): BriefImage {
+  const scale = Math.min(1, maxSide / Math.max(width, height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
@@ -19,10 +19,14 @@ function encodeImage(name: string, source: CanvasImageSource, width: number, hei
   return { id: crypto.randomUUID(), name, src: canvas.toDataURL("image/jpeg", 0.8) };
 }
 
-export async function readBriefImage(file: File): Promise<BriefImage> {
+export function readBriefImage(file: File) {
+  return readImage(file, 1152);
+}
+
+export async function readImage(file: File, maxSide: number): Promise<BriefImage> {
   const bitmap = await createImageBitmap(file);
   try {
-    return encodeImage(file.name, bitmap, bitmap.width, bitmap.height);
+    return encodeImage(file.name, bitmap, bitmap.width, bitmap.height, maxSide);
   } finally {
     bitmap.close();
   }

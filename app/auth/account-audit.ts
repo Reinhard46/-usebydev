@@ -11,6 +11,7 @@ const auditedActions: Record<string, string> = {
   "/sign-up/email": "Account created",
   "/sign-out": "Signed out",
   "/change-password": "Password changed",
+  "/workspace-profile/save": "Account profile updated",
   "/update-user": "Account profile updated",
   "/email-otp/verify-email": "Email verified",
   "/email-otp/change-email": "Email changed",

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { legalDocumentHref } from "../settings/legal-data";
 import { supportTicketIdPattern } from "../settings/support-data";
+import { notifyAccountTabs } from "./account-events";
 import { useAccountAvailability } from "./availability";
 import ChangeCredentials from "./change-credentials";
 import { authClient, useAccountSession } from "./client";
@@ -34,6 +35,7 @@ function settingsReturn() {
 }
 
 function completeSignIn() {
+  notifyAccountTabs("identity");
   try { sessionStorage.removeItem(pendingEmailKey); } catch { /* Storage is optional for the sign-in form. */ }
   window.location.assign(settingsReturn());
 }
@@ -66,7 +68,9 @@ function PublicAuthForm({ flow }: { flow: keyof typeof submitLabels }) {
 
   useEffect(() => {
     try { setEmail(sessionStorage.getItem(pendingEmailKey) ?? ""); } catch { /* Email can be entered manually. */ }
-    setSignedOut(flow === "login" && new URLSearchParams(window.location.search).get("signedOut") === "1");
+    const loggedOut = flow === "login" && new URLSearchParams(window.location.search).get("signedOut") === "1";
+    setSignedOut(loggedOut);
+    if (loggedOut) notifyAccountTabs("identity");
   }, [flow]);
 
   function go(next: string) {
