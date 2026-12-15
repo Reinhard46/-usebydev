@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown, CircleCheck, Globe2, Monitor, RefreshCw, Smartphone, Tablet } from "lucide-react";
+import { ChevronDown, Globe2, Monitor, RefreshCw, Smartphone, Tablet } from "lucide-react";
 import { workspaceDateFormatter } from "../settings/workspace-region";
 import { authClient, useAccountSession } from "./client";
 import type { AccountSession } from "./client";
@@ -198,7 +198,7 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
           </DeviceCard>)}
         </ul> : overview && !loadError && <p className="session-empty" role="status">
           {loading ? "Checking sessions…" : checkedOthers
-            ? <><CircleCheck size={16} aria-hidden="true" />You’re signed in only on this device. There’s nothing to revoke.</>
+            ? "You’re signed in only on this device. There’s nothing to revoke."
             : "No other active sessions."}
         </p>}
         <div className="account-sessions-actions">
@@ -206,8 +206,7 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
             onClick={() => { action.clearFeedback(); void refresh(); }}>
             <RefreshCw size={15} aria-hidden="true" />{loadError ? "Retry" : "Refresh sessions"}
           </button>
-          {(fullPage || others.length > 0) && <button type="button" className={fullPage ? "secondary session-revoke-all" : "secondary"}
-            disabled={!canRefresh}
+          {(fullPage || others.length > 0) && <button type="button" className="secondary" disabled={!canRefresh}
             onClick={(event) => void checkOtherDevices(event.currentTarget)}>{fullPage ? "Revoke all other devices" : "Sign out other sessions"}</button>}
         </div>
         {loading && others.length > 0 && <p role="status">Checking sessions…</p>}
