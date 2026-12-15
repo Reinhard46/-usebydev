@@ -6,7 +6,9 @@ import { Check, Copy, MessageSquarePlus, MessageSquareText, Square, ThumbsDown, 
 import "./draft-message.css";
 
 export type DraftFeedback = { rating?: "up" | "down"; note?: string };
+export type ReplyStage = "waiting" | "revealing";
 export type DraftActions = {
+  replyStage?: ReplyStage;
   feedback: Record<number, DraftFeedback>;
   onFeedback: (index: number, feedback: DraftFeedback) => void;
   onPrompt: (index: number, kind: "follow" | "restore") => void;
@@ -112,7 +114,8 @@ function DraftReview({ question, reply, note, onNote, onClose }: {
   </dialog>;
 }
 
-export function DraftMessage({ index, question, reply, time, actions, reader, children }: {
+export function DraftMessage({ index, question, reply, time, actions, reader, pending, children }: {
+  pending?: string;
   index: number; question: string; reply: string; time?: ReactNode; actions: DraftActions;
   reader: ReturnType<typeof useDraftReader>; children: ReactNode;
 }) {
@@ -125,7 +128,7 @@ export function DraftMessage({ index, question, reply, time, actions, reader, ch
     actions.onFeedback(index, { ...feedback, rating: feedback.rating === rating ? undefined : rating });
   }
 
-  return <>
+  return <div className="draft-exchange">
     <p className="draft-question">{question}</p>
     <div className="draft-actions draft-sent" role="group" aria-label="Your message">
       {time}
@@ -134,7 +137,10 @@ export function DraftMessage({ index, question, reply, time, actions, reader, ch
     </div>
     <div className="draft-answer">
       <Image src="/favicon.svg" alt="UseByDev" width={28} height={28} />
-      <div>
+      {pending ? <div className="draft-waiting" role="status">
+        {pending}
+        <span aria-hidden="true"><i /><i /><i /></span>
+      </div> : <div>
         {children}
         <div className="draft-actions" role="group" aria-label="Reply actions">
           {time}
@@ -157,7 +163,7 @@ export function DraftMessage({ index, question, reply, time, actions, reader, ch
         {reader.failed === index && <p role="status" className="draft-error">Read aloud is unavailable on this device.</p>}
         {review && <DraftReview question={question} reply={reply} note={feedback.note ?? ""}
           onNote={(note) => actions.onFeedback(index, { ...feedback, note })} onClose={() => setReview(false)} />}
-      </div>
+      </div>}
     </div>
-  </>;
+  </div>;
 }

@@ -25,7 +25,7 @@ import type { BriefImage } from "./brief-images";
 import { readBriefText } from "./brief-text";
 import SmartReview, { useSmartReview } from "./smart-review";
 import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "./demo-chat";
-import type { DraftFeedback } from "./draft-message";
+import type { DraftFeedback, ReplyStage } from "./draft-message";
 import type { ChatTurn, DemoTurn } from "./demo-chat";
 import { conversationReply } from "./project-smart-assistant";
 import { useProjectChatPreferences } from "../settings/chat-preferences";
@@ -112,6 +112,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const [planMode, setPlanMode] = useState<PlanMode | null>(null);
   const [composerPanel, setComposerPanel] = useState<"smart" | "chat" | null>(null);
   const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
+  const [replyStage, setReplyStage] = useState<ReplyStage>();
   const [feedback, setFeedback] = useState<Record<number, DraftFeedback>>({});
   const [draftContext, setDraftContext] = useState<DraftContext>();
   const { preferences } = useProjectChatPreferences();
@@ -456,7 +457,27 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const smartOpen = !inSettings && composerPanel === "smart";
   const smartReview = useSmartReview(smartOpen, prompt);
   const smartRunning = smartOpen && smartReview.status === "running";
-  const composerBusy = addingImages || dictating || Boolean(spokenPreview) || smartRunning;
+  const latestTurn = chatTurns.at(-1);
+  const replying = replyStage === "waiting";
+  const composerBusy = addingImages || dictating || Boolean(spokenPreview) || smartRunning || replying;
+
+  // Save complete turns immediately. Only the animation is temporary, so closing
+  // or refreshing mid-reply can show the saved message without replaying it.
+  useEffect(() => {
+    if (!replyStage) return;
+    if (!chatOpen || inSettings || !latestTurn) {
+      setReplyStage(undefined);
+      return;
+    }
+    const reduced = document.documentElement.dataset.motion === "Reduced" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const wait = reduced ? 400 : isPlanTurn(latestTurn) ? 1100 : 850;
+    const timer = window.setTimeout(() => {
+      setReplyStage(replying && !reduced ? "revealing" : undefined);
+    }, replying ? wait : 1000);
+    return () => window.clearTimeout(timer);
+  }, [replyStage, replying, chatOpen, inSettings, latestTurn]);
+
   const sendToChat = chatOpen || Boolean(draftContext) || selectedTargets.length === 0;
   const draftLabel = chatOpen ? "Close draft" : chatTurns.length ? "Reopen draft" : "AI Chat";
   const submitLabel = sendToChat ? "Send message" : "Create draft";
@@ -512,6 +533,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     const turn = reply ? { question, reply, createdAt: new Date().toISOString() }
       : planDraft(question, brief);
     setChatTurns((previous) => [...previous, turn]);
+    setReplyStage("waiting");
     setComposerPanel("chat");
     setDraftContext(undefined);
     setPrompt(draftContext?.kind === "restore" ? draftContext.previous : "");
@@ -527,7 +549,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   return <SettingsNavigation value={openSettingsPage}>
     <div className={`shell ${sidebarHidden ? "sidebar-hidden" : ""}`} data-build={!inSettings || undefined} data-settings={inSettings || undefined} data-animate-sidebar={animateSidebar}
-      data-page-reload-pending={!loadedProjects || undefined}>
+      data-page-reload-pending={!loadedProjects || !briefRestored || undefined}>
       {mobileLayout && <button type="button" className="scrim" disabled={!mobileSidebar} aria-hidden={!mobileSidebar} aria-label="Close navigation" onClick={() => setMobileSidebar(false)} />}
       <aside id="workspace-sidebar" className={`sidebar ${mobileSidebar ? "mobile-open" : ""}`} inert={!sidebarOpen} aria-label={inSettings ? "Settings navigation" : "Workspace navigation"}>
         {workspaceBack ? <>
@@ -659,6 +681,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 autoScroll={preferences.autoScroll}
                 showChecks={preferences.showChecks}
                 draft={{
+                  replyStage,
                   feedback,
                   onFeedback: (index, value) => setFeedback((old) => ({ ...old, [index]: value })),
                   onPrompt: preparePrompt,

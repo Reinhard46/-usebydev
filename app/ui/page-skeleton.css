@@ -86,9 +86,9 @@ html[data-page-reloading] body > :not(.page-reload-screen) { visibility: hidden;
 .page-skeleton-card > span:nth-child(2) { width: 76%; }
 .page-skeleton-card > span:nth-child(3) { width: 60%; }
 .page-skeleton-card > span:nth-child(4) { width: 68%; }
-html[data-page-reloading="build"] .page-skeleton-content { align-content: center; }
-html[data-page-reloading="build"] .page-skeleton-card:nth-child(2) { min-height: 110px; }
-html[data-page-reloading="build"] .page-skeleton-card:not(:nth-child(2)) { display: none; }
+html:is([data-page-reloading="build"], :has(> body > .shell[data-build])) .page-skeleton-content { align-content: center; }
+html:is([data-page-reloading="build"], :has(> body > .shell[data-build])) .page-skeleton-card:nth-child(2) { min-height: 110px; }
+html:is([data-page-reloading="build"], :has(> body > .shell[data-build])) .page-skeleton-card:not(:nth-child(2)) { display: none; }
 html[data-page-reloading="project"] .page-reload-screen {
   --skeleton-sidebar: clamp(230px, 30vw, 420px);
   grid-template-areas: "header header" "sidebar content";
@@ -117,6 +117,12 @@ html[data-page-reloading="simple"] .page-skeleton-content {
   .page-skeleton-actions > span { width: 25px; height: 25px; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* Fade the Build placeholder over the fully restored draft. */
+  html:not([data-page-reloading]):has(> body > .shell[data-build]) .page-reload-screen {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 280ms ease-out, display 280ms allow-discrete;
+  }
   .page-skeleton [aria-hidden="true"] span { animation: page-skeleton-pulse 1.35s ease-in-out infinite alternate; }
   @keyframes page-skeleton-pulse { to { opacity: .55; } }
 }

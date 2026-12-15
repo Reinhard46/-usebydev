@@ -120,3 +120,69 @@
   .draft-actions button { width: 25px; }
   .draft-actions .demo-chat-turn-time { margin-inline: 2px; }
 }
+
+.draft-waiting {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-height: 54px;
+  color: var(--muted);
+  font-size: .9375rem;
+  line-height: 24px;
+}
+.draft-waiting span { display: inline-flex; gap: 4px; align-self: flex-start; height: 24px; align-items: center; }
+.draft-waiting i { width: 6px; height: 6px; border-radius: 50%; background: #419dfc; }
+.draft-waiting i:nth-child(2) { background: #2eb9ee; }
+.draft-waiting i:nth-child(3) { background: #1ccacb; }
+@container (max-width: 440px) {
+  .draft-waiting { min-height: 95px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .build:has([data-reply-stage="waiting"]) { transition: padding-block-start 360ms ease-out; }
+  .build:has([data-reply-stage="waiting"]) .build-entry :is(.intro p, .targets) { transition: margin-block 360ms ease-out; }
+  .build-draft[data-reply-stage="waiting"] .demo-chat-thread:has(article:only-child) { animation: draft-open 360ms ease-out; }
+  .build-draft[data-reply-stage="waiting"] article:last-child {
+    display: grid;
+    grid-template: 1fr / minmax(0, 1fr);
+    animation: draft-unfold 290ms ease-out;
+  }
+  .build-draft[data-reply-stage="waiting"] article:last-child .draft-exchange {
+    min-height: 0;
+    overflow: clip;
+    overflow-clip-margin: 5px;
+  }
+  .draft-waiting i { animation: draft-pulse 820ms ease-in-out infinite; }
+  .draft-waiting i:nth-child(2) { animation-delay: 115ms; }
+  .draft-waiting i:nth-child(3) { animation-delay: 230ms; }
+
+  .build-draft[data-reply-stage="revealing"] article:last-child .demo-chat-reply span {
+    animation: draft-phrase 240ms ease-out backwards;
+  }
+  .build-draft[data-reply-stage="revealing"] article:last-child .demo-chat-section {
+    animation: draft-appear 300ms ease-out 480ms backwards;
+  }
+  .build-draft[data-reply-stage="revealing"] article:last-child .demo-chat-section:first-child { animation-delay: 0ms; }
+  .build-draft[data-reply-stage="revealing"] article:last-child .demo-chat-section:nth-child(2) { animation-delay: 120ms; }
+  .build-draft[data-reply-stage="revealing"] article:last-child .demo-chat-section:nth-child(3) { animation-delay: 240ms; }
+  .build-draft[data-reply-stage="revealing"] article:last-child .demo-chat-section:nth-child(4) { animation-delay: 360ms; }
+  .build-draft[data-reply-stage="revealing"] article:last-child .draft-answer .draft-actions,
+  .build-draft[data-reply-stage="revealing"] > .demo-chat-actions {
+    animation: draft-appear 230ms ease-out 580ms backwards;
+  }
+  .build-draft[data-reply-stage="revealing"]:has(article:last-child .demo-chat-section) .demo-chat-thread {
+    scroll-behavior: smooth;
+  }
+  .build-draft[data-reply-stage="revealing"]:has(article:only-child .demo-chat-section) .demo-chat-thread {
+    animation: draft-expand 380ms ease-out;
+  }
+  @keyframes draft-pulse {
+    0%, 65%, 100% { opacity: .52; transform: translateY(0); }
+    32% { opacity: 1; transform: translateY(-3px); }
+  }
+  @keyframes draft-open { from { min-block-size: 36px; } }
+  @keyframes draft-unfold { from { grid-template-rows: 0fr; margin-top: 0; opacity: 0; } }
+  @keyframes draft-appear { from { visibility: hidden; opacity: 0; transform: translateY(5px); } }
+  @keyframes draft-phrase { from { opacity: 0; } }
+  @keyframes draft-expand { from { max-block-size: 140px; } }
+}

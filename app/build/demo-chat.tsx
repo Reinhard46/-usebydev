@@ -191,18 +191,29 @@ export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild
   const latestPlan = turns.findLast(isPlanTurn);
   const latestIsReview = Boolean(latest && !isPlanTurn(latest) && (latest === previewReview || latest.previewSteps));
   const reviewRunning = Boolean(previewReview);
-  const shortReply = Boolean(draft && latest && !isPlanTurn(latest));
+  const waiting = draft?.replyStage === "waiting";
+  const followReply = Boolean(draft && latest && (waiting || !isPlanTurn(latest)));
   const turnTime = showTimestamps ? workspaceDateFormatter({ hour: draft ? "2-digit" : "numeric", minute: "2-digit" }) : undefined;
   useLayoutEffect(() => {
     if (!autoScroll) return;
     const log = thread.current;
     const newestMessage = log?.lastElementChild;
     if (!log || !(newestMessage instanceof HTMLElement)) return;
-    if (shortReply) {
+    if (followReply) {
       // Keep reply actions visible after resizing unless the reader has scrolled back.
       let atEnd = true;
-      const follow = () => { if (atEnd) log.scrollTop = log.scrollHeight; };
-      const onScroll = () => { atEnd = log.scrollHeight - log.clientHeight - log.scrollTop < 2; };
+      let lastTop = log.scrollTop;
+      const follow = () => {
+        if (!atEnd) return;
+        log.scrollTop = log.scrollHeight;
+        lastTop = log.scrollTop;
+      };
+      const onScroll = () => {
+        // A scroll event can arrive one frame after the growing message has resized.
+        if (log.scrollHeight - log.clientHeight - log.scrollTop < 2) atEnd = true;
+        else if (log.scrollTop < lastTop) atEnd = false;
+        lastTop = log.scrollTop;
+      };
       follow();
       const observer = new ResizeObserver(follow);
       observer.observe(log);
@@ -215,8 +226,8 @@ export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild
     }
     log.scrollTop = latestIsReview ? log.scrollHeight : newestMessage.offsetTop;
     if (inProject) log.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [autoScroll, inProject, shortReply, latest?.createdAt, latest?.question, latestIsReview, reviewRunning, readingTurn]);
-  const planActions = latestPlan && (<>
+  }, [autoScroll, inProject, followReply, latest?.createdAt, latest?.question, latestIsReview, reviewRunning, readingTurn]);
+  const planActions = latestPlan && !(waiting && latest === latestPlan) && (<>
     <div className="demo-chat-actions">
       <button type="button" className="secondary" onClick={() => { setCopyStatus(""); onImprove(latestPlan); }}><RotateCcw size={15} aria-hidden="true" />Improve again</button>
       <button type="button" className="secondary" onClick={() => onApply(formatPlan(latestPlan))}><Check size={15} aria-hidden="true" />Use in input</button>
@@ -236,15 +247,19 @@ export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild
     </div>}
   </>);
   return (
-    <section id="demo-chat" className={draft ? "demo-chat build-draft" : "demo-chat"} aria-labelledby="demo-chat-title">
+    <section id="demo-chat" className={draft ? "demo-chat build-draft" : "demo-chat"} data-reply-stage={draft?.replyStage} aria-labelledby="demo-chat-title">
       <h2 id="demo-chat-title" className="sr-only">{inProject ? "Project chat" : "Build draft"}</h2>
       {latest ? <>
         <div ref={thread} className="demo-chat-thread" role="log" aria-label="Conversation" tabIndex={0}>
           {visibleTurns.map((turn, index) => draft ? <article key={index}>
             <DraftMessage index={index} actions={draft} reader={reader} question={turn.question}
+              pending={waiting && turn === latest ? (isPlanTurn(turn) ? "Preparing your plan" : "Replying") : undefined}
               reply={isPlanTurn(turn) ? formatPlan(turn, showChecks) : turn.reply}
               time={turnTime && <MessageTime createdAt={turn.createdAt} formatter={turnTime} />}>
-              <DemoPlanSections turn={turn} showChecks={showChecks} />
+              {isPlanTurn(turn) ? <DemoPlanSections turn={turn} showChecks={showChecks} /> :
+                <p className="demo-chat-reply">{turn.reply.match(/(?:\S+\s*){1,3}/g)?.map((phrase, part) =>
+                  <span key={part} style={{ animationDelay: Math.min(part * 95, 570) + "ms" }}>{phrase}</span>
+                )}</p>}
             </DraftMessage>
             {turn === latestPlan && turn !== latest && planActions}
           </article> : <article key={index}>
