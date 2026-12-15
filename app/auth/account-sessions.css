@@ -91,10 +91,14 @@
   border-color: light-dark(#c99c6b, #6d5337);
 }
 .session-empty {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
   padding: .65rem .8rem;
   border: 1px dashed var(--line);
   border-radius: 8px;
 }
+.session-empty svg { flex: none; color: var(--account-success); }
 .account-sessions-actions, .session-history-header {
   display: flex;
   align-items: center;
@@ -106,19 +110,13 @@
 .session-history { margin-top: 1rem; padding-top: .25rem; border-top: 1px solid var(--line); }
 .session-history h3 { font-size: .9rem; font-weight: 650; }
 .account-sessions button:disabled { opacity: .6; }
-.session-revoke-all:disabled {
-  border-color: var(--muted);
-  background: var(--rail);
-}
-.session-revoke-all:enabled {
-  --settings-hover-line: color-mix(in srgb, var(--settings-select-line) 70%, var(--text));
-  --settings-focus-line: var(--settings-hover-line);
-  border-color: var(--settings-select-line);
-  box-shadow: 0 0 9px color-mix(in srgb, var(--settings-select-line) 24%, transparent);
-}
-.session-revoke-all:enabled:is(:hover, :focus-visible) {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--settings-select-line) 18%, transparent),
-              0 0 14px color-mix(in srgb, var(--settings-select-line) 36%, transparent);
+@media (hover: hover) {
+  .session-revoke-all:enabled:hover {
+    --settings-hover-line: color-mix(in srgb, var(--settings-select-line) 70%, var(--text));
+    border-color: var(--settings-select-line);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--settings-select-line) 18%, transparent),
+                0 0 14px color-mix(in srgb, var(--settings-select-line) 36%, transparent);
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .session-revoke-all { transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease; }

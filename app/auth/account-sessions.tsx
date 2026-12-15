@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown, Globe2, Monitor, RefreshCw, Smartphone, Tablet } from "lucide-react";
+import { ChevronDown, CircleCheck, Globe2, Monitor, RefreshCw, Smartphone, Tablet } from "lucide-react";
 import { workspaceDateFormatter } from "../settings/workspace-region";
 import { authClient, useAccountSession } from "./client";
 import type { AccountSession } from "./client";
@@ -60,6 +60,7 @@ type Confirmation = SessionDevice | "others" | "history";
 export function AccountSessions({ current, fullPage = false }: { current: AccountSession["session"]; fullPage?: boolean }) {
   const [overview, setOverview] = useState<SessionOverview>();
   const [loading, setLoading] = useState(true);
+  const [checkedOthers, setCheckedOthers] = useState(false);
   const [loadError, setLoadError] = useState<"sign-in" | "retry">();
   const [confirm, setConfirm] = useState<Confirmation>();
   const cancelButton = useRef<HTMLButtonElement>(null);
@@ -69,12 +70,19 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
+    setCheckedOthers(false);
     setLoadError(undefined);
     try {
       const response = await fetch("/api/auth/workspace-session-overview", { signal, cache: "no-store" });
       if (signal?.aborted) return;
-      if (response.ok) setOverview(await response.json() as SessionOverview);
-      else setLoadError(response.status === 401 ? "sign-in" : "retry");
+      if (!response.ok) {
+        setLoadError(response.status === 401 ? "sign-in" : "retry");
+        return;
+      }
+      const latest = await response.json() as SessionOverview;
+      if (signal?.aborted) return;
+      setOverview(latest);
+      return latest;
     } catch {
       if (!signal?.aborted) setLoadError("retry");
     } finally {
@@ -100,6 +108,18 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
     confirmationTrigger.current = button;
     action.clearFeedback();
     setConfirm(target);
+  }
+
+  async function checkOtherDevices(button: HTMLButtonElement) {
+    action.clearFeedback();
+    const latest = await refresh();
+    if (!latest) return;
+    if (latest.devices.some(({ id }) => id !== current.id)) {
+      askForConfirmation("others", button);
+    } else {
+      setCheckedOthers(true);
+      requestAnimationFrame(() => button.focus({ preventScroll: true }));
+    }
   }
 
   function applyConfirmation() {
@@ -137,7 +157,8 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
     id: current.id, createdAt: new Date(current.createdAt).toISOString(), userAgent: current.userAgent,
   };
   const others = devices.filter(({ id }) => id !== current.id);
-  const canManage = !loading && !loadError && !action.busy && !confirm;
+  const canRefresh = !loading && !action.busy && !confirm;
+  const canManage = canRefresh && !loadError;
   const confirmation = confirm && <div className="auth-form account-session-confirmation" role="group"
       aria-label={confirm === "history" ? "Confirm clearing session history" : "Confirm session sign-out"}
       onKeyDown={(event) => {
@@ -157,10 +178,8 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
       {action.error && <p className="auth-message" role="alert">{action.error}</p>}
     </div>;
   const content = <div className="auth-settings account-sessions" data-page-reload-pending={(fullPage && loading) || undefined}>
-    {loadError && <p className="auth-message" role="alert">
-      {loadError === "sign-in" ? "Your session has ended. Sign in to manage your devices." : "Sessions couldn’t be loaded. Try again."}
-    </p>}
-    {loading && <p role="status">Loading sessions…</p>}
+    {loadError === "sign-in" && <p className="auth-message" role="alert">Your session has ended. Sign in to manage your devices.</p>}
+    {loading && !overview && <p role="status">Loading sessions…</p>}
     {loadError === "sign-in" ? <div className="workspace-detail-actions"><Link className="secondary" href="/login?next=/settings/sessions">Sign in</Link></div>
       : <>
         {fullPage && overview && <dl className="session-counts" aria-label="Session counts">
@@ -177,17 +196,24 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
               aria-label={`${fullPage ? "Revoke" : "Sign out"} ${describeDevice(device.userAgent ?? "").name} session`}
               onClick={(event) => askForConfirmation(device, event.currentTarget)}>{fullPage ? "Revoke" : "Sign out"}</button>
           </DeviceCard>)}
-        </ul> : !loading && !loadError && <p className="session-empty">No other active sessions.</p>}
+        </ul> : overview && !loadError && <p className="session-empty" role="status">
+          {loading ? "Checking sessions…" : checkedOthers
+            ? <><CircleCheck size={16} aria-hidden="true" />You’re signed in only on this device. There’s nothing to revoke.</>
+            : "No other active sessions."}
+        </p>}
         <div className="account-sessions-actions">
-          <button ref={refreshButton} type="button" className="secondary" disabled={loading || action.busy || Boolean(confirm)}
+          <button ref={refreshButton} type="button" className="secondary" disabled={!canRefresh}
             onClick={() => { action.clearFeedback(); void refresh(); }}>
             <RefreshCw size={15} aria-hidden="true" />{loadError ? "Retry" : "Refresh sessions"}
           </button>
           {(fullPage || others.length > 0) && <button type="button" className={fullPage ? "secondary session-revoke-all" : "secondary"}
-            disabled={!canManage || others.length === 0}
-            onClick={(event) => askForConfirmation("others", event.currentTarget)}>{fullPage ? "Revoke all other devices" : "Sign out other sessions"}</button>}
+            disabled={!canRefresh}
+            onClick={(event) => void checkOtherDevices(event.currentTarget)}>{fullPage ? "Revoke all other devices" : "Sign out other sessions"}</button>}
         </div>
+        {loading && others.length > 0 && <p role="status">Checking sessions…</p>}
+        {loadError === "retry" && <p className="auth-message" role="alert">Sessions couldn’t be loaded. Try again.</p>}
         {confirm !== "history" && confirmation}
+        {action.notice && <p role="status" className="account-notice">{action.notice}</p>}
         {fullPage && <section className="session-history" aria-labelledby="session-history-title">
           <div className="session-history-header">
             <h3 id="session-history-title">Session history</h3>
@@ -197,10 +223,9 @@ export function AccountSessions({ current, fullPage = false }: { current: Accoun
           {confirm === "history" && confirmation}
           {history.length > 0 ? <ul className="account-session-list">
             {history.map((entry) => <DeviceCard key={entry.id} device={entry} history={entry} />)}
-          </ul> : !loading && !loadError && <p className="session-empty">No revoked or expired sessions recorded.</p>}
+          </ul> : overview && !loadError && <p className="session-empty">No revoked or expired sessions recorded.</p>}
         </section>}
       </>}
-    {action.notice && <p role="status">{action.notice}</p>}
   </div>;
   if (!fullPage) return content;
   return <>
