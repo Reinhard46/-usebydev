@@ -6,7 +6,7 @@ import { workspaceDateFormatter } from "../settings/workspace-region";
 import { isPlanTurn, type ChatTurn } from "./demo-chat";
 
 export default function DraftHistory({ drafts, onPick, onClose }: {
-  drafts: { turns: ChatTurn[] }[];
+  drafts: { turns: ChatTurn[]; prompt?: string; images?: { name: string }[] }[];
   onPick: (index: number) => void;
   onClose: () => void;
 }) {
@@ -29,19 +29,19 @@ export default function DraftHistory({ drafts, onPick, onClose }: {
         <X size={18} aria-hidden="true" />
       </button>
     </header>
-    <p>Choose a conversation saved in this tab.</p>
+    <p>Choose a draft saved in this tab.</p>
     <ul>
-      {drafts.map(({ turns }, index) => {
-        const title = turns.find(isPlanTurn)?.question ?? turns[0].question;
+      {drafts.map(({ turns, prompt, images }, index) => {
+        const title = turns.find(isPlanTurn)?.question ?? turns[0]?.question;
         const timestamp = Date.parse(turns.at(-1)?.createdAt ?? "");
         return <li key={index}>
           <button type="button" onClick={() => {
             dialog.current?.close();
             onPick(index);
           }}>
-            <span>{title}</span>
+            <span>{title || prompt?.trim() || images?.[0]?.name}</span>
             <small>{Number.isFinite(timestamp) && formatter.format(timestamp) + " · "}
-              {turns.length === 1 ? "1 message" : turns.length + " messages"}</small>
+              {!turns.length ? "Unsent" : turns.length === 1 ? "1 message" : turns.length + " messages"}</small>
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </li>;

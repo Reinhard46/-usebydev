@@ -72,11 +72,14 @@ const demoChatKey = "usebydev.demo-chat.v1";
 type DraftContext = { index: number; kind: "follow" } | { index: number; kind: "restore"; previous: string };
 type SavedDraft = {
   turns: ChatTurn[];
+  prompt?: string;
+  images?: BriefImage[];
+  chatOpen?: boolean;
   platforms?: Target[];
   mode?: PlanMode | null;
   feedback?: Record<number, DraftFeedback>;
   context?: DraftContext;
-  contextPrompt?: string;
+  contextPrompt?: string; // Older drafts saved only the text of an edit or follow-up.
 };
 type BuildChat = SavedDraft & { open: boolean; closedDrafts?: SavedDraft[] };
 const sidebarKey = "usebydev.sidebar";
@@ -153,6 +156,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const smart = useSmartReview(Boolean(settingsPage) || dictating || addingImages);
   const { prompt, setPrompt, composer } = smart;
   const visibleBrief = mergeBrief(prompt, spokenPreview);
+  const hasInput = Boolean(prompt.trim()) || briefImages.length > 0;
   const sidebarOpen = mobileLayout ? mobileSidebar : !sidebarHidden;
   const sidebarAction = sidebarOpen ? "Close sidebar" : "Open sidebar";
   const linkedProject = loadedProjects?.find(({ id }) => id === settingsProjectId);
@@ -207,7 +211,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       if (saved) {
         const chat: BuildChat = JSON.parse(saved);
         if (Array.isArray(chat.closedDrafts)) {
-          setClosedDrafts(chat.closedDrafts.filter((item) => Array.isArray(item?.turns) && item.turns.length));
+          setClosedDrafts(chat.closedDrafts.filter((item) => Array.isArray(item?.turns) &&
+            (item.turns.length || (typeof item.prompt === "string" && item.prompt.trim()))));
         }
         if (Array.isArray(chat.turns) && chat.turns.length && !chat.open && !chat.closedDrafts) {
           // Older versions hid a closed conversation but left its turns active.
@@ -242,8 +247,12 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   useLayoutEffect(() => {
     if (!briefRestored) return;
     try {
-      const chat: BuildChat = { turns: chatTurns, open: chatOpen, closedDrafts };
-      if (chatTurns.length) {
+      // Keep reference photos in memory, out of the tab's limited text storage.
+      const chat: BuildChat = {
+        turns: chatTurns, open: chatOpen,
+        closedDrafts: closedDrafts.map(({ images, ...draft }) => draft),
+      };
+      if (chatTurns.length || hasInput) {
         chat.platforms = selectedTargets;
         chat.mode = planMode;
         chat.feedback = feedback;
@@ -253,7 +262,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     } catch {
       // Keep the conversation available for the current page.
     }
-  }, [briefRestored, chatTurns, closedDrafts, chatOpen, selectedTargets, planMode, feedback, draftContext]);
+  }, [briefRestored, chatTurns, closedDrafts, chatOpen, hasInput, selectedTargets, planMode, feedback, draftContext]);
 
   useLayoutEffect(() => {
     const field = composer.current;
@@ -498,9 +507,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }, [replyStage, replying, chatOpen, inSettings, latestTurn]);
 
   const sendToChat = chatOpen || Boolean(draftContext) || selectedTargets.length === 0;
-  const hasDraft = chatOpen || chatTurns.length > 0 || closedDrafts.length > 0;
-  const chooseDraft = !chatOpen && !chatTurns.length && closedDrafts.length > 1;
-  const draftLabel = chatOpen ? "Close draft" : hasDraft ? "Reopen draft" : "AI Chat";
+  const activeDraft = chatOpen || hasInput;
+  const hasDraft = activeDraft || chatTurns.length > 0 || closedDrafts.length > 0;
+  const chooseDraft = !activeDraft && !chatTurns.length && closedDrafts.length > 1;
+  const draftLabel = activeDraft ? "Close draft" : hasDraft ? "Reopen draft" : "AI Chat";
   const submitLabel = sendToChat ? "Send message" : "Create draft";
   const canSubmit = Boolean(prompt.trim()) && !composerBusy;
   const activePlan = planOptions.find(({ id }) => id === planMode);
@@ -530,22 +540,27 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     setClosedDrafts((drafts) => drafts.filter((_, i) => i !== index));
     setChatTurns(saved.turns);
     setFeedback(saved.feedback ?? {});
-    setDraftContext(saved.contextPrompt === prompt ? saved.context : undefined);
+    setPrompt(saved.prompt ?? saved.contextPrompt ?? "");
+    setBriefImages(saved.images ?? []);
+    setDraftContext(saved.context);
     setSelectedTargets(saved.platforms ?? []);
     setPlanMode(saved.mode ?? null);
-    setChatOpen(true);
+    setChatOpen(saved.chatOpen ?? true);
     composer.current?.focus({ preventScroll: true });
   }
 
   function toggleDraft() {
     smart.close();
-    if (chatOpen) {
-      if (chatTurns.length) {
+    if (activeDraft) {
+      if (chatTurns.length || hasInput) {
         const saved: SavedDraft = {
           turns: chatTurns, feedback, platforms: selectedTargets, mode: planMode,
-          context: draftContext, contextPrompt: draftContext ? prompt : undefined,
+          context: draftContext, prompt, images: briefImages, chatOpen,
         };
         setClosedDrafts((drafts) => [saved, ...drafts]);
+        setPrompt("");
+        setBriefImages([]);
+        setAttachmentError("");
         setChatTurns([]);
         setFeedback({});
         setDraftContext(undefined);
@@ -902,11 +917,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                     disabled={dictating || Boolean(spokenPreview)} aria-label="Undo Smart edit" title="Undo Smart edit">
                     <Undo2 size={15} aria-hidden="true" /><span>Undo</span>
                   </button>}
-                  <button type="button"
+                  <button type="button" disabled={dictating || addingImages}
                     className={hasDraft ? "draft-toggle" : "icon-button chat-toggle"}
-                    aria-label={draftLabel} aria-expanded={chatOpen || showDrafts} aria-controls={chatOpen ? "demo-chat" : undefined}
+                    aria-label={draftLabel} aria-expanded={activeDraft || showDrafts} aria-controls={chatOpen ? "demo-chat" : hasInput ? "brief" : undefined}
                     aria-haspopup={chooseDraft ? "dialog" : undefined} onClick={toggleDraft}>
-                    {chatOpen ? <X size={16} aria-hidden="true" /> : <Bot size={18} aria-hidden="true" />}
+                    {activeDraft ? <X size={16} aria-hidden="true" /> : <Bot size={18} aria-hidden="true" />}
                     {hasDraft && <span>{draftLabel}</span>}
                   </button>
                   <MicrophoneControls onTranscript={appendBrief} onPreviewChange={setSpokenPreview} onDictationChange={setDictating} />
