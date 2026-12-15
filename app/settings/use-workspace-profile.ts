@@ -3,9 +3,47 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAccountSession } from "../auth/client";
 import { notifyAccountTabs } from "../auth/account-events";
+import { usernamePattern } from "./profile-details";
 import type { ProfileDetails, ProfileSnapshot } from "./profile-details";
 
 const endpoint = "/api/auth/workspace-profile";
+
+export class UsernameTakenError extends Error {}
+
+type UsernameCheck = { username: string; available?: boolean; suggestion?: string };
+
+export function useUsernameAvailability(username: string) {
+  const [check, setCheck] = useState<UsernameCheck>();
+  const [attempt, setAttempt] = useState(0);
+  const valid = usernamePattern.test(username);
+
+  useEffect(() => {
+    if (!valid) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(endpoint + "/username", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username }), signal: controller.signal,
+        });
+        if (!response.ok) throw new Error();
+        const { available, suggestion } = await response.json();
+        if (!controller.signal.aborted) setCheck({ username, available, suggestion });
+      } catch {
+        if (!controller.signal.aborted) setCheck({ username });
+      }
+    }, 350);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [username, valid, attempt]);
+
+  return {
+    result: valid && check?.username === username ? check : undefined,
+    recheckAfterConflict() {
+      setCheck({ username, available: false });
+      setAttempt(previous => previous + 1);
+    },
+  };
+}
 
 export function useWorkspaceProfile(viewingProfile: boolean) {
   const session = useAccountSession();
@@ -107,6 +145,8 @@ export function useWorkspaceProfile(viewingProfile: boolean) {
       throw new Error("Please sign in again.");
     }
     if (response?.status === 409) {
+      const error = await response.json().catch(() => null);
+      if (error?.code === "USERNAME_TAKEN") throw new UsernameTakenError("That username is taken.");
       void refresh();
       throw new Error("This profile changed elsewhere. Reload the saved details before editing.");
     }

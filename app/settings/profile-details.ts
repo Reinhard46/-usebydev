@@ -3,6 +3,15 @@ export type ProfileDetails = typeof emptyProfile;
 export type ProfileSnapshot = { userId: string; revision: number; details: ProfileDetails };
 export type ProfileErrors = Partial<Record<keyof ProfileDetails, string>>;
 
+export const usernamePattern = /^[a-z0-9_-]{3,30}$/;
+
+export function suggestUsername({ firstName, lastName }: ProfileDetails) {
+  const name = [firstName, lastName].filter(part => !part.includes("@")).join(" ");
+  const slug = name.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, "_").slice(0, 30).replace(/^_|_$/g, "");
+  return slug && slug.length < 3 ? slug + "_dev" : slug;
+}
+
 export function normaliseProfile(details: ProfileDetails): ProfileDetails {
   return {
     firstName: details.firstName.trim(),
@@ -22,7 +31,7 @@ export function profileErrors(details: ProfileDetails): ProfileErrors {
       errors[key] = "Use up to 80 characters on one line.";
     }
   }
-  if (username && !/^[a-z0-9_-]{3,30}$/.test(username)) {
+  if (username && !usernamePattern.test(username)) {
     errors.username = username.includes("@") ? "Enter a username here. Add your email below."
       : "Use 3 to 30 letters, numbers, underscores or hyphens.";
   }

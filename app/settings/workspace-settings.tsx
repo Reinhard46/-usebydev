@@ -5,7 +5,8 @@ import { ArrowDown, Clock, CornerDownLeft, ShieldCheck, Volume2 } from "lucide-r
 import { readImage } from "../build/brief-images";
 import { TwoFactorDialog } from "./account-security-settings";
 import type { ChatPreferences } from "./chat-preferences";
-import { normaliseProfile, profileErrors } from "./profile-details";
+import { normaliseProfile, profileErrors, suggestUsername } from "./profile-details";
+import { UsernameTakenError, useUsernameAvailability } from "./use-workspace-profile";
 import type { WorkspaceProfileState } from "./use-workspace-profile";
 import type { ProfileDetails, ProfileErrors, ProfileSnapshot } from "./profile-details";
 import SettingSwitch from "./setting-switch";
@@ -38,11 +39,10 @@ export function ProfileAvatar({ profile, className }: { profile: ProfileDetails;
 const profileFields = [
   { key: "firstName", label: "First name", help: "Your name in the workspace.", autoComplete: "given-name" },
   { key: "lastName", label: "Last name", help: "Your family name.", autoComplete: "family-name" },
-  { key: "username", label: "Username", help: "Your handle in the profile menu.", autoComplete: "nickname" },
 ] as const;
 
 type TextField = Exclude<keyof ProfileDetails, "photo">;
-const textFields: TextField[] = [...profileFields.map(({ key }) => key), "email"];
+const textFields: TextField[] = [...profileFields.map(({ key }) => key), "username", "email"];
 
 function sameProfile(a: ProfileDetails, b: ProfileDetails) {
   return a.photo === b.photo && textFields.every(key => a[key] === b[key]);
@@ -75,7 +75,7 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
   const photoFile = useRef<HTMLInputElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const descriptions = useId();
-  const [draft, setDraft] = useState<{ base: ProfileSnapshot; details: ProfileDetails }>();
+  const [draft, setDraft] = useState<{ base: ProfileSnapshot; details: ProfileDetails; usernameEdited: boolean }>();
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [readingPhoto, setReadingPhoto] = useState(false);
   const [editingEmail, setEditingEmail] = useState(false);
@@ -83,10 +83,18 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
   const [failure, setFailure] = useState("");
   const [saved, setSaved] = useState<number>();
   const base = draft?.base ?? current;
-  const values = draft?.details ?? current.details;
-  const normalised = normaliseProfile(values);
+  const raw = draft?.details ?? current.details;
+  // Preview a missing handle without making an untouched form dirty. A custom handle always wins.
+  const suggesting = !base.details.username && !draft?.usernameEdited;
+  const values = suggesting ? { ...raw, username: suggestUsername(raw) } : raw;
+  const normalised = normaliseProfile(raw);
   const changed = !sameProfile(normalised, current.details);
   const conflict = base.revision !== current.revision;
+  const username = suggesting ? values.username : normalised.username;
+  const { result, recheckAfterConflict } = useUsernameAvailability(username === current.details.username ? "" : username);
+  const taken = result?.available === false;
+  const suggested = suggesting && Boolean(username);
+  const canSave = !readingPhoto && !saving && !conflict && !errors.photo;
 
   // Keep raw input while typing, but let a newer save replace an equivalent or reverted draft.
   if (conflict && (!changed || sameProfile(normalised, base.details))) setDraft(undefined);
@@ -95,6 +103,7 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
     setDraft(previous => ({
       base: previous?.base ?? current,
       details: { ...(previous?.details ?? current.details), [key]: value },
+      usernameEdited: key === "username" || Boolean(previous?.usernameEdited),
     }));
     setErrors(previous => ({ ...previous, [key]: undefined }));
     setSaved(undefined);
@@ -111,38 +120,40 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
 
   async function saveChanges(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || readingPhoto || conflict) return;
+    if (!canSave) return;
     const form = event.currentTarget;
     // Include browser autofill even when the browser skipped input events.
     const input = (key: TextField) => form.elements.namedItem(key) as HTMLInputElement;
     const details = { ...values };
     for (const key of textFields) details[key] = input(key).value;
+    const usernameEdited = Boolean(draft?.usernameEdited) || details.username !== values.username;
+    if (suggesting && !usernameEdited) details.username = suggestUsername(details);
     const next = normaliseProfile(details);
     if (sameProfile(next, current.details)) {
       reset();
       return;
     }
-    setDraft({ base, details });
+    setDraft({ base, details: suggesting && !usernameEdited ? { ...details, username: "" } : details, usernameEdited });
     setSaved(undefined);
     setFailure("");
     const issues = profileErrors(next);
     if (!input("email").validity.valid) issues.email = "Enter a valid email address.";
-    if (errors.photo) issues.photo = errors.photo;
     setErrors(issues);
-    const invalid = textFields.find(key => issues[key]);
+    const invalid = textFields.find(key => issues[key] || (key === "username" && taken && next.username === username));
     if (invalid) {
       input(invalid).focus();
       return;
     }
-    if (issues.photo) return;
-
     setSaving(true);
     try {
       const result = await state.save(base, details);
       reset();
       setSaved(result.revision);
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : "Couldn’t save your profile. Please try again.");
+      if (error instanceof UsernameTakenError) {
+        recheckAfterConflict();
+        setFailure(error.message);
+      } else setFailure(error instanceof Error ? error.message : "Couldn’t save your profile. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -209,9 +220,28 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
         </div>}
         {profileFields.map(({ key, label, help, autoComplete }) => <label className="workspace-profile-row" key={key}>
           <span>{label}{fieldHelp(key, help)}</span>
-          <input type="text" aria-label={label} autoComplete={autoComplete} {...fieldProps(key)}
-            placeholder={key === "username" ? "@username" : undefined} maxLength={key === "username" ? 31 : 80} />
+          <input type="text" aria-label={label} autoComplete={autoComplete} {...fieldProps(key)} maxLength={80} />
         </label>)}
+        <div className="workspace-profile-row">
+          <div>
+            <label htmlFor={descriptions + "-handle"}>Username</label>
+            <small id={descriptions + "-username"} role="status" className={errors.username ? "workspace-profile-error" : undefined}>
+              {errors.username || (taken ? "That username is taken." : result && result.available === undefined
+                ? "We’ll check availability when you save." : suggested
+                ? "Suggested from your name." : result?.available ? "Username available." : "Your handle in the profile menu.")}
+              {taken && result.suggestion && <> <button type="button" className="workspace-username-action" disabled={saving}
+                onClick={() => edit("username", result.suggestion)}>Use @{result.suggestion}</button></>}
+              {suggested && !changed && !taken && <> <button type="submit" className="workspace-username-action"
+                disabled={!canSave}>Save username</button></>}
+            </small>
+          </div>
+          <div className="workspace-username-field">
+            <span aria-hidden="true">@</span>
+            <input id={descriptions + "-handle"} type="text" autoComplete="nickname" autoCapitalize="none" spellCheck={false}
+              placeholder="username" maxLength={31} {...fieldProps("username")} aria-invalid={Boolean(errors.username) || taken}
+              onChange={event => edit("username", event.currentTarget.value.replace(/^@+/, ""))} />
+          </div>
+        </div>
         <div className="workspace-profile-row workspace-profile-email">
           <div><label htmlFor={descriptions + "-address"}>Profile email</label>{fieldHelp("email", "Private and separate from your sign-in email.")}</div>
           <div className="workspace-profile-email-controls">
@@ -237,7 +267,7 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
             : changed && <p role="status">Unsaved changes</p>}
           {changed && <>
             <button type="button" className="secondary" disabled={saving || readingPhoto} onClick={reset}>Discard changes</button>
-            <button type="submit" className="secondary" disabled={readingPhoto || saving || conflict || Boolean(errors.photo)}>
+            <button type="submit" className="secondary" disabled={!canSave || taken}>
               {saving ? "Saving…" : "Save changes"}
             </button>
           </>}
