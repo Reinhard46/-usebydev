@@ -235,10 +235,12 @@ function ProfileEditor({ state, current }: { state: WorkspaceProfileState; curre
             : failure ? <p className="workspace-profile-error" role="alert">{failure}</p>
             : saved === current.revision ? <p role="status">Profile saved.</p>
             : changed && <p role="status">Unsaved changes</p>}
-          {changed && <button type="button" className="secondary" disabled={saving || readingPhoto} onClick={reset}>Discard changes</button>}
-          <button type="submit" className="secondary" disabled={!changed || readingPhoto || saving || conflict || Boolean(errors.photo)}>
-            {saving ? "Saving…" : "Save changes"}
-          </button>
+          {changed && <>
+            <button type="button" className="secondary" disabled={saving || readingPhoto} onClick={reset}>Discard changes</button>
+            <button type="submit" className="secondary" disabled={readingPhoto || saving || conflict || Boolean(errors.photo)}>
+              {saving ? "Saving…" : "Save changes"}
+            </button>
+          </>}
         </div>
       </section>
     </form>
