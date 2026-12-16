@@ -34,7 +34,8 @@ import ControlTooltips from "./control-tooltips";
 import ProfileMenu from "./profile-menu";
 import ProjectBackupControls from "./project-backup-controls";
 import { activeKnowledgeNotes } from "./knowledge";
-import { loadProjects, planOptions, projectPlatforms, projectStorageKey, saveProject, targets, toggleTargetSelection } from "./project-data";
+import { useProjectStorage } from "./project-scope";
+import { planOptions, projectPlatforms, targets, toggleTargetSelection } from "./project-data";
 import type { PlanMode, Project, Target } from "./project-data";
 import { ensureProjectWorkspace } from "./project-workspace";
 import { addWorkspaceNotice } from "./workspace-notices";
@@ -108,6 +109,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   addKnowledge?: boolean;
   addSkill?: boolean;
 }) {
+  const { loadProjects, saveProject, projectStorageKey } = useProjectStorage();
   const router = useRouter();
   const pathname = usePathname();
   const [selectedTargets, setSelectedTargets] = useState<Target[]>([]);

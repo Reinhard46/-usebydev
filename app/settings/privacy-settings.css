@@ -126,3 +126,25 @@
   .privacy-card .privacy-row > .app-select-field { width: 100%; }
   .notification-switch-toasts.privacy-cookie-toasts:not(:empty) { max-height: 40dvh; }
 }
+.privacy-settings .privacy-account-status[role="alert"] { color: var(--error); }
+.privacy-settings button:disabled, .privacy-settings .setting-row:has(input:disabled) { opacity: .65; }
+.privacy-settings .setting-row { position: relative; scroll-margin-block: 5rem; }
+.privacy-settings .setting-toggle { position: relative; }
+.privacy-settings .setting-toggle input[role="switch"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  clip: auto;
+  clip-path: none;
+  opacity: 0;
+  margin: 0;
+  scroll-margin-block: 5rem;
+}
+
+.privacy-settings :is(.project-empty button, .privacy-links a, .privacy-account-status a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.65rem;
+}
+.privacy-settings :is(button, a, summary) { scroll-margin-block: 5rem; }

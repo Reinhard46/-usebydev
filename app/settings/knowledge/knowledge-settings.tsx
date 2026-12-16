@@ -7,7 +7,7 @@ import {
   emptyKnowledge, loadWorkspaceKnowledge, saveWorkspaceKnowledge, workspaceKnowledgeKey,
 } from "../../build/knowledge";
 import type { KnowledgeNote, ProjectKnowledge } from "../../build/knowledge";
-import { loadProjects, saveProject } from "../../build/project-data";
+import { useProjectStorage } from "../../build/project-scope";
 import type { Project } from "../../build/project-data";
 import AppSelect from "../../ui/app-select";
 import SettingSwitch from "../setting-switch";
@@ -124,6 +124,7 @@ export function KnowledgeEditor({ project, inlineAdd, startAdding, unavailable, 
   addDraft?: DraftControl;
   onProjectsChange: (projects: Project[]) => void;
 }) {
+  const { loadProjects, saveProject } = useProjectStorage();
   const id = useId();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string>();

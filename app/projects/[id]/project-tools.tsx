@@ -7,7 +7,8 @@ import qrcode from "qrcode-generator";
 import { GitHubMark } from "../../github/mark";
 import { githubRepository } from "../../github/repository-url";
 import { DemoPlanSections } from "../../build/demo-chat";
-import { downloadJson, downloadProject, loadProjects, workspaceSteps } from "../../build/project-data";
+import { useProjectStorage } from "../../build/project-scope";
+import { downloadJson, downloadProject, workspaceSteps } from "../../build/project-data";
 import type { Project, ProjectWorkspace } from "../../build/project-data";
 import { useNotificationIdentity, addWorkspaceNotice, playWorkspaceTone } from "../../build/workspace-notices";
 import { setPublishNotification } from "../../build/publish-notifications";
@@ -91,6 +92,7 @@ type Props = {
 };
 
 export default function ProjectToolsPanel({ tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist }: Props) {
+  const { loadProjects } = useProjectStorage();
   const { scope: noticeScope } = useNotificationIdentity();
   const repositoryField = useRef<HTMLInputElement>(null);
   const shareField = useRef<HTMLInputElement>(null);

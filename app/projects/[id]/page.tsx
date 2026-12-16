@@ -15,7 +15,8 @@ import type { ChatReply, DemoTurn } from "../../build/demo-chat";
 import MicrophoneControls from "../../build/microphone-controls";
 import { activeKnowledgeNotes, emptyKnowledge } from "../../build/knowledge";
 import type { ProjectKnowledge as Knowledge } from "../../build/knowledge";
-import { createCheckpoint, loadProjects, planOptions, projectPlatforms, projectStorageKey, saveProject, targets, toggleTargetSelection, workspaceSteps } from "../../build/project-data";
+import { useProjectStorage } from "../../build/project-scope";
+import { createCheckpoint, planOptions, projectPlatforms, targets, toggleTargetSelection, workspaceSteps } from "../../build/project-data";
 import type { PlanMode, Project, ProjectWorkspace, Target, WorkspaceProject } from "../../build/project-data";
 import { activeSkillInstructions, setSkillEnabled } from "../../build/project-skills";
 import { asksAboutProjectColors, asksAboutProjectIssue, projectColorIssue, projectIssues, reviewProjectRequest } from "../../build/project-smart-assistant";
@@ -79,6 +80,7 @@ function workspaceSettingsEntry(projectId: string): { page: WorkspaceSettingsToo
 }
 
 export default function ProjectPage() {
+  const { loadProjects, saveProject, projectStorageKey } = useProjectStorage();
   const { id } = useParams<{ id: string }>();
   const [project, setProject] = useState<Project>();
   const [loadedId, setLoadedId] = useState("");

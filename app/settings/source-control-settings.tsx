@@ -2,7 +2,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { ExternalLink, X } from "lucide-react";
-import { loadProjects, projectPlatforms, saveProject } from "../build/project-data";
+import { useProjectStorage } from "../build/project-scope";
+import { projectPlatforms } from "../build/project-data";
 import type { Project } from "../build/project-data";
 import { useNotificationIdentity, addWorkspaceNotice } from "../build/workspace-notices";
 import { GitHubMark } from "../github/mark";
@@ -94,6 +95,7 @@ export default function SourceControlSettings({ projects, currentProjectId, onPr
   currentProjectId?: string;
   onProjectsChange: (projects: Project[]) => void;
 }) {
+  const { loadProjects, saveProject } = useProjectStorage();
   const { scope: noticeScope } = useNotificationIdentity();
   const [projectId, setProjectId] = useState<string>();
   const [dialog, setDialog] = useState<{ projectId: string; browse?: boolean; result?: string }>();

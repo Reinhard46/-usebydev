@@ -115,6 +115,7 @@ export default function CookiePreferences() {
     try {
       localStorage.setItem(preferenceKey, JSON.stringify(next));
       setRecord(next);
+      setConfirmations([]);
       setDraft({});
       setSaveStatus(optional === false ? "rejected" : "saved");
     } catch {

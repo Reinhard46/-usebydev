@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { Plus, ScrollText } from "lucide-react";
 import AppSelect from "../../ui/app-select";
-import { loadProjects, saveProject } from "../../build/project-data";
+import { useProjectStorage } from "../../build/project-scope";
 import type { Project } from "../../build/project-data";
 import { emptySkills, listProjectSkills, setSkillEnabled } from "../../build/project-skills";
 import type { ProjectSkills } from "../../build/project-skills";
@@ -96,6 +96,7 @@ function SkillsEditor({ project, startAdding, onProjectsChange }: {
   startAdding: boolean;
   onProjectsChange: (projects: Project[]) => void;
 }) {
+  const { loadProjects, saveProject } = useProjectStorage();
   const [action, setAction] = useState<SkillAction | undefined>(startAdding ? { type: "add" } : undefined);
   const [feedback, setFeedback] = useState<Feedback>();
   const [confirmations, setConfirmations] = useState<PreferenceConfirmation[]>([]);

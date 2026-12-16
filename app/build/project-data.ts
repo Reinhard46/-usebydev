@@ -1,3 +1,4 @@
+import { newProjects } from "./project-storage";
 import { rememberNewProject } from "./project-audit";
 import { Apple, Atom, CodeXml, GitBranch, Globe2, ListChecks, Monitor } from "lucide-react";
 import type { WebsiteFile } from "../projects/website-code-data";
@@ -59,62 +60,74 @@ export function createCheckpoint(project: Pick<WorkspaceProject, "prompt" | "wor
   };
 }
 
-export const projectStorageKey = "usebydev.projects.v1";
-const unsavedProjects = new Map<string, Project>();
+const pending = new Map<string, Map<string, Project>>();
 
-export function loadProjects() {
-  try {
-    const saved: Project[] = JSON.parse(localStorage.getItem(projectStorageKey) ?? "[]");
-    if (!Array.isArray(saved)) throw new Error("Invalid project list");
-    return { projects: [...unsavedProjects.values(), ...saved.filter(({ id }) => !unsavedProjects.has(id))], persisted: true };
-  } catch {
-    return { projects: [...unsavedProjects.values()], persisted: false };
-  }
-}
+export function projectStore(projectStorageKey: string | null, userId: string | null) {
+  const unsavedProjects = (projectStorageKey && pending.get(projectStorageKey)) || new Map<string, Project>();
+  if (projectStorageKey) pending.set(projectStorageKey, unsavedProjects);
 
-export function saveProject(project: Project) {
-  const stored = loadProjects();
-  const existing = stored.projects.some(({ id }) => id === project.id);
-  const projects = existing
-    ? stored.projects.map((previous) => previous.id === project.id ? project : previous)
-    : [project, ...stored.projects];
-  if (stored.persisted) {
+  function loadProjects() {
     try {
-      persistProjects(projects);
-      if (!existing) void rememberNewProject(project.id);
-      return { projects, persisted: true };
+      if (!projectStorageKey) throw new Error("Project storage unavailable.");
+      const saved: Project[] = JSON.parse(localStorage.getItem(projectStorageKey) ?? "[]");
+      if (!Array.isArray(saved)) throw new Error("Invalid project list");
+      // Leave malformed rows on disk for recovery. Never write a filtered list back over them.
+      const usable = saved.filter(item => item && typeof item.id === "string"
+        && typeof item.name === "string" && typeof item.prompt === "string" && typeof item.target === "string");
+      const damaged = saved.length - usable.length;
+      return {
+        projects: [...unsavedProjects.values(), ...usable.filter(({ id }) => !unsavedProjects.has(id))],
+        persisted: !damaged, damaged,
+      };
     } catch {
-      // Keep changes available during client-side navigation when storage is full.
+      return { projects: [...unsavedProjects.values()], persisted: false, damaged: 0 };
     }
   }
-  unsavedProjects.set(project.id, project);
-  return { projects, persisted: false };
-}
 
-function persistProjects(projects: Project[]) {
-  localStorage.setItem(projectStorageKey, JSON.stringify(projects));
-  unsavedProjects.clear();
-}
-
-export function restoreProjects(backup: Project[]) {
-  const current = loadProjects();
-  if (!current.persisted) throw new Error("Saved projects could not be read. Restore was cancelled.");
-  const ids = new Set(current.projects.map(({ id }) => id));
-  const restored = backup.filter(({ id }) => {
-    if (ids.has(id)) return false;
-    ids.add(id);
-    return true;
-  });
-  const projects = [...current.projects, ...restored];
-  if (restored.length) {
-    try {
-      persistProjects(projects);
-    } catch {
-      throw new Error("This browser could not save the backup. The existing project list is intact.");
+  function saveProject(project: Project) {
+    const stored = loadProjects();
+    const existing = stored.projects.some(({ id }) => id === project.id);
+    const projects = existing
+      ? stored.projects.map((previous) => previous.id === project.id ? project : previous)
+      : [project, ...stored.projects];
+    if (stored.persisted) {
+      try {
+        persistProjects(projects);
+        if (!existing) void rememberNewProject(project.id);
+        return { projects, persisted: true };
+      } catch {
+        // Keep changes available during client-side navigation when storage is full.
+      }
     }
+    unsavedProjects.set(project.id, project);
+    return { projects, persisted: false };
   }
-  return { projects, count: restored.length, skipped: backup.length - restored.length };
+
+  function persistProjects(projects: Project[]) {
+    if (!projectStorageKey) throw new Error("Project storage unavailable.");
+    localStorage.setItem(projectStorageKey, JSON.stringify(projects));
+    unsavedProjects.clear();
+  }
+
+  function restoreProjects(backup: Project[]) {
+    const current = loadProjects();
+    if (!current.persisted) throw new Error("Saved projects could not be read. Restore was cancelled.");
+    const restored = newProjects(current.projects, backup);
+    const projects = [...current.projects, ...restored];
+    if (restored.length) {
+      try {
+        persistProjects(projects);
+      } catch {
+        throw new Error("This browser could not save the backup. The existing project list is intact.");
+      }
+    }
+    return { projects, count: restored.length, skipped: backup.length - restored.length };
+  }
+
+  return { projectStorageKey, userId, loadProjects, saveProject, restoreProjects };
 }
+
+export type ProjectStore = ReturnType<typeof projectStore>;
 
 export function projectPlatforms(project: Project) {
   return targets.filter(({ id }) => (project.targets ?? [project.target]).includes(id));

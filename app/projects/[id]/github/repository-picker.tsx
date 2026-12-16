@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { loadProjects, saveProject } from "../../../build/project-data";
+import { useProjectStorage } from "../../../build/project-scope";
 import type { GitHubRepository } from "../../../github/repositories";
 import { useNotificationIdentity, addWorkspaceNotice } from "../../../build/workspace-notices";
 import AppSelect from "../../../ui/app-select";
 
 export default function RepositoryPicker({ projectId, repositories }: { projectId: string; repositories: GitHubRepository[] }) {
+  const { loadProjects, saveProject } = useProjectStorage();
   const { scope: noticeScope } = useNotificationIdentity();
   const [selected, setSelected] = useState("");
   const [projectName, setProjectName] = useState<string | null>();

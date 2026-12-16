@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { loadProjects } from "../../../build/project-data";
+import { useProjectStorage } from "../../../build/project-scope";
 import type { WorkspaceProject } from "../../../build/project-data";
 import { ensureProjectWorkspace } from "../../../build/project-workspace";
 import ProjectPreview from "../project-preview";
@@ -13,6 +13,7 @@ import { websiteFavicon } from "../../website-favicon";
 import "../project.css";
 
 export default function WebsitePreviewPage() {
+  const { loadProjects } = useProjectStorage();
   const { id } = useParams<{ id: string }>();
   const [result, setResult] = useState<{ id: string; project?: WorkspaceProject }>();
   const project = result?.id === id ? result.project : undefined;

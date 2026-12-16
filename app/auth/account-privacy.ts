@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { APIError, createAuthEndpoint, sensitiveSessionMiddleware } from "better-auth/api";
 import type { BetterAuthPlugin } from "better-auth";
-import { isRetentionPeriod, privacyDefaults } from "../settings/privacy-data";
+import { isRetentionPeriod, matchesPrivacyAccount, privacyDefaults } from "../settings/privacy-data";
 import type { PrivacySnapshot } from "../settings/privacy-data";
 import { loadAccountNotificationPreferences } from "./account-notifications";
 import { readProfile } from "./account-profile";
@@ -92,6 +92,12 @@ function accountExport(database: DatabaseSync, userId: string, privacy: PrivacyS
   };
 }
 
+function checkPrivacyAccount(id: string, expected?: string | null) {
+  if (!matchesPrivacyAccount(id, expected)) {
+    throw new APIError("CONFLICT", { message: "Your signed-in account changed. Check it before continuing." });
+  }
+}
+
 export function accountPrivacy(database: DatabaseSync) {
   return {
     id: "usebydev-privacy",
@@ -99,12 +105,15 @@ export function accountPrivacy(database: DatabaseSync) {
       workspacePrivacy: createAuthEndpoint("/workspace-privacy", {
         method: "GET", use: [sensitiveSessionMiddleware],
       }, async (ctx) => {
+        checkPrivacyAccount(ctx.context.session.user.id, ctx.headers?.get("x-privacy-account"));
         ctx.setHeader("Cache-Control", "private, no-store");
-        return ctx.json(readPrivacy(database, ctx.context.session.user.id));
+        const userId = ctx.context.session.user.id;
+        return ctx.json({ ...readPrivacy(database, userId), accountId: userId });
       }),
       savePrivacyPreference: createAuthEndpoint("/workspace-privacy/preferences", {
         method: "POST", use: [sensitiveSessionMiddleware],
       }, async (ctx) => {
+        checkPrivacyAccount(ctx.context.session.user.id, ctx.headers?.get("x-privacy-account"));
         const update = readPreference(ctx.body);
         if (!update) throw new APIError("BAD_REQUEST", { message: "Choose a valid privacy preference." });
         if (update.key === "visibility" && update.value === "public" && !ctx.context.session.user.emailVerified) {
@@ -116,22 +125,24 @@ export function accountPrivacy(database: DatabaseSync) {
           ON CONFLICT (userId) DO UPDATE SET ${update.key} = excluded.${update.key}
         `).run(userId, randomUUID(), update.value);
         ctx.setHeader("Cache-Control", "private, no-store");
-        return ctx.json(readPrivacy(database, userId));
+        return ctx.json({ ...readPrivacy(database, userId), accountId: userId });
       }),
       requestPrivacyExport: createAuthEndpoint("/workspace-privacy/export", {
         method: "POST", use: [sensitiveSessionMiddleware],
       }, async (ctx) => {
+        checkPrivacyAccount(ctx.context.session.user.id, ctx.headers?.get("x-privacy-account"));
         const userId = ctx.context.session.user.id;
         database.prepare(`
           INSERT INTO usebydev_account_privacy (userId, profileId, exportRequestedAt) VALUES (?, ?, ?)
           ON CONFLICT (userId) DO UPDATE SET exportRequestedAt = excluded.exportRequestedAt
         `).run(userId, randomUUID(), new Date().toISOString());
         ctx.setHeader("Cache-Control", "private, no-store");
-        return ctx.json(readPrivacy(database, userId));
+        return ctx.json({ ...readPrivacy(database, userId), accountId: userId });
       }),
       downloadPrivacyExport: createAuthEndpoint("/workspace-privacy/export", {
         method: "GET", use: [sensitiveSessionMiddleware],
       }, async (ctx) => {
+        checkPrivacyAccount(ctx.context.session.user.id, ctx.headers?.get("x-privacy-account"));
         const userId = ctx.context.session.user.id;
         const privacy = readPrivacy(database, userId);
         if (!privacy.exportRequestedAt) throw new APIError("NOT_FOUND", { message: "Request an export first." });

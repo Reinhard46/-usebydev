@@ -25,3 +25,22 @@ export const privacyDefaults: PrivacySnapshot = {
 export function isRetentionPeriod(value: unknown): value is RetentionPeriod {
   return retentionOptions.some((option) => option.value === value);
 }
+
+export function matchesPrivacyAccount(userId: string, expected: unknown) {
+  return !!userId && expected === userId;
+}
+
+export function readPrivacySnapshot(value: unknown, accountId: string): PrivacySnapshot {
+  const row = value as Partial<PrivacySnapshot> & { accountId?: unknown } | null;
+  if (!row || !matchesPrivacyAccount(accountId, row.accountId)
+    || (row.visibility !== "private" && row.visibility !== "public")
+    || typeof row.trainingOptOut !== "boolean"
+    || !isRetentionPeriod(row.chatRetention) || !isRetentionPeriod(row.snapshotRetention)
+    || !(row.profileId === null && row.visibility === "private"
+      || typeof row.profileId === "string" && /^[a-f0-9-]{36}$/.test(row.profileId))
+    || !(row.exportRequestedAt === null || typeof row.exportRequestedAt === "string"
+      && Number.isFinite(Date.parse(row.exportRequestedAt)))) {
+    throw new Error("Could not verify the saved privacy settings.");
+  }
+  return row as PrivacySnapshot;
+}
