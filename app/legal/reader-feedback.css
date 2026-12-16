@@ -1,0 +1,17 @@
+.legal-reader-feedback {
+  position: fixed;
+  inset: auto 1rem 1rem;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  margin-inline: auto;
+  padding: .7rem 1rem;
+  z-index: 100;
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: .875rem;
+  box-shadow: 0 .5rem 2rem #0002;
+}
+.legal-reader-feedback[role="status"] { pointer-events: none; }
+.legal-reader-feedback button { margin-left: .7rem; text-decoration: underline; min-height: 1.75rem; }

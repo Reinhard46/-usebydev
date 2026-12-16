@@ -1,12 +1,19 @@
-import { directPackageLicenses, publishedLegalDocuments } from "../../settings/legal-documents.server";
-import { legalDocumentIds } from "../../settings/legal-data";
+import { directPackageLicenses, publishedLegalDocuments, readerDocument } from "../../settings/legal-documents.server";
+import { legalDocumentFromSlug, legalDocumentIds } from "../../settings/legal-data";
 import type { LegalDocumentSummary } from "../../settings/legal-data";
 
 export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
+  const options = { headers: { "Cache-Control": "no-store" } };
+  if (params.has("document")) {
+    const id = legalDocumentFromSlug(params.get("document") ?? "");
+    if (!id) return new Response(null, { ...options, status: 404 });
+    return Response.json(readerDocument(id), options);
+  }
+
   const published = publishedLegalDocuments();
   const packages = directPackageLicenses();
-  const options = { headers: { "Cache-Control": "no-store" } };
-  if (new URL(request.url).searchParams.get("view") === "summary") {
+  if (params.get("view") === "summary") {
     const documents: LegalDocumentSummary["documents"] = {};
     for (const id of legalDocumentIds) {
       const document = published[id];

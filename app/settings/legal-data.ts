@@ -12,7 +12,7 @@ export type LegalDocumentId = keyof typeof legalDocumentTitles;
 export const legalDocumentIds = Object.keys(legalDocumentTitles) as LegalDocumentId[];
 export const legalDraftIds: ReadonlySet<LegalDocumentId> = new Set(["terms", "privacy", "dpa"]);
 
-const legalDocumentSlugs = {
+export const legalDocumentSlugs = {
   terms: "terms-of-service",
   privacy: "privacy-policy",
   cookies: "cookie-policy",
@@ -38,6 +38,12 @@ export type PublishedLegalDocument = {
 export type LegalDocumentCatalog = {
   published: Partial<Record<LegalDocumentId, PublishedLegalDocument>>;
   packages: { name: string; version: string; license: string; notices: { file: string; text: string }[] }[];
+};
+
+export type LegalReaderData = {
+  id: LegalDocumentId;
+  document: PublishedLegalDocument | null;
+  packages: LegalDocumentCatalog["packages"];
 };
 
 export type LegalDocumentSummary = {
@@ -68,6 +74,22 @@ export function readLegalSummary(value: unknown): LegalDocumentSummary {
     documents[id] = { version: item.version, digest: item.digest };
   }
   return { documents, packageCount: value.packageCount };
+}
+
+export function readLegalReader(value: unknown, id: LegalDocumentId): LegalReaderData {
+  const invalid = () => new Error("Could not verify the document.");
+  if (!record(value) || value.id !== id || !Array.isArray(value.packages)) throw invalid();
+  const { document, packages } = value;
+  if (document !== null) {
+    if (!record(document) || typeof document.text !== "string" || !document.text.trim()) throw invalid();
+    readLegalSummary({ documents: { [id]: document }, packageCount: 0 });
+  }
+  if (packages.some(item => !record(item) || typeof item.name !== "string" || typeof item.version !== "string"
+    || typeof item.license !== "string" || !Array.isArray(item.notices)
+    || item.notices.some(notice => !record(notice) || typeof notice.file !== "string" || typeof notice.text !== "string")))
+    throw invalid();
+  if (packages.length && (id !== "licenses" || document)) throw invalid();
+  return { id, document: document as PublishedLegalDocument | null, packages };
 }
 
 export function readAcceptance(value: unknown, account: string, digest: string): TermsAcceptance {

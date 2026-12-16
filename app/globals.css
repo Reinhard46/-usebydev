@@ -152,7 +152,7 @@ html[data-theme="light"] .sidebar-projects-label { color: var(--muted); }
     animation-timing-function: ease-in-out;
   }
   :root:active-view-transition-type(settings)::view-transition { pointer-events: none; }
-  .workspace[data-settings] > .settings-page-enter, .legal-document-layout:not(.legal-document-loading) {
+  .workspace[data-settings] > .settings-page-enter {
     animation: settings-page-enter 320ms cubic-bezier(.22,.61,.36,1);
   }
 }

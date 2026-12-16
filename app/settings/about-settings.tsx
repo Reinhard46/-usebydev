@@ -6,6 +6,7 @@ import {
   ArrowRight, ArrowUpRight, Braces, Bug, Check, ChevronDown, ChevronRight, Cookie,
   Copy, CreditCard, FileText, Globe2, Headphones, Lightbulb, ShieldCheck, Zap,
 } from "lucide-react";
+import { useLegalReader } from "../legal/use-legal-reader";
 import { legalDocumentHref, legalDocumentTitles } from "./legal-data";
 import { settingsPageLabels, type SettingsPage } from "./settings-pages";
 import { AboutArt } from "./about-art";
@@ -97,6 +98,7 @@ function PlatformInformation() {
 }
 
 export default function AboutSettings({ onOpenSection }: { onOpenSection: (page: SettingsPage) => void }) {
+  const { onRead, reader } = useLegalReader();
   return <main className="appearance-page settings-detail-page about-page" aria-labelledby="workspace-detail-title">
     <header className="ub-about-hero">
       <AboutArt />
@@ -145,10 +147,11 @@ export default function AboutSettings({ onOpenSection }: { onOpenSection: (page:
       </section>
       <section className="ub-about-card ub-about-links">
         <h2>Legal &amp; privacy</h2>
+        {reader}
         {documents.map(({ id, icon: Icon }) =>
-          <Link className="ub-about-row" key={id} href={legalDocumentHref(id)} prefetch={true}>
+          <a className="ub-about-row" key={id} href={legalDocumentHref(id)} aria-haspopup="dialog" onClick={onRead}>
             <Icon size={17} /> {legalDocumentTitles[id]} <ChevronRight size={16} />
-          </Link>
+          </a>
         )}
       </section>
     </div>

@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { packageNotices } from "../app/settings/legal-notices.server.ts";
 import {
-  legalDocumentFromSlug, legalDocumentHref, legalDocumentIds, readAcceptance, readLegalSummary,
+  legalDocumentFromSlug, legalDocumentHref, legalDocumentIds, readAcceptance, readLegalSummary, readLegalReader,
 } from "../app/settings/legal-data.ts";
 import { readContact } from "../app/settings/legal-contact-data.ts";
 
@@ -56,4 +56,20 @@ test("every direct dependency has version, license and readable notices", () => 
     return !version || !license || !packageNotices(name, version, license).some(({ text }) => text.trim());
   });
   assert.equal(missing.length, 0, "Review missing direct dependency metadata and notices before release");
+});
+
+test("reader rejects stale and malformed documents before replacing the current view", () => {
+  const published = { id: "terms", document: { ...terms, text: "Example" }, packages: [] };
+  assert.deepEqual(readLegalReader(published, "terms"), published);
+  assert.throws(() => readLegalReader(published, "privacy"));
+  for (const document of [{ ...terms, text: " " }, { text: "Missing version" }, undefined]) {
+    assert.throws(() => readLegalReader({ ...published, document }, "terms"));
+  }
+  const draft = { id: "privacy", document: null, packages: [] };
+  assert.deepEqual(readLegalReader(draft, "privacy"), draft);
+  const license = { name: "example", version: "1", license: "MIT", notices: [{ file: "LICENSE", text: "Example" }] };
+  const inventory = { id: "licenses", document: null, packages: [license] };
+  assert.deepEqual(readLegalReader(inventory, "licenses"), inventory);
+  assert.throws(() => readLegalReader({ ...inventory, packages: [{ ...license, notices: [{}] }] }, "licenses"));
+  assert.throws(() => readLegalReader({ ...draft, packages: [license] }, "privacy"));
 });

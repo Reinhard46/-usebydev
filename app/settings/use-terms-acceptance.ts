@@ -84,7 +84,7 @@ export function useTermsAcceptance(digest: string | undefined, revision = 0) {
   const status = current?.result;
   return {
     userId, checkingSession: session.isPending, sessionError: session.error, refetchSession: session.refetch,
-    status, error: current?.error, saving: current?.saving,
+    status, error: current?.error, saving: current?.saving, refresh: request,
     submit() {
       if (status && !status.acceptedAt && !session.error && !session.isPending) void request(true);
     },

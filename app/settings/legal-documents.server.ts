@@ -4,7 +4,7 @@ import { packageNotices } from "./legal-notices.server";
 import packageLock from "../../package-lock.json";
 import { cookiePolicy } from "./cookie-policy";
 import { legalDocumentIds } from "./legal-data";
-import type { LegalDocumentCatalog, LegalDocumentId, PublishedLegalDocument } from "./legal-data";
+import type { LegalDocumentCatalog, LegalDocumentId, LegalReaderData, PublishedLegalDocument } from "./legal-data";
 
 const maximumFileSize = 512 * 1024;
 
@@ -36,6 +36,11 @@ export function publishedLegalDocuments() {
     console.error("Usebydev could not read its published legal documents.");
   }
   return published;
+}
+
+export function readerDocument(id: LegalDocumentId): LegalReaderData {
+  const document = publishedLegalDocuments()[id] ?? null;
+  return { id, document, packages: id === "licenses" && !document ? directPackageLicenses() : [] };
 }
 
 export function directPackageLicenses(): LegalDocumentCatalog["packages"] {

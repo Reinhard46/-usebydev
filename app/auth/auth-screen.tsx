@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLegalReader } from "../legal/use-legal-reader";
 import { legalDocumentHref } from "../settings/legal-data";
 import { supportTicketIdPattern } from "../settings/support-data";
 import { notifyAccountTabs } from "./account-events";
@@ -53,6 +54,7 @@ function CredentialPage({ kind }: { kind: "password" | "email" }) {
 }
 
 function PublicAuthForm({ flow }: { flow: keyof typeof submitLabels }) {
+  const { onRead, reader } = useLegalReader();
   const availability = useAccountAvailability();
   const action = useAccountAction();
   const router = useRouter();
@@ -121,9 +123,10 @@ function PublicAuthForm({ flow }: { flow: keyof typeof submitLabels }) {
       : availability && (!availability.configured || (needsMail && !availability.mail)) &&
       <p className="auth-message" role="status">{availability.configured ? "Account email delivery is pending. You’ll be able to use this form once a sender is connected."
         : "Usebydev sign-in is not configured."}</p>}
+    {reader}
     {(flow === "register" || flow === "login") && <p className="auth-links">
-      <a href={legalDocumentHref("privacy")} target="_blank" rel="noopener">Privacy Policy</a>
-      <a href={legalDocumentHref("terms")} target="_blank" rel="noopener">Terms of Service</a>
+      <a href={legalDocumentHref("privacy")} aria-haspopup="dialog" onClick={onRead}>Privacy Policy</a>
+      <a href={legalDocumentHref("terms")} aria-haspopup="dialog" onClick={onRead}>Terms of Service</a>
       <a href="/settings/support#privacy-contact" target="_blank" rel="noopener">Privacy and account help</a>
     </p>}
     <form className="auth-form" onSubmit={(event) => {

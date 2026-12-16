@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLegalReader } from "../legal/use-legal-reader";
 import { BookOpen, ShieldCheck } from "lucide-react";
 import { legalDocumentHref, legalDocumentIds, legalDocumentTitles, legalDraftIds, loadLegalData, readLegalSummary } from "./legal-data";
 import type { LegalDocumentId, LegalDocumentSummary } from "./legal-data";
@@ -17,12 +18,21 @@ const descriptions: Record<LegalDocumentId, string> = {
 };
 
 export default function LegalSettings() {
+  const { onRead, reader } = useLegalReader();
   const [catalog, setCatalog] = useState<LegalDocumentSummary>();
   const [loadError, setLoadError] = useState("");
   const [revision, setRevision] = useState(0);
   const publishedTerms = catalog?.documents.terms;
   const acceptance = useTermsAcceptance(publishedTerms?.digest, revision);
   const termsHref = legalDocumentHref("terms");
+
+  // A review can finish inside this tab, without a browser focus event.
+  const reading = !!reader;
+  const wasReading = useRef(false);
+  useEffect(() => {
+    if (wasReading.current && !reading) void acceptance.refresh();
+    wasReading.current = reading;
+  }, [reading, acceptance.refresh]);
   const needsRetry = Boolean(loadError || (publishedTerms && (acceptance.error || acceptance.sessionError)));
 
   const card = useRef<HTMLHeadingElement>(null);
@@ -89,6 +99,7 @@ export default function LegalSettings() {
   }
 
   return <div className="legal-settings-cards">
+    {reader}
     <section className="appearance-card legal-card legal-acceptance-card" aria-labelledby="legal-acceptance-title">
       <span className="legal-acceptance-icon"><ShieldCheck size={20} aria-hidden="true" /></span>
       <div className="legal-acceptance-content">
@@ -113,15 +124,14 @@ export default function LegalSettings() {
           : publishedTerms && !acceptance.checkingSession && !acceptance.userId
             ? <a className="secondary" href="/login?next=%2Fsettings%2Flegal">Sign in</a>
           : acceptance.acceptedAt ? <span className="legal-document-status" data-accepted="true">Accepted</span>
-          : acceptance.status ? <a className="secondary" href={termsHref} target="_blank" rel="noopener"
-            aria-label="Review terms (opens in a new tab)">Review terms</a>
+          : acceptance.status ? <a className="secondary" href={termsHref} aria-haspopup="dialog" onClick={onRead}>Review terms</a>
           : null}
       </div>
     </section>
 
     <section className="appearance-card legal-card" aria-labelledby="legal-documents-title">
       <h2 id="legal-documents-title">Legal documents</h2>
-      <p>Each document opens in a new tab.</p>
+      <p>Read a document here, then close it to return to this list.</p>
       <ul className="legal-document-list">
         {legalDocumentIds.map((id) => {
           const title = legalDocumentTitles[id];
@@ -138,8 +148,8 @@ export default function LegalSettings() {
             </div>
             {catalog && !loadError ? <span className="legal-document-status">{status}</span>
               : <span className="legal-badge-space" aria-hidden="true" />}
-            <a href={legalDocumentHref(id)} target="_blank" rel="noopener"
-              className="secondary legal-read" aria-label={`Read ${title} (opens in a new tab)`}>
+            <a href={legalDocumentHref(id)} aria-haspopup="dialog" onClick={onRead}
+              className="secondary legal-read" aria-label={`Read ${title}`}>
               <BookOpen size={15} aria-hidden="true" /> Read
             </a>
           </li>;
