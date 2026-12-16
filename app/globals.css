@@ -324,7 +324,7 @@ html[data-theme="light"] .composer { --smart-line: #8aa8be; --smart-stop: #aa302
 .microphone-tools { position: relative; display: flex; align-items: center; gap: 3px; }
 /* Drop Build menus below the writing box. Keep the horizontal position of
    each trigger, including when the toolbar wraps onto two lines. */
-.build-composer:has(.composer-menu[open]:not(.mic-settings)) .composer-footer,
+.build-composer:has(.composer-menu[open]) .composer-footer,
 .build-composer:has(.composer-menu[open]) :is(.composer-menu, .microphone-tools) { position: static; }
 .build-composer .composer-menu > :is(.composer-menu-panel, .platform-options) {
   top: calc(100% + 8px);
@@ -335,22 +335,15 @@ html[data-theme="light"] .composer { --smart-line: #8aa8be; --smart-stop: #aa302
   overflow-y: auto;
   box-shadow: 0 8px 22px #0004;
 }
-/* Align the menu to its button when there's room, or to the toolbar on narrow layouts. */
 .build-composer .mic-settings[open] > summary {
   box-shadow: none;
   background: var(--selected);
 }
 .build-composer .mic-settings > .mic-panel {
-  top: calc(100% + 4px);
   width: min(296px, 100%);
   padding: 8px;
   border-radius: 12px;
   box-shadow: 0 6px 18px #0003, 0 2px 4px #0001;
-}
-.build-composer .mic-settings > .mic-panel[data-above] { top: auto; bottom: calc(100% + 4px); }
-@container (min-width: 500px) {
-  .build-composer .microphone-tools:not(.microphone-recording) .mic-settings[open] { position: relative; }
-  .build-composer .microphone-tools:not(.microphone-recording) .mic-panel { width: 296px; }
 }
 .build-composer .mic-meter-row { min-height: 34px; margin-bottom: 0; }
 .build-composer .mic-device, .build-composer .mic-hold { font-size: .875rem; min-height: 34px; }

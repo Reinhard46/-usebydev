@@ -500,27 +500,18 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     function sizeBuildMenu() {
       const panel = footer.querySelector<HTMLElement>(".composer-menu[open] > :is(.composer-menu-panel, .platform-options)");
       if (!panel) return;
-      // Prefer a dropdown. If it would cover New project or run out of space,
-      // use the space above the same anchor without moving the toolbar.
       const bounds = viewport.getBoundingClientRect();
       if (panel.matches(".mic-panel") && panel.offsetParent) {
-        const anchor = panel.offsetParent.getBoundingClientRect();
-        const trigger = panel.parentElement.getBoundingClientRect();
-        const wrapped = trigger.top - anchor.top >= trigger.height;
-        const rect = panel.getBoundingClientRect();
+        // All menus drop below the composer. Only adjust horizontal alignment
+        // for the right-hand trigger, leaving New project clear when possible.
+        const form = panel.offsetParent;
+        const button = panel.parentElement.getBoundingClientRect();
+        const bar = footer.getBoundingClientRect();
         const action = viewport.querySelector(".projects-heading button")?.getBoundingClientRect();
-        const above = Math.floor(anchor.top - bounds.top - 10);
-        const below = Math.floor(bounds.bottom - anchor.bottom - 10);
-        const height = panel.scrollHeight + 2;
-        const coversAction = action && rect.right > action.left && rect.left < action.right
-          && anchor.bottom + 4 + height > action.top && anchor.bottom < action.bottom;
-        // A wrapped toolbar has another row above the arrow. Stay next to the arrow.
-        const openAbove = !wrapped && ((coversAction && above >= height) || (below < height && above > below));
-        panel.toggleAttribute("data-above", openAbove);
-        if (openAbove) {
-          panel.style.setProperty("--menu-room", `${Math.max(88, above)}px`);
-          return;
-        }
+        const end = action ? Math.min(button.right, action.left - 8) : button.right;
+        const right = end - panel.offsetWidth >= bar.left ? end : Math.max(bar.right, bar.left + panel.offsetWidth);
+        const origin = form.getBoundingClientRect().left + form.clientLeft;
+        panel.style.right = `${Math.max(0, origin + form.clientWidth - right)}px`;
       }
       // Keep the toolbar still and scroll inside the menu. On very short
       // screens, reveal just enough of the panel to reach the first two rows.

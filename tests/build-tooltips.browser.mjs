@@ -47,30 +47,24 @@ try {
   async function belowComposer(popup) {
     const form = await box.boundingBox();
     const rect = await popup.boundingBox();
-    assert(rect && rect.y >= form.y + form.height + 5);
+    const border = await box.evaluate(el => el.offsetHeight - el.clientHeight - el.clientTop);
+    assert(Math.abs(rect.y - form.y - form.height + border - 8) < 0.5);
     const { width, height } = page.viewportSize();
     assert(rect.x >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height);
   }
 
-  async function nearMicrophone() {
+  async function checkMicrophone() {
+    const popup = footer.locator(".mic-panel");
+    await belowComposer(popup);
     const button = await mic.boundingBox();
-    const panel = await footer.locator(".mic-panel").boundingBox();
-    const { width, height } = page.viewportSize();
-    const bar = await footer.boundingBox();
-    const anchor = width >= 1024 ? button : bar;
-    const gap = Math.max(panel.y - anchor.y - anchor.height, anchor.y - panel.y - panel.height);
-    assert(gap >= 3 && gap <= 7);
+    const panel = await popup.boundingBox();
     assert.equal(await mic.evaluate(el => getComputedStyle(el, "::before").content), "none");
-    const right = panel.x + panel.width;
-    assert(panel.x <= button.x && right >= button.x + button.width - 1);
-    if (width >= 1024) {
-      assert(Math.abs(right - button.x - button.width) <= 1);
+    if (page.viewportSize().width >= 1024) {
       const projects = await page.locator(".projects-heading button").first().boundingBox();
-      assert(right <= projects.x || panel.y + panel.height <= projects.y);
+      assert(Math.abs(panel.x + panel.width - Math.min(button.x + button.width, projects.x - 8)) <= 1);
     } else {
-      assert(panel.y >= button.y + button.height && panel.y - button.y - button.height <= 7);
+      assert(panel.x <= button.x && panel.x + panel.width >= button.x + button.width - 1);
     }
-    assert(panel.x >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= height);
   }
 
   step = "toolbar labels";
@@ -104,7 +98,7 @@ try {
     await popup.waitFor();
     await frame();
     assert.equal((await popup.boundingBox()).height, Number(await popup.getAttribute("data-first-height")));
-    if (control === mic) await nearMicrophone();
+    if (control === mic) await checkMicrophone();
     else await belowComposer(popup);
     await (control === plan ? platforms : plan).hover();
     await page.waitForTimeout(240);
@@ -157,7 +151,7 @@ try {
   await page.keyboard.press("Enter");
   await footer.locator(".mic-panel").waitFor();
   await frame();
-  await nearMicrophone();
+  await checkMicrophone();
   await page.keyboard.press("Escape");
   await footer.locator(".mic-panel").waitFor({ state: "hidden" });
   assert(await mic.evaluate(el => document.activeElement === el));
