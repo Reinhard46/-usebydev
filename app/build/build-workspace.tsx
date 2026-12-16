@@ -133,6 +133,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const [dictating, setDictating] = useState(false);
   const [spokenPreview, setSpokenPreview] = useState("");
   const [loadedProjects, setProjects] = useState<Project[]>();
+  const [projectsUnreadable, setProjectsUnreadable] = useState(false);
   const [projectSettingsPage, setProjectSettingsPage] = useState(initialSettingsPage);
   const routeSection = pathname.startsWith("/settings/") ? pathname.split("/")[2] : undefined;
   const settingsPage = onReturnToProject ? projectSettingsPage : isSettingsPage(routeSection) ? routeSection : undefined;
@@ -183,12 +184,15 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     return () => viewport.removeEventListener("change", updateLayout);
   }, [initialSettingsPage]);
 
+  function refreshProjects() {
+    const stored = loadProjects();
+    setProjects(stored.projects);
+    setProjectsUnreadable(!stored.persisted);
+    const failure = "Saved drafts could not be loaded from this browser.";
+    setError(previous => !stored.persisted ? failure : previous === failure ? "" : previous);
+  }
+
   useEffect(() => {
-    function refreshProjects() {
-      const stored = loadProjects();
-      setProjects(stored.projects);
-      if (!stored.persisted) setError("Saved drafts could not be loaded from this browser.");
-    }
     function handleStorage(event: StorageEvent) {
       if (event.key === projectStorageKey || event.key === null) refreshProjects();
     }
@@ -717,7 +721,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           : settingsPage === "appearance" ? <Appearance {...appearance} />
           : settingsPage === "knowledge" ? <KnowledgeSettings projects={loadedProjects} initialProjectId={settingsProjectId}
             startAdding={addKnowledge} onProjectsChange={setProjects} />
-          : settingsPage === "skills" ? <SkillsSettings projects={loadedProjects} initialProjectId={settingsProjectId}
+          : settingsPage === "skills" ? <SkillsSettings projects={loadedProjects} initialProjectId={onReturnToProject ? settingsProjectId : undefined}
+            unreadable={projectsUnreadable} retry={refreshProjects}
             startAdding={addSkill} onProjectsChange={setProjects} />
           : settingsPage === "stacks" ? <StacksSettings projectStack={projectStack} />
           : settingsPage === "deployment" ? <DeploymentSettings />

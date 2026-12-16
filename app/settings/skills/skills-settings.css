@@ -53,12 +53,6 @@
   inset-inline-start: calc(100% - 21px);
   transform: none;
 }
-.skills-switch-toasts:not(:empty) {
-  max-height: 45dvh;
-  padding: 4px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 .skill-row-actions, .skill-form-actions { justify-content: flex-end; }
 .skill-form, .skill-delete-confirm {
   padding: .75rem;
@@ -88,8 +82,37 @@
   font-size: .875rem;
 }
 .skill-form textarea { resize: vertical; }
-.skills-settings-card .skill-save-feedback { margin: 0; font-size: .75rem; }
-.skill-save-feedback:empty { position: absolute; }
+.skills-settings-card, .skills-list, .skill-form { grid-template-columns: minmax(0, 1fr); }
+.skills-settings-card .skill-save-feedback { margin: 0; min-height: 1.25rem; font-size: .75rem; overflow-wrap: anywhere; }
+.skill-form .skill-save-feedback { min-height: 2.6em; line-height: 1.3; }
+.skill-conflict { overflow-wrap: anywhere; white-space: pre-wrap; }
+.skill-result, .skill-result .skill-save-feedback {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+  min-height: 30px;
+}
+.skill-result .skill-save-feedback .secondary { min-height: 28px; padding: .15rem .45rem; }
+.skill-result .skills-switch-toasts {
+  position: static;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  z-index: auto;
+}
+.skills-switch-toasts .notification-switch-toast {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-size: .75rem;
+}
+.skills-switch-toasts .notification-switch-toast-message {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 
 @media (max-width: 520px) {
   .skills-project-picker, .skill-row { grid-template-columns: minmax(0, 1fr); }

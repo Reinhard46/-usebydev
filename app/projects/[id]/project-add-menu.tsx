@@ -7,7 +7,7 @@ import { captureBriefImage, readBriefImage, referencePhotoLimit } from "../../bu
 import type { BriefImage } from "../../build/brief-images";
 import { readBriefText } from "../../build/brief-text";
 import type { Project, Target } from "../../build/project-data";
-import { listProjectSkills } from "../../build/project-skills";
+import { isProjectSkills, listProjectSkills } from "../../build/project-skills";
 import { settingsPageLabels } from "../../settings/settings-pages";
 import ProjectAddFlyout from "./project-add-flyout";
 import type { AddFlyout } from "./project-add-flyout";
@@ -34,7 +34,7 @@ type Props = {
   onAddPhotos: (photos: BriefImage[]) => string;
   onRemovePhoto: (id: string) => void;
   onToggleVersion: (target: Target) => void;
-  onSkillChange: (id: string, enabled: boolean) => void;
+  onSkillChange: (id: string, enabled: boolean) => Promise<void>;
   onOpen: (destination: Destination, anchor: HTMLButtonElement, addItem: boolean) => void;
 };
 
@@ -56,6 +56,23 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
   const projectTrigger = useRef<HTMLButtonElement>(null);
   const githubTrigger = useRef<HTMLButtonElement>(null);
   const skillsTrigger = useRef<HTMLButtonElement>(null);
+  const [pendingSkills, setPendingSkills] = useState(new Map<string, { enabled: boolean }>());
+
+  async function toggleSkill(id: string, enabled: boolean) {
+    const intent = { enabled };
+    setPendingSkills(previous => new Map(previous).set(id, intent));
+    try {
+      await onSkillChange(id, enabled);
+    } finally {
+      setPendingSkills(previous => {
+        if (previous.get(id) !== intent) return previous;
+        const next = new Map(previous);
+        next.delete(id);
+        return next;
+      });
+    }
+  }
+
   const knowledgeTrigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const toggledVersion = useRef<Target>(undefined);
@@ -282,8 +299,13 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
     <ProjectAddFlyout kind="skills" label="Skills" open={activeFlyout === "skills"} anchor={skillsTrigger}
       parentMenu={panel} addButton={trigger} onBack={() => closeFlyout("skills")}>
       <div className="project-add-group">
-        {listProjectSkills(project.skills).map(({ id, name, enabled }) => <Row key={id} icon={<ScrollText />} label={name}
-          detail={enabled ? "On · Used in new plans" : "Off"} checked={enabled} onClick={() => onSkillChange(id, !enabled)} />)}
+        {project.skills !== undefined && !isProjectSkills(project.skills) && <p>Open Manage skills to recover this project’s skills.</p>}
+        {listProjectSkills(project.skills).map(skill => {
+          const { id, name } = skill;
+          const enabled = pendingSkills.get(id)?.enabled ?? skill.enabled;
+          return <Row key={id} icon={<ScrollText />} label={name} detail={enabled ? "On · Used in new plans" : "Off"}
+            checked={enabled} onClick={() => void toggleSkill(id, !enabled)} />;
+        })}
       </div>
       <div className="project-add-group">
         <Row icon={<BriefcaseBusiness />} label="Manage skills" opensDialog onClick={() => openTool("skills")} />

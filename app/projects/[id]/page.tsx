@@ -18,7 +18,7 @@ import type { ProjectKnowledge as Knowledge } from "../../build/knowledge";
 import { useProjectStorage } from "../../build/project-scope";
 import { createCheckpoint, planOptions, projectPlatforms, targets, toggleTargetSelection, workspaceSteps } from "../../build/project-data";
 import type { PlanMode, Project, ProjectWorkspace, Target, WorkspaceProject } from "../../build/project-data";
-import { activeSkillInstructions, setSkillEnabled } from "../../build/project-skills";
+import { activeSkillInstructions } from "../../build/project-skills";
 import { asksAboutProjectColors, asksAboutProjectIssue, projectColorIssue, projectIssues, reviewProjectRequest } from "../../build/project-smart-assistant";
 import type { ProjectIssue } from "../../build/project-smart-assistant";
 import { ensureProjectWorkspace } from "../../build/project-workspace";
@@ -80,7 +80,7 @@ function workspaceSettingsEntry(projectId: string): { page: WorkspaceSettingsToo
 }
 
 export default function ProjectPage() {
-  const { loadProjects, saveProject, projectStorageKey } = useProjectStorage();
+  const { loadProjects, saveProject, saveSkillChange, projectStorageKey } = useProjectStorage();
   const { id } = useParams<{ id: string }>();
   const [project, setProject] = useState<Project>();
   const [loadedId, setLoadedId] = useState("");
@@ -1258,9 +1258,15 @@ export default function ProjectPage() {
                 onImporting={setImportingFiles} onStatus={setStatus} onAddText={addMessageText} onAddPhotos={addReferencePhotos} onRemovePhoto={(photoId) => {
                   const current = currentProject();
                   updateProject({ ...current, images: current.images?.filter(({ id }) => id !== photoId) });
-                }} onToggleVersion={changeTarget} onSkillChange={(skillId, enabled) => {
-                  const current = currentProject();
-                  updateProject({ ...current, skills: setSkillEnabled(current.skills, skillId, enabled) });
+                }} onToggleVersion={changeTarget} onSkillChange={async (skillId, enabled) => {
+                  try {
+                    const error = await saveSkillChange(id, { type: "toggle", id: skillId, enabled });
+                    const saved = loadProjects().projects.find(item => item.id === id);
+                    if (saved) setProject(current => current?.id === id ? { ...current, skills: saved.skills } : current);
+                    setStatus(error ?? "");
+                  } catch {
+                    setStatus("Skill change not saved. Check browser storage and try again.");
+                  }
                 }} onOpen={(destination, anchor, addItem) => {
                   if (destination === "settings") openProjectSettings(anchor);
                   else if (isWorkspaceSettingsTool(destination)) openWorkspaceSettings(destination, addItem);

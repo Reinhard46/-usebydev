@@ -6,7 +6,7 @@ import type { BriefImage } from "./brief-images";
 import type { ChatTurn, DemoTurn } from "./demo-chat";
 import type { DeploymentTarget } from "../settings/deployment/preferences";
 import type { StackPreferences } from "../settings/stacks/preferences";
-import type { ProjectSkills } from "./project-skills";
+import { changeSkills, type ProjectSkills, type SkillChange } from "./project-skills";
 import { isProjectKnowledge, type ProjectKnowledge } from "./knowledge";
 
 export const targets = [
@@ -100,6 +100,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     const existing = stored.projects.find(item => item.id === project.id);
     const entry = unsaved.get(project.id);
     const original = JSON.stringify(existing);
+    if (existing) project = { ...project, skills: existing.skills };
     if (options?.knowledgeOnly) {
       // The editor owns the retry draft. Never put a failed edit in the shared pending map.
       if (!stored.persisted || !existing || entry || !isProjectKnowledge(project.knowledge)
@@ -128,6 +129,32 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     return { projects: loadProjects().projects, persisted: false };
   }
 
+  async function saveSkillChange(id: string, change: SkillChange, signal?: AbortSignal) {
+    if (!projectStorageKey) throw new Error("Project storage unavailable.");
+    function commit() {
+      signal?.throwIfAborted();
+      const stored = readDisk();
+      if (!stored.persisted) throw new Error("Projects need recovery.");
+      const project = stored.projects.find(item => item.id === id);
+      if (!project) return "Project unavailable. Choose another project.";
+      const skills = changeSkills(project.skills, change);
+      if (typeof skills === "string") return skills;
+
+      // A failed write leaves the editor in charge of its draft. Never queue the whole
+      // project, which could make another action publish an unconfirmed change.
+      const saved = { ...project, skills };
+      persistProjects(stored.projects.map(item => item.id === id ? saved : item));
+      const visit = unsaved.get(id);
+      if (visit && visit.original === JSON.stringify(project)) {
+        // Keep unrelated visit-only work in memory, separate from this write.
+        visit.project = { ...visit.project, skills };
+        visit.original = JSON.stringify(saved);
+      }
+    }
+    // Share the lock used by Knowledge, since both features write the same project list.
+    return navigator.locks ? navigator.locks.request("knowledge/" + projectStorageKey, commit) : commit();
+  }
+
   function persistProjects(projects: Project[]) {
     if (!projectStorageKey) throw new Error("Project storage unavailable.");
     localStorage.setItem(projectStorageKey, JSON.stringify(projects));
@@ -148,7 +175,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     return { projects: unsaved.size ? loadProjects().projects : projects, count: restored.length, skipped: backup.length - restored.length };
   }
 
-  return { projectStorageKey, userId, loadProjects, saveProject, restoreProjects };
+  return { projectStorageKey, userId, loadProjects, saveProject, saveSkillChange, restoreProjects };
 }
 
 export type ProjectStore = ReturnType<typeof projectStore>;

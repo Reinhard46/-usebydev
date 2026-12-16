@@ -1,248 +1,390 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus, ScrollText } from "lucide-react";
+import { useAccountSession } from "../../auth/client";
 import AppSelect from "../../ui/app-select";
+import { downloadRecoveryCopy } from "../../build/project-backup";
+import { downloadJson, type Project } from "../../build/project-data";
 import { useProjectStorage } from "../../build/project-scope";
-import type { Project } from "../../build/project-data";
-import { emptySkills, listProjectSkills, setSkillEnabled } from "../../build/project-skills";
-import type { ProjectSkills } from "../../build/project-skills";
-import NotificationSwitchToast from "../notification-switch-toast";
-import type { PreferenceConfirmation } from "../notification-switch-toast";
+import {
+  emptySkills, isProjectSkills, listProjectSkills, sameSkill, type Skill, type SkillChange,
+} from "../../build/project-skills";
+import { useTabDraft } from "../knowledge/knowledge-drafts";
+import NotificationSwitchToast, { type PreferenceConfirmation } from "../notification-switch-toast";
 import SettingSwitch from "../setting-switch";
+import SkillForm, { draftId, validDrafts, type Draft, type Drafts } from "./skill-form";
 import "../settings-detail.css";
 import "./skills-settings.css";
 
-type SkillFields = Pick<ProjectSkills["custom"][number], "name" | "instructions">;
-type SkillAction = { type: "add" } | { type: "edit" | "delete"; id: string };
-type Feedback = { message: string; target: string };
-
-export default function SkillsSettings({ projects, initialProjectId, startAdding, onProjectsChange }: {
+type Props = {
   projects?: Project[];
   initialProjectId?: string;
   startAdding: boolean;
+  unreadable: boolean;
+  retry: () => void;
   onProjectsChange: (projects: Project[]) => void;
-}) {
-  const projectFieldId = useId();
-  const [selection, setSelection] = useState(initialProjectId);
-  const availableProjects = projects ?? [];
-  const project = availableProjects.find(({ id }) => id === selection) ?? availableProjects[0];
+};
 
+function AccountUnavailable() {
+  const session = useAccountSession();
+  return <div className="appearance-card" role="alert">
+    <p>We couldn’t confirm your account. Your projects are hidden until we can check it.</p>
+    <button type="button" className="secondary" onClick={() => void session.refetch()}>Retry</button>
+  </div>;
+}
+
+function Recovery({ project, retry }: { project?: Project; retry: () => void }) {
+  const store = useProjectStorage();
+  const [failed, setFailed] = useState(false);
+  return <section className="appearance-card skills-settings-card">
+    <p role="alert">{project ? "This project’s skills need recovery." : "We couldn’t read the projects in this browser."} Your saved data is unchanged.</p>
+    <div className="skill-form-actions">
+      <button type="button" className="secondary" onClick={() => {
+        try {
+          if (project) downloadJson({ original: project.skills }, "skills-recovery.json");
+          else downloadRecoveryCopy(store);
+          setFailed(false);
+        } catch { setFailed(true); }
+      }}>Download recovery copy</button>
+      <button type="button" className="secondary" onClick={retry}>Retry</button>
+    </div>
+    <p className="skill-save-feedback" role="status">{failed && "Couldn’t download a copy. Check browser storage and retry."}</p>
+  </section>;
+}
+
+export default function SkillsSettings(props: Props) {
+  const { projectStorageKey } = useProjectStorage();
   return <main className="appearance-page settings-detail-page" aria-labelledby="skills-title">
     <header className="appearance-heading">
       <h1 id="skills-title">Skills</h1>
       <p>Choose which instructions to include in new build plans for the selected project.</p>
     </header>
-    {project ? <>
-      <div className="appearance-card skills-project-picker">
-        <label htmlFor={projectFieldId}>Project</label>
-        <div className="settings-detail-select">
-          <AppSelect id={projectFieldId} label="Project" value={project.id} onChange={setSelection} withinWorkspace options={availableProjects.map(({ id, name }) => ({
-            value: id, label: availableProjects.some((other) => other.id !== id && other.name === name) ? `${name} · ${id.slice(-6)}` : name,
-          }))} />
-        </div>
-      </div>
-      <SkillsEditor key={project.id} project={project} startAdding={startAdding && project.id === initialProjectId}
-        onProjectsChange={onProjectsChange} />
-    </> : <section className="appearance-card skills-settings-card" aria-labelledby="skills-project-title" aria-busy={!projects}>
-      <h2 id="skills-project-title">Project</h2>
-      {projects ? <>
-        <p>Create a project in Build to start using skills.</p>
-        <Link href="/build" className="secondary">Open Build</Link>
-      </> : <p role="status">Loading projects…</p>}
-    </section>}
+    {!projectStorageKey ? <AccountUnavailable /> : props.unreadable ? <Recovery retry={props.retry} />
+      : !props.projects ? <p role="status">Loading projects…</p>
+      : <SkillsManager {...props} projects={props.projects} scope={projectStorageKey} />}
   </main>;
 }
 
-function SkillForm({ skill, feedback, onSave, onCancel }: {
-  skill?: SkillFields;
-  feedback: string;
-  onSave: (fields: SkillFields) => void;
-  onCancel: () => void;
+function SkillsManager({ projects, scope, initialProjectId, startAdding, retry, onProjectsChange }: Props & {
+  projects: Project[]; scope: string;
 }) {
-  const id = useId();
-  const nameField = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    nameField.current?.focus();
-  }, []);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    onSave({
-      name: String(data.get("name") ?? "").trim(),
-      instructions: String(data.get("instructions") ?? "").trim(),
-    });
-  }
-
-  return <form className="skill-form" onSubmit={submit} noValidate>
-    <label htmlFor={`${id}-name`}>Skill name</label>
-    <input ref={nameField} id={`${id}-name`} name="name" maxLength={60} defaultValue={skill?.name} required />
-    <label htmlFor={`${id}-instructions`}>Instructions</label>
-    <textarea id={`${id}-instructions`} name="instructions" maxLength={600} rows={4} defaultValue={skill?.instructions} required />
-    <p className="settings-detail-feedback skill-save-feedback" role="alert">{feedback}</p>
-    <div className="skill-form-actions">
-      <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-      <button type="submit" className="secondary">{skill ? "Save changes" : "Save skill"}</button>
-    </div>
-  </form>;
-}
-
-function SkillsEditor({ project, startAdding, onProjectsChange }: {
-  project: Project;
-  startAdding: boolean;
-  onProjectsChange: (projects: Project[]) => void;
-}) {
-  const { loadProjects, saveProject } = useProjectStorage();
-  const [action, setAction] = useState<SkillAction | undefined>(startAdding ? { type: "add" } : undefined);
-  const [feedback, setFeedback] = useState<Feedback>();
-  const [confirmations, setConfirmations] = useState<PreferenceConfirmation[]>([]);
-  const nextConfirmation = useRef(0);
-  const toastList = useRef<HTMLUListElement>(null);
-  const latestConfirmationId = confirmations.at(-1)?.id;
-  const addButton = useRef<HTMLButtonElement>(null);
-  const originButton = useRef<HTMLButtonElement>(null);
-  const cancelDelete = useRef<HTMLButtonElement>(null);
-  const skills = project.skills ?? emptySkills;
-  const customIds = new Set(skills.custom.map(({ id }) => id));
-  const allSkills = listProjectSkills(skills);
-
-  useEffect(() => {
-    if (action?.type === "delete") cancelDelete.current?.focus();
-  }, [action]);
+  const projectFieldId = useId();
+  const [remembered, remember] = useTabDraft(JSON.stringify(["skills-project", scope]), "", value => typeof value === "string");
+  // Projects load on the client. Resolve the destination once, before storage events can reorder the list.
+  const [entry] = useState(() => {
+    const query = new URL(window.location.href).searchParams;
+    return {
+      id: initialProjectId ?? (query.get("project") || remembered || projects[0]?.id),
+      add: startAdding || (!initialProjectId && query.get("mode") === "add"),
+    };
+  });
+  const [selection, select] = useState(entry.id);
+  const [openAdd, setOpenAdd] = useState(entry.add);
+  const project = projects.find(({ id }) => id === selection);
 
   useLayoutEffect(() => {
-    const list = toastList.current;
-    if (list && latestConfirmationId !== undefined) list.scrollTop = list.scrollHeight;
-  }, [latestConfirmationId]);
+    if (!selection && projects.length) select(projects[0].id);
+    if (!selection || initialProjectId) return;
+    if (selection !== remembered) remember(selection);
+    const url = new URL(window.location.href);
+    if (url.pathname === "/settings/skills" && (url.searchParams.has("project") || url.searchParams.get("mode") === "add")) {
+      url.searchParams.set("project", selection);
+      url.searchParams.delete("mode");
+      if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+    }
+  }, [selection, initialProjectId, projects, remembered, remember]);
 
-  const dismissConfirmation = useCallback((id: number) => {
-    setConfirmations((items) => items.filter((item) => item.id !== id));
+  if (!selection && !projects.length) return <section className="appearance-card skills-settings-card">
+    <h2>Project</h2>
+    <p>Create a project in Build to start using skills.</p>
+    <Link href="/build" className="secondary">Open Build</Link>
+  </section>;
+
+  return <>
+    <div className="appearance-card skills-project-picker">
+      <label htmlFor={projectFieldId}>Project</label>
+      <div className="settings-detail-select">
+        <AppSelect id={projectFieldId} label="Project" value={selection ?? ""} withinWorkspace onChange={id => {
+          setOpenAdd(false);
+          select(id);
+          requestAnimationFrame(() => document.getElementById(projectFieldId)?.focus({ preventScroll: true }));
+        }} options={[
+          ...(!project ? [{ value: selection ?? "", label: "Project unavailable", disabled: true }] : []),
+          ...projects.map(({ id, name }) => ({
+            value: id, label: projects.some(other => other.id !== id && other.name === name) ? name + " · " + id.slice(-6) : name,
+          })),
+        ]} />
+      </div>
+    </div>
+    {!project ? <section className="appearance-card skills-settings-card">
+      <p role="alert">This project is unavailable. {projects.length ? "Choose another project." : "Open Build to create a project."}</p>
+      {!projects.length && <Link href="/build" className="secondary">Open Build</Link>}
+    </section> : project.skills !== undefined && !isProjectSkills(project.skills) ? <Recovery key={project.id} project={project} retry={retry} />
+      : <SkillsEditor key={project.id} project={project} scope={scope} startAdding={openAdd && project.id === entry.id}
+        onProjectsChange={onProjectsChange} />}
+  </>;
+}
+
+const blank: Draft = { name: "", instructions: "" };
+type Notice = { at: string; message: string; retry?: () => void };
+type Intent = { enabled: boolean; sequence: number };
+
+function focusNear(control?: HTMLElement | null) {
+  if (!control?.isConnected) return;
+  control.focus({ preventScroll: true });
+  const bounds = control.getBoundingClientRect();
+  if (bounds.top < 0 || bounds.bottom > window.innerHeight) control.scrollIntoView({ block: "nearest" });
+}
+
+function SkillsEditor({ project, scope, startAdding, onProjectsChange }: Pick<Props, "startAdding" | "onProjectsChange"> & {
+  project: Project; scope: string;
+}) {
+  const { loadProjects, saveSkillChange } = useProjectStorage();
+  const skills = project.skills ?? emptySkills;
+  const all = listProjectSkills(skills);
+  const custom = skills.custom;
+  const [drafts, setDrafts, latestDrafts] = useTabDraft<Drafts>(
+    JSON.stringify(["skill-drafts", scope, project.id]), { entries: [] }, validDrafts);
+  const draft = drafts.entries.find(item => draftId(item) === drafts.active);
+  const latest = custom.find(skill => skill.id === draft?.before?.id);
+  const conflict = !!draft?.before && (!latest || !sameSkill(latest, draft.before));
+  const [deleting, setDeleting] = useState<Skill>();
+  const [notice, setNotice] = useState<Notice>();
+  const [formError, setFormError] = useState<{ message: string; retry?: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const [confirmation, setConfirmation] = useState<PreferenceConfirmation & { at: string; enabled: boolean }>();
+  const sequence = useRef(0);
+  const [pending, setPending] = useState(new Map<string, Intent>());
+  const intents = useRef(new Map<string, Intent>());
+  const controller = useRef<AbortController | null>(null);
+  const container = useRef<HTMLElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const focusForm = useRef(false);
+  const edits = useRef(new Map<string, HTMLButtonElement>());
+  const deleteButton = useRef<HTMLButtonElement | null>(null);
+  const cancelDelete = useRef<HTMLButtonElement>(null);
+  const focusDelete = useRef(false);
+
+  function updateDraft(next: Draft) {
+    const id = draftId(next);
+    const entries = latestDrafts.current.entries.filter(item => {
+      if (draftId(item) === id) return false;
+      if (item.before) return item.name !== item.before.name || item.instructions !== item.before.instructions;
+      return !!(item.name || item.instructions);
+    });
+    setDrafts({ active: id, entries: [...entries, next] });
+    setFormError(undefined);
+  }
+
+  function open(before?: Skill) {
+    if (saving.current) return;
+    const saved = latestDrafts.current.entries.find(item => draftId(item) === (before?.id ?? ""));
+    focusForm.current = true;
+    updateDraft(saved ?? (before ? { before, name: before.name, instructions: before.instructions } : blank));
+    setDeleting(undefined);
+    setNotice(undefined);
+    setConfirmation(undefined);
+  }
+
+  // Reveal an explicitly opened editor once, before paint. Restoring a draft or
+  // receiving a storage event must never steal focus from the project selector.
+  useLayoutEffect(() => {
+    if (!focusForm.current || !draft) return;
+    focusForm.current = false;
+    const form = container.current?.querySelector<HTMLFormElement>(".skill-form");
+    form?.querySelector("input")?.focus({ preventScroll: true });
+    form?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [draft, drafts]);
+
+  useLayoutEffect(() => {
+    const active = new AbortController();
+    controller.current = active;
+    if (startAdding) open();
+    return () => active.abort();
   }, []);
 
-  function updateSkills(target: string, change: (current: ProjectSkills) => ProjectSkills | string, successMessage?: string) {
-    const current = loadProjects().projects.find(({ id }) => id === project.id);
-    if (!current) {
-      setFeedback({ target, message: "This project is unavailable in this browser." });
-      return;
-    }
-    const next = change(current.skills ?? emptySkills);
-    if (typeof next === "string") {
-      setFeedback({ target, message: next });
-      return;
-    }
-    const saved = saveProject({ ...current, skills: next });
-    onProjectsChange(saved.projects);
-    const message = saved.persisted ? successMessage : "This browser could only keep the change for this tab.";
-    setFeedback(message ? { target, message } : undefined);
-    return saved;
-  }
-
-  function openAction(next: SkillAction, button: HTMLButtonElement) {
-    originButton.current = button;
-    setFeedback(undefined);
-    setAction(next);
-  }
-
-  function closeAction(deleted = false) {
-    setAction(undefined);
+  function close(id: string, focusId = id) {
+    setDrafts({ entries: latestDrafts.current.entries.filter(item => draftId(item) !== id) });
+    setFormError(undefined);
     requestAnimationFrame(() => {
-      const origin = originButton.current;
-      (deleted || !origin?.isConnected ? addButton.current : origin)?.focus({ preventScroll: true });
+      if (container.current && !container.current.contains(document.activeElement)) {
+        focusNear(edits.current.get(focusId) ?? addButton.current);
+      }
     });
   }
 
-  function cancelAction() {
-    setFeedback(undefined);
-    closeAction();
+  useLayoutEffect(() => {
+    if (!deleting) return;
+    if (!custom.some(item => sameSkill(item, deleting))) {
+      setDeleting(undefined);
+      setNotice({ at: custom.some(item => item.id === deleting.id) ? deleting.id : "",
+        message: "This skill changed elsewhere. Deletion canceled." });
+      focusNear(deleteButton.current?.isConnected ? deleteButton.current : addButton.current);
+    } else if (focusDelete.current) {
+      focusDelete.current = false;
+      focusNear(cancelDelete.current);
+    }
+  }, [deleting, custom]);
+
+  async function commit(change: SkillChange) {
+    const signal = controller.current!.signal;
+    try {
+      const error = await saveSkillChange(project.id, change, signal);
+      if (!signal.aborted) onProjectsChange(loadProjects().projects);
+      return { error, aborted: signal.aborted, retry: false };
+    } catch {
+      return { error: "Couldn’t save. Check browser storage.", aborted: signal.aborted, retry: true };
+    }
   }
 
-  function saveSkill(fields: SkillFields, skillId?: string) {
-    const target = skillId ?? "add";
-    if (!fields.name || !fields.instructions) {
-      setFeedback({ target, message: "Enter a name and instructions." });
+  async function save(fields: Draft) {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setDeleting(undefined);
+    const { before, name, instructions } = fields;
+    const skill = { id: !conflict && before ? before.id : crypto.randomUUID(), name, instructions };
+    const result = await commit(before && !conflict ? { type: "edit", before, skill } : { type: "add", skill });
+    if (result.aborted) return;
+    saving.current = false;
+    setBusy(false);
+    if (result.error) {
+      setFormError({ message: result.error, retry: result.retry });
+      if (!result.retry) focusNear(container.current?.querySelector<HTMLInputElement>(".skill-form input"));
       return;
     }
-    if (updateSkills(target, (current) => {
-      if (skillId && !current.custom.some(({ id }) => id === skillId)) return "This skill is no longer available.";
-      if (listProjectSkills(current).some(({ id, name }) => id !== skillId && name.toLowerCase() === fields.name.toLowerCase())) {
-        return "A skill with that name already exists.";
-      }
-      const custom = skillId
-        ? current.custom.map((skill) => skill.id === skillId ? { ...skill, ...fields } : skill)
-        : [...current.custom, { id: crypto.randomUUID(), ...fields }];
-      return { ...current, custom };
-    }, skillId ? "Changes saved." : "Skill added.")) closeAction();
+    const id = draftId(fields);
+    close(id);
+    setNotice({ at: latest ? id : "", message: before && !conflict ? "Changes saved." : "Skill added." });
   }
 
-  function deleteSkill(skillId: string) {
-    if (updateSkills("custom", (current) => ({
-      custom: current.custom.filter(({ id }) => id !== skillId),
-      disabled: current.disabled.filter((id) => id !== skillId),
-    }), "Skill deleted.")) closeAction(true);
+  function cancelRemoval() {
+    setDeleting(undefined);
+    setNotice(undefined);
+    focusNear(deleteButton.current);
   }
 
-  function renderSwitch({ id, name, instructions, enabled }: typeof allSkills[number]) {
-    return <SettingSwitch label={name} description={instructions} icon={ScrollText} checked={enabled} showState
-      onChange={(on, trigger) => {
-        const saved = updateSkills(id, (current) => listProjectSkills(current).some((skill) => skill.id === id)
-          ? setSkillEnabled(current, id, on)
-          : "This skill is no longer available.");
-        if (!saved?.persisted) return;
-        const confirmation = { id: ++nextConfirmation.current, label: name, message: on ? "Turned on" : "Turned off", trigger };
-        setConfirmations((items) => [...items, confirmation]);
-      }} />;
+  async function remove(before: Skill) {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    const result = await commit({ type: "delete", before });
+    if (result.aborted) return;
+    saving.current = false;
+    setBusy(false);
+    if (result.error) {
+      setNotice({ at: before.id, message: result.error, retry: result.retry ? () => remove(before) : undefined });
+      return;
+    }
+    setDeleting(undefined);
+    const index = custom.findIndex(item => item.id === before.id);
+    const neighbor = custom[index + 1] ?? custom[index - 1];
+    const entries = latestDrafts.current.entries.filter(item => draftId(item) !== before.id);
+    setDrafts({ ...latestDrafts.current, entries });
+    setNotice({ at: neighbor?.id ?? "", message: "Skill deleted." });
+    requestAnimationFrame(() => {
+      const next = neighbor && edits.current.get(neighbor.id);
+      focusNear(next?.closest("[hidden]") ? container.current?.querySelector<HTMLInputElement>(".skill-form input") : next ?? addButton.current);
+    });
   }
 
-  function feedbackFor(target: string) {
-    return feedback?.target === target ? feedback.message : "";
+  const dismiss = useCallback((id: number) => {
+    setConfirmation(previous => previous?.id === id ? undefined : previous);
+  }, []);
+
+  async function toggle({ id, name }: Pick<Skill, "id" | "name">, enabled: boolean, trigger: HTMLInputElement) {
+    const intent = { enabled, sequence: ++sequence.current };
+    intents.current.set(id, intent);
+    setPending(new Map(intents.current));
+    setConfirmation(undefined);
+    setNotice(undefined);
+    const result = await commit({ type: "toggle", id, enabled });
+    if (result.aborted || intents.current.get(id) !== intent) return;
+    intents.current.delete(id);
+    setPending(new Map(intents.current));
+    if (result.error) {
+      setNotice({ at: id, message: result.error, retry: result.retry ? () => {
+        trigger.focus({ preventScroll: true });
+        void toggle({ id, name }, enabled, trigger);
+      } : undefined });
+    } else if (intent.sequence === sequence.current) {
+      setConfirmation({ id: intent.sequence, at: id, enabled, label: name, message: enabled ? "Turned on" : "Turned off", trigger });
+    }
   }
 
+  function renderSwitch(skill: typeof all[number]) {
+    return <SettingSwitch label={skill.name} description={skill.instructions} icon={ScrollText} showState
+      checked={pending.get(skill.id)?.enabled ?? skill.enabled} onChange={(on, trigger) => void toggle(skill, on, trigger)} />;
+  }
+
+  function feedback({ id, enabled, name }: typeof all[number]) {
+    const status = notice?.at === id ? notice : undefined;
+    return <div className="skill-result" aria-live="polite">
+      {status ? <div className="skill-save-feedback" role="status">{status.message}
+        {status.retry && <button type="button" className="secondary" onClick={status.retry}>Retry</button>}
+      </div> : confirmation?.at === id && confirmation.enabled === enabled && confirmation.label === name && <ul className="notification-switch-toasts skills-switch-toasts" aria-label="Skill confirmations">
+        <NotificationSwitchToast key={confirmation.id} confirmation={confirmation} onDismiss={dismiss} />
+      </ul>}
+    </div>;
+  }
+
+  const form = draft && <SkillForm key={draftId(draft)} draft={draft} conflict={conflict} latest={latest} pending={busy}
+    onChange={updateDraft} onCancel={() => close(draftId(draft))} onSave={save}
+    error={formError?.message} retry={formError?.retry} />;
+  const customIds = new Set(custom.map(skill => skill.id));
+  const orphans = drafts.entries.filter(item => item.before && !customIds.has(item.before.id) && item !== draft);
   return <>
-    <section className="appearance-card skills-settings-card" aria-labelledby="custom-skills-title" onKeyDown={(event) => {
-      if (!action || event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      cancelAction();
-    }}>
+    <section ref={container} className="appearance-card skills-settings-card" aria-labelledby="custom-skills-title"
+      onKeyDown={event => {
+        if (event.key !== "Escape" || (!deleting && !draft)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (busy) return;
+        if (deleting) cancelRemoval();
+        else if (draft) close(draftId(draft));
+      }}>
       <div className="skills-settings-heading">
         <h2 id="custom-skills-title">Custom skills</h2>
-        <button ref={addButton} type="button" className="secondary" hidden={action?.type === "add"}
-          onClick={(event) => openAction({ type: "add" }, event.currentTarget)}>
-          <Plus size={16} aria-hidden="true" />Add skill
-        </button>
+        <button ref={addButton} type="button" className="secondary" hidden={!!draft && !draft.before} disabled={busy}
+          onClick={() => open()}><Plus size={16} aria-hidden="true" />Add skill</button>
       </div>
-      {action?.type === "add" ? <SkillForm feedback={feedbackFor("add")} onSave={saveSkill} onCancel={cancelAction} />
-        : customIds.size === 0 && <p>No custom skills yet. Add an instruction to use in this project’s plans.</p>}
-      <p className="settings-detail-feedback skill-save-feedback" role="status">
-        {feedbackFor("custom") || (action?.type !== "add" ? feedbackFor("add") : "")}
-      </p>
-      {customIds.size > 0 && <ul className="skills-list">
-        {allSkills.filter(({ id }) => customIds.has(id)).map((skill) => {
-          const currentAction = action && "id" in action && action.id === skill.id ? action.type : undefined;
-          return <li key={skill.id}>
-            <div className="skill-row" hidden={currentAction === "edit"}>
+      {orphans.map(item => <button key={draftId(item)} className="secondary" type="button"
+        onClick={() => open(item.before)}>Review draft for {item.before?.name}</button>)}
+      {!latest && form}
+      {!draft && !custom.length && <p>No custom skills yet. Add an instruction to use in this project’s plans.</p>}
+      <p role="status" className="skill-save-feedback">{notice?.at === "" && notice.message}</p>
+      {!!custom.length && <ul className="skills-list">
+        {all.filter(skill => customIds.has(skill.id)).map((skill, index) => {
+          const { id, name } = skill;
+          const editing = latest?.id === id;
+          return <li key={id}>
+            <div className="skill-row" hidden={editing}>
               {renderSwitch(skill)}
               <div className="skill-row-actions">
-                <button className="secondary" type="button" aria-label={`Edit ${skill.name}`}
-                  onClick={(event) => openAction({ type: "edit", id: skill.id }, event.currentTarget)}>Edit</button>
-                <button className="secondary" type="button" aria-label={`Delete ${skill.name}`}
-                  onClick={(event) => openAction({ type: "delete", id: skill.id }, event.currentTarget)}>Delete</button>
+                <button className="secondary" type="button" aria-label={"Edit " + name} disabled={busy}
+                  ref={button => { if (button) edits.current.set(id, button); else edits.current.delete(id); }}
+                  onClick={() => open(custom[index])}>Edit</button>
+                <button className="secondary" type="button" aria-label={"Delete " + name} disabled={busy}
+                  onClick={event => {
+                    focusDelete.current = true;
+                    deleteButton.current = event.currentTarget;
+                    setDeleting(custom[index]);
+                    setNotice(undefined);
+                  }}>Delete</button>
               </div>
             </div>
-            {currentAction === "edit" && <SkillForm skill={skill} feedback={feedbackFor(skill.id)}
-              onSave={(fields) => saveSkill(fields, skill.id)} onCancel={cancelAction} />}
-            {currentAction === "delete" && <div className="skill-delete-confirm" role="group" aria-label={`Confirm deletion of ${skill.name}`}>
-              <p>Delete “{skill.name}” from this project?</p>
+            {editing && form}
+            {deleting?.id === id && <div className="skill-delete-confirm" role="group" aria-label={"Confirm deletion of " + name}>
+              <p>Delete “{name}” from this project?</p>
               <div className="skill-form-actions">
-                <button ref={cancelDelete} className="secondary" type="button" onClick={cancelAction}>Cancel</button>
-                <button className="secondary" type="button" onClick={() => deleteSkill(skill.id)}>Delete skill</button>
+                <button ref={cancelDelete} className="secondary" type="button" disabled={busy} onClick={cancelRemoval}>Cancel</button>
+                <button className="secondary" type="button" disabled={busy} onClick={() => void remove(deleting)}>Delete skill</button>
               </div>
             </div>}
-            {currentAction !== "edit" && <p className="settings-detail-feedback skill-save-feedback" role="status">{feedbackFor(skill.id)}</p>}
+            {!editing && feedback(skill)}
           </li>;
         })}
       </ul>}
@@ -250,16 +392,11 @@ function SkillsEditor({ project, startAdding, onProjectsChange }: {
     <section className="appearance-card skills-settings-card" aria-labelledby="built-in-skills-title">
       <h2 id="built-in-skills-title">Built-in skills</h2>
       <ul className="skills-list">
-        {allSkills.filter(({ id }) => !customIds.has(id)).map((skill) => <li key={skill.id}>
+        {all.filter(skill => !customIds.has(skill.id)).map(skill => <li key={skill.id}>
           {renderSwitch(skill)}
-          <p className="settings-detail-feedback skill-save-feedback" role="status">{feedbackFor(skill.id)}</p>
+          {feedback(skill)}
         </li>)}
       </ul>
     </section>
-    <ul ref={toastList} className="notification-switch-toasts skills-switch-toasts" aria-label="Skill confirmations"
-      aria-live="polite" aria-relevant="additions">
-      {confirmations.map((confirmation) => <NotificationSwitchToast key={confirmation.id} confirmation={confirmation}
-        onDismiss={dismissConfirmation} />)}
-    </ul>
   </>;
 }

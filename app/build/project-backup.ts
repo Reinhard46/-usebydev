@@ -1,6 +1,7 @@
 import { parseWebsiteFiles } from "../projects/website-code-data";
 import { isDeploymentTarget } from "../settings/deployment/preferences";
 import { isBackendPreference } from "../settings/stacks/preferences";
+import { isProjectSkills } from "./project-skills";
 import { isProjectKnowledge } from "./knowledge";
 import { downloadFile, downloadJson, targets } from "./project-data";
 import type { ProjectStore } from "./project-data";
@@ -69,8 +70,7 @@ function isProject(value: unknown): value is Project {
   return (workspace === undefined || isWorkspace(workspace))
     && (targets === undefined || isList(targets, isTarget))
     && (planMode === undefined || planMode === "quick" || planMode === "detailed")
-    && (skills === undefined || (isRecord(skills) && isList(skills.disabled, isString)
-      && isList(skills.custom, (skill) => isRecord(skill) && isString(skill.id) && isString(skill.name) && isString(skill.instructions))))
+    && (skills === undefined || isProjectSkills(skills))
     && (checkpoints === undefined || isList(checkpoints, isCheckpoint))
     && (websiteCode === undefined || Boolean(parseWebsiteFiles(websiteCode)))
     && (images === undefined || isList(images, (image) => isRecord(image) && isString(image.id)
