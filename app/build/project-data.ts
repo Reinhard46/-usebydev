@@ -1,3 +1,4 @@
+import { changeRepository, repositoryChanged, restoreRepository } from "../github/repository-url";
 import { newProjects } from "./project-storage";
 import { rememberNewProject } from "./project-audit";
 import { Apple, Atom, CodeXml, GitBranch, Globe2, ListChecks, Monitor } from "lucide-react";
@@ -98,7 +99,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
       return { projects: loadProjects().projects, persisted: false };
     }
     if (existing) project = {
-      ...project, skills: existing.skills, stackPreferences: existing.stackPreferences,
+      ...project, repository: existing.repository, skills: existing.skills, stackPreferences: existing.stackPreferences,
       target: existing.target, targets: existing.targets,
     };
     if (options?.knowledgeOnly) {
@@ -159,6 +160,31 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     return updated;
   }
 
+  type LinkResult = Project | "missing" | "unreadable" | "conflict" | "unchanged" | "invalid";
+
+  async function saveRepositoryLink(id: string, expected: string | undefined, next: string | undefined, signal?: AbortSignal): Promise<LinkResult> {
+    function commit(): LinkResult {
+      signal?.throwIfAborted();
+      const stored = readDisk();
+      if (!stored.persisted) return "unreadable";
+      const project = stored.projects.find(item => item.id === id);
+      if (!project) return "missing";
+      const saved = changeRepository(project, expected, next);
+      if (typeof saved === "string") return saved;
+      // Never put a failed link or removal into the draft used for chat saves.
+      persistProjects(stored.projects.map(item => item.id === id ? saved : item));
+      const visit = unsaved.get(id);
+      if (visit && visit.original === JSON.stringify(project)) {
+        visit.project = { ...visit.project, repository: saved.repository };
+        visit.original = JSON.stringify(saved);
+      }
+      window.dispatchEvent(new Event(repositoryChanged));
+      return saved;
+    }
+    if (!projectStorageKey) return "unreadable" as const;
+    return navigator.locks ? navigator.locks.request<LinkResult>("knowledge/" + projectStorageKey, { signal }, commit) : commit();
+  }
+
   async function saveSkillChange(id: string, change: SkillChange, signal?: AbortSignal) {
     if (!projectStorageKey) throw new Error("Project storage unavailable.");
     function commit() {
@@ -193,7 +219,9 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
   function restoreProjects(backup: Project[]) {
     const current = readDisk();
     if (!current.persisted) throw new Error("Saved projects could not be read. Restore was cancelled.");
-    const restored = newProjects(current.projects, backup).filter(item => !unsaved.has(item.id));
+    const fresh = newProjects(current.projects, backup).filter(item => !unsaved.has(item.id));
+    const restored = fresh.map(restoreRepository);
+    const invalidLinks = fresh.filter((item, i) => item.repository !== undefined && !restored[i].repository).length;
     const projects = [...current.projects, ...restored];
     if (restored.length) {
       try {
@@ -202,10 +230,10 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
         throw new Error("This browser could not save the backup. The existing project list is intact.");
       }
     }
-    return { projects: unsaved.size ? loadProjects().projects : projects, count: restored.length, skipped: backup.length - restored.length };
+    return { projects: unsaved.size ? loadProjects().projects : projects, invalidLinks, count: restored.length, skipped: backup.length - restored.length };
   }
 
-  return { projectStorageKey, userId, loadProjects, saveProject, saveBuildSettings, saveSkillChange, restoreProjects };
+  return { projectStorageKey, userId, loadProjects, saveProject, saveRepositoryLink, saveBuildSettings, saveSkillChange, restoreProjects };
 }
 
 export type ProjectStore = ReturnType<typeof projectStore>;

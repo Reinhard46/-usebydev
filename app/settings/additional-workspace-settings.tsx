@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import AboutSettings from "./about-settings";
 import { AccountSessionsSettings } from "../auth/account-sessions";
@@ -30,7 +31,7 @@ const descriptions: Record<Exclude<AdditionalSection, "security" | "region" | "a
   support: "Contact the Usebydev team in-app. Replies appear here and in your notifications.",
   privacy: "Control how your profile is shared and manage your data, retention, and cookie preferences.",
   legal: "Read Usebydev’s legal documents and check your Terms of Service acceptance.",
-  connectors: "Link GitHub repositories and choose external APIs for your projects.",
+  connectors: "Manage GitHub repository links and learn how to describe an external API.",
   "source-control": "Manage the GitHub repository links for your projects.",
   billing: "Review your plan, workspace usage and payments.",
   plans: "Review your workspace plan and explore future options.",
@@ -43,16 +44,40 @@ function SettingsCard({ title, children }: { title: string; children: ReactNode 
   </section>;
 }
 
-export default function AdditionalWorkspaceSettings({ section, profile, projects, currentProjectId, onManageGitHub, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProjectsChange }: {
+function GitHubAvailability() {
+  const [status, setStatus] = useState("Checking GitHub browsing…");
+  useEffect(() => {
+    const controller = new AbortController();
+    async function check() {
+      try {
+        const response = await fetch("/api/github/repositories?status=1", { cache: "no-store", signal: controller.signal });
+        const result = response.ok && await response.json();
+        if (!controller.signal.aborted) setStatus(result.state === "configured"
+          ? "GitHub browsing is available in Source Control."
+          : result.state === "unconfigured" ? "GitHub browsing isn’t set up. Paste a URL instead."
+          : "Couldn’t check GitHub browsing. You can still paste a URL.");
+      } catch {
+        if (!controller.signal.aborted) setStatus("Couldn’t check GitHub browsing. You can still paste a URL.");
+      }
+    }
+    void check();
+    return () => controller.abort();
+  }, []);
+  return <p className="connector-availability" role="status">{status}</p>;
+}
+
+export default function AdditionalWorkspaceSettings({ section, profile, projects, projectsUnreadable, retryProjects, currentProjectId, onManageGitHub, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProjectsChange }: {
   section: AdditionalSection | "team";
   profile: WorkspaceProfileState;
   projects: Project[] | undefined;
+  projectsUnreadable: boolean;
+  retryProjects: () => void;
   currentProjectId?: string;
   onManageGitHub?: () => void;
   notificationSettings: WorkspaceNotifications;
   notificationIds: string[];
   onDismissNotification: (id: string) => void;
-  onOpenSection: (page: SettingsPage) => void;
+  onOpenSection: (page: SettingsPage, followLink?: boolean) => void;
   onProjectsChange: (projects: Project[]) => void;
 }) {
   if (section === "about") return <AboutSettings onOpenSection={onOpenSection} />;
@@ -81,7 +106,10 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
       case "connectors":
         return <>
           <SettingsCard title="GitHub">
-            <p>Paste a GitHub repository URL to link it to a project.</p>
+            <p>{onManageGitHub
+              ? "Open the repository manager to paste a GitHub URL for this project."
+              : "Open Source Control, choose a project and paste a GitHub repository URL."}</p>
+            <p>Saving a link stores the address in this browser. It doesn’t connect an account or sync code.</p>
             <div className="workspace-detail-actions">
               {onManageGitHub
                 ? <button type="button" className="secondary" aria-haspopup="dialog" onClick={(event) => {
@@ -90,16 +118,17 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
                 }}>
                   <GitHubMark size={16} aria-hidden="true" /> Manage GitHub repository
                 </button>
-                : sectionButton("source-control", "Open Source Control")}
+                : <button type="button" className="secondary" onClick={() => onOpenSection("source-control", true)}>Open Source Control</button>}
             </div>
+            <GitHubAvailability />
           </SettingsCard>
           <SettingsCard title="External APIs">
-            <p>To use an external API, name the provider, describe what your app should do with it, and include its documentation link in your project brief.</p>
+            <p>For your project brief, name the provider, describe what your app should do with it, and include its documentation link.</p>
             <p>Keep private API keys in your app’s server configuration.</p>
           </SettingsCard>
         </>;
       case "source-control":
-        return <SourceControlSettings projects={projects} currentProjectId={currentProjectId} onProjectsChange={onProjectsChange} />;
+        return <SourceControlSettings projects={projects} currentProjectId={currentProjectId} unreadable={projectsUnreadable} retry={retryProjects} />;
       case "billing":
         return <BillingSettings projects={projects} notifications={notificationSettings} onOpenSection={onOpenSection} />;
       case "plans":

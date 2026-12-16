@@ -17,6 +17,7 @@ import { activeKnowledgeNotes, emptyKnowledge } from "../../build/knowledge";
 import type { ProjectKnowledge as Knowledge } from "../../build/knowledge";
 import { useProjectStorage } from "../../build/project-scope";
 import { selectionVersion } from "../../settings/stacks/platforms";
+import { repositoryChanged } from "../../github/repository-url";
 import { createCheckpoint, planOptions, projectPlatforms, targets, toggleTargetSelection, workspaceSteps } from "../../build/project-data";
 import type { PlanMode, Project, ProjectWorkspace, Target, WorkspaceProject } from "../../build/project-data";
 import { activeSkillInstructions } from "../../build/project-skills";
@@ -193,7 +194,12 @@ export default function ProjectPage() {
       if (event.key === projectStorageKey || event.key === null) refreshProjectSettings();
     }
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+    function onRepositoryChange() { refreshProjectSettings(); }
+    window.addEventListener(repositoryChanged, onRepositoryChange);
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener(repositoryChanged, onRepositoryChange);
+    };
   }, []);
 
   useEffect(() => {

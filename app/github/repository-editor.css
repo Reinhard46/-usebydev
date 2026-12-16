@@ -1,0 +1,27 @@
+.repository-edit, .repository-edit input, .repository-result { min-width: 0; }
+.repository-edit .repository-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 4px 8px;
+  min-height: 3.5rem;
+  font-size: .8125rem;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.repository-edit .repository-result span { max-width: 100%; }
+.repository-edit .repository-result [role="alert"] { color: var(--text); }
+.repository-edit .repository-result .secondary { min-height: 28px; padding: 2px 8px; font-size: .8rem; }
+.project-github-help { overflow-wrap: anywhere; }
+.repository-action-layer { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.repository-action-layer > * { grid-area: 1 / 1; }
+.repository-action-layer > [inert] { visibility: hidden; }
+.repository-confirm { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.repository-confirm .secondary { padding-inline: .5rem; }
+.project-github .repository-edit .project-panel-actions { min-height: 5rem; align-content: start; }
+@media (max-width: 540px) {
+  .repository-edit .repository-result { min-height: 5.5rem; }
+  .repository-edit .repository-result span { width: 100%; }
+}

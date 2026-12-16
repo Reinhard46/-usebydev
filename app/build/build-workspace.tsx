@@ -35,6 +35,7 @@ import ProfileMenu from "./profile-menu";
 import ProjectBackupControls from "./project-backup-controls";
 import { activeKnowledgeNotes } from "./knowledge";
 import { useProjectStorage } from "./project-scope";
+import { repositoryChanged } from "../github/repository-url";
 import { planOptions, projectPlatforms, targets, toggleTargetSelection } from "./project-data";
 import type { PlanMode, Project, Target } from "./project-data";
 import { ensureProjectWorkspace } from "./project-workspace";
@@ -198,7 +199,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     }
     refreshProjects();
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+    window.addEventListener(repositoryChanged, refreshProjects);
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener(repositoryChanged, refreshProjects);
+    };
   }, []);
 
   useEffect(() => {
@@ -335,17 +340,19 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     setMobileSidebar(false);
   }
 
-  function openSettingsPage(page: SettingsPage) {
+  function openSettingsPage(page: SettingsPage, followLink = false) {
     setMobileSidebar(false);
     navigate(page, mobileSidebar, () => {
       if (onReturnToProject) {
-        if (page === "source-control") setProjects(loadProjects().projects);
+        if (page === "source-control") refreshProjects();
         setProjectSettingsPage(page);
         onSettingsPageChange?.(page);
       } else {
         const nextPath = `/settings/${page}`;
         const openedFromBuild = !settingsPage || window.history.state?.usebydevBuildSettings === true;
-        if (settingsPage) window.history.replaceState({ usebydevBuildSettings: openedFromBuild }, "", nextPath);
+        if (followLink && settingsPage === "connectors" && page === "source-control") {
+          window.history.pushState({ usebydevBuildSettings: true }, "", nextPath);
+        } else if (settingsPage) window.history.replaceState({ usebydevBuildSettings: openedFromBuild }, "", nextPath);
         else window.history.pushState({ usebydevBuildSettings: true }, "", nextPath);
         setPanel(null);
       }
@@ -728,6 +735,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           : settingsPage === "deployment" ? <DeploymentSettings />
           : settingsPage ? <AdditionalWorkspaceSettings key={settingsPage} section={settingsPage} profile={profile} projects={loadedProjects}
             currentProjectId={settingsProjectId} onManageGitHub={onManageGitHub}
+            projectsUnreadable={projectsUnreadable} retryProjects={refreshProjects}
             notificationSettings={notifications} notificationIds={publishNotifications} onDismissNotification={notifications.dismissPublish}
             onOpenSection={openSettingsPage} onProjectsChange={setProjects} />
           : <main className="build" aria-label="Build content" tabIndex={0}>

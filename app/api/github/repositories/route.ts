@@ -12,6 +12,10 @@ function repositoryResponse(data: GitHubRepositoryList, installationUrl?: string
 export async function GET(request: NextRequest) {
   const config = githubConfig();
   if (!config) return repositoryResponse({ state: "unconfigured" });
+  // The settings overview needs availability only. Do not fetch a repository list.
+  if (request.nextUrl.searchParams.get("status") === "1") {
+    return Response.json({ state: "configured" }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   const token = githubSession(config, request.cookies.get(sessionCookieName(config))?.value);
   if (!token) return repositoryResponse({ state: "disconnected" });

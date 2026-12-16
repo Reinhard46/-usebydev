@@ -60,7 +60,7 @@ export default function ProjectBackupControls({ projectCount, onProjectsRestored
       if (projects) {
         const result = store.restoreProjects(projects);
         onProjectsRestored(result.projects);
-        setFeedback(restored(result.count, result.skipped));
+        setFeedback(restored(result.count, result.skipped, result.invalidLinks));
       } else {
         task();
       }
@@ -72,8 +72,9 @@ export default function ProjectBackupControls({ projectCount, onProjectsRestored
     }
   }
 
-  function restored(count: number, skipped: number) {
-    return `${count} ${count === 1 ? "project" : "projects"} restored.${skipped ? ` ${skipped} already saved.` : ""}`;
+  function restored(count: number, skipped: number, invalidLinks: number) {
+    const warning = invalidLinks ? ` Skipped invalid repository links (${invalidLinks}). You can add them in Source Control.` : "";
+    return `${count} ${count === 1 ? "project" : "projects"} restored.${skipped ? ` ${skipped} already saved.` : ""}${warning}`;
   }
 
   function restoreBackup(event: ChangeEvent<HTMLInputElement>) {
@@ -93,7 +94,7 @@ export default function ProjectBackupControls({ projectCount, onProjectsRestored
     onProjectsRestored(result.projects);
     setSelected([]);
     setReview(undefined);
-    setFeedback(restored(result.count, result.skipped));
+    setFeedback(restored(result.count, result.skipped, result.invalidLinks));
     if (!result.tracked) setError("The copy was saved, but the browser could not mark the originals as copied.");
   }
 

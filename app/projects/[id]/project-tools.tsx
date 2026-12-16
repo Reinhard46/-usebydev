@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent, MouseEventHandler, ReactNode, RefObject } from "react";
+import type { MouseEventHandler, ReactNode, RefObject } from "react";
 import { ArrowDownToLine, Check, ChevronDown, ChevronLeft, Copy, ExternalLink, Folder, Monitor, Rocket, Smartphone, X } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { GitHubMark } from "../../github/mark";
+import { RepositoryForm, useRepositoryEditor } from "../../github/repository-editor";
 import { githubRepository } from "../../github/repository-url";
 import { DemoPlanSections } from "../../build/demo-chat";
 import { useProjectStorage } from "../../build/project-scope";
@@ -86,15 +87,37 @@ type Props = {
   onClose: () => void;
   onOpen: (tool: ProjectTool) => void;
   onPreview: () => void;
-  onUpdate: (changes: Partial<Pick<Project, "name" | "repository" | "publishedSite" | "shareWebsiteUrl" | "favicon">>) => boolean;
+  onUpdate: (changes: Partial<Pick<Project, "name" | "publishedSite" | "shareWebsiteUrl" | "favicon">>) => boolean;
   onChat: () => void;
   onChecklist: () => void;
 };
 
+function ProjectRepository({ project, downloadAction }: { project: Project; downloadAction: ReactNode }) {
+  const editor = useRepositoryEditor(project);
+  const repositoryLink = !editor.blocked && <a className="secondary" href={editor.existing || "https://github.com/new"} rel="noreferrer">
+    {editor.existing ? "Open repository" : "Create on GitHub"}<ExternalLink size={14} aria-hidden="true" />
+  </a>;
+  return <section className="project-github" aria-labelledby="project-github-status">
+    <div className="project-github-overview">
+      <span className="project-github-mark"><GitHubMark size={38} aria-hidden="true" /></span>
+      <h3 id="project-github-status">{editor.blocked ? "Review repository link" : editor.existing ? "Repository link saved" : "Link a GitHub repository"}</h3>
+      <p className="project-github-help">Project <strong>{editor.name}</strong> · Links stay in this browser</p>
+    </div>
+    <div className="project-github-repository">
+      <ProjectToolTabs label="Repository options" tabs={[
+        { title: "Repository", content: <RepositoryForm panel editor={editor} extra={repositoryLink} /> },
+        { title: "Upload files", content: <>
+          <p>Extract the website ZIP, then use Add file → Upload files in your GitHub repository.</p>
+          <div className="project-panel-actions">{downloadAction}{repositoryLink}</div>
+        </> },
+      ]} />
+    </div>
+  </section>;
+}
+
 export default function ProjectToolsPanel({ tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist }: Props) {
   const { loadProjects } = useProjectStorage();
   const { scope: noticeScope } = useNotificationIdentity();
-  const repositoryField = useRef<HTMLInputElement>(null);
   const shareField = useRef<HTMLInputElement>(null);
   const shareQrDialog = useRef<HTMLDialogElement>(null);
   const moreShareButton = useRef<HTMLButtonElement>(null);
@@ -104,7 +127,6 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
   const previousShareHeight = useRef<number | undefined>(undefined);
   const [shareView, setShareView] = useState<ShareView>("overview");
   const [shareQrOpen, setShareQrOpen] = useState(false);
-  const [repository, setRepository] = useState(project.repository ?? "");
   const [feedback, setFeedback] = useState("");
   const [needsPublishingAccess, setNeedsPublishingAccess] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -201,7 +223,6 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
   const showingQr = tool === "qr" || shareQrOpen;
   const actionLink = showingQr && qrLink ? qrLink : link;
   const localOrigin = origin && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname);
-  const connectedRepo = githubRepository(project.repository ?? "");
 
   async function copyLink() {
     setFeedback(await copyWebsiteLink(actionLink, shareField.current) ? "Link copied." : "Link selected. Use your copy shortcut.");
@@ -261,27 +282,6 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
     }
   }
 
-  function saveRepository(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = githubRepository(repository);
-    if (!value) {
-      setFeedback("Enter a GitHub repository link such as https://github.com/owner/repository.");
-      return;
-    }
-    const saved = onUpdate({ repository: value });
-    setRepository(value);
-    if (saved) addWorkspaceNotice(noticeScope, { topic: "connectors", title: "GitHub repository linked", detail: project.name, projectId: project.id });
-    setFeedback(saved ? "Repository link saved." : "Repository link saved for this visit.");
-  }
-
-  function removeRepository() {
-    repositoryField.current?.focus({ preventScroll: true });
-    const saved = onUpdate({ repository: undefined });
-    if (saved) addWorkspaceNotice(noticeScope, { topic: "connectors", title: "GitHub repository link removed", detail: project.name, projectId: project.id });
-    setRepository("");
-    setFeedback(saved ? "Repository link removed." : "Repository link removed for this visit.");
-  }
-
   function switchShareView(next: ShareView) {
     const panel = dialog.current;
     if (!panel?.open || panel.dataset.closing || next === shareView) return;
@@ -314,10 +314,6 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
   const downloadAction = <button type="button" className="secondary" disabled={downloading} onClick={() => void downloadSite()}>
     <ArrowDownToLine size={16} aria-hidden="true" />{downloading ? "Preparing ZIP…" : "Download project"}
   </button>;
-  const repositoryLink = <a className="secondary" href={connectedRepo || "https://github.com/new"} rel="noreferrer">
-    {connectedRepo ? "Open repository" : "Create on GitHub"}<ExternalLink size={14} aria-hidden="true" />
-  </a>;
-
   const qrContent = qrLink ? <>
     <p>{localOrigin && !customShareUrl ? "This localhost address opens on this computer. Scanning from a phone requires a website address the phone can reach."
       : "Scan this code with your phone’s camera to open the published website."}</p>
@@ -347,31 +343,7 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
             setFeedback("");
             setShareQrOpen(true);
           }} />}
-        {tool === "repository" && <section className="project-github" aria-labelledby="project-github-status">
-          <div className="project-github-overview">
-            <span className="project-github-mark"><GitHubMark size={38} aria-hidden="true" /></span>
-            <h3 id="project-github-status">{connectedRepo ? "Repository link saved" : "Link a GitHub repository"}</h3>
-            <p className="project-github-help">Linking a repository is optional. You can paste its URL directly.</p>
-          </div>
-          <div className="project-github-repository">
-            <ProjectToolTabs label="Repository options" tabs={[
-              { title: "Repository", content: <form className="project-panel-link" onSubmit={saveRepository}>
-                <label htmlFor="project-repository">Repository URL</label>
-                <input ref={repositoryField} id="project-repository" type="url" value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="https://github.com/owner/repository" required />
-                <p>The repository link is saved with this project.</p>
-                <div className="project-panel-actions">
-                  <button type="submit" className="secondary">Save repository</button>
-                  {repositoryLink}
-                  {connectedRepo && <button type="button" className="secondary" onClick={removeRepository}>Remove link</button>}
-                </div>
-              </form> },
-              { title: "Upload files", content: <>
-                <p>Extract the website ZIP, then use Add file → Upload files in your GitHub repository.</p>
-                <div className="project-panel-actions">{downloadAction}{repositoryLink}</div>
-              </> },
-            ]} />
-          </div>
-        </section>}
+        {tool === "repository" && <ProjectRepository key={project.id} project={project} downloadAction={downloadAction} />}
         {(tool === "storage" || tool === "domains") && <>
           <dl className="project-panel-list">
             <div><dt><Folder size={16} aria-hidden="true" />Project</dt><dd className="wrap-anywhere">{project.name}</dd></div>
