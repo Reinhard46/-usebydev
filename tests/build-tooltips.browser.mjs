@@ -31,61 +31,89 @@ try {
   await footer.waitFor();
   await page.evaluate(() => document.fonts.ready);
 
+  const box = page.locator(".build-composer");
+  const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  async function belowComposer(popup) {
+    const form = await box.boundingBox();
+    const rect = await popup.boundingBox();
+    assert(rect && rect.y >= form.y + form.height + 5);
+    const { width, height } = page.viewportSize();
+    assert(rect.x >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height);
+  }
+
   step = "toolbar labels";
-  for (const control of [footer.locator(".import-menu > summary"), platforms, plan,
-    footer.locator(".chat-toggle"), footer.locator(".mic-settings > summary"), footer.locator(".mic-button")]) {
+  const attachments = footer.locator(".import-menu > summary");
+  const mic = footer.locator(".mic-settings > summary");
+  for (const control of [attachments, platforms, plan, footer.locator(".chat-toggle"), mic,
+    footer.locator(".mic-button"), footer.locator(".create")]) {
+    const before = await box.boundingBox();
     await control.hover();
     await tooltip.waitFor();
     assert.equal(await tooltip.innerText(), await control.getAttribute("aria-label"));
-    const bar = await footer.boundingBox();
-    assert((await tooltip.boundingBox()).y >= bar.y + bar.height);
+    await belowComposer(tooltip);
+    assert.deepEqual(await box.boundingBox(), before);
   }
 
   step = "open platforms menu";
   await input.fill("Sample draft");
-  await platforms.click();
-  await options.waitFor();
-  const before = await plan.boundingBox();
-  await plan.hover();
-  await tooltip.waitFor();
-  const menu = await options.boundingBox();
-  const hint = await tooltip.boundingBox();
-  assert(menu.y + menu.height <= before.y);
-  assert(hint.y >= before.y + before.height);
-  assert.deepEqual(await plan.boundingBox(), before);
-  assert.equal(await input.inputValue(), "Sample draft");
+  for (const [control, popup] of [
+    [platforms, options], [plan, footer.locator(".plan-panel")],
+    [attachments, footer.locator(".import-panel")], [mic, footer.locator(".mic-panel")],
+  ]) {
+    const before = await control.boundingBox();
+    await popup.evaluate(el => {
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        requestAnimationFrame(() => { el.dataset.firstHeight = String(el.getBoundingClientRect().height); });
+      });
+      observer.observe(el.closest("details"), { attributes: true, attributeFilter: ["open"] });
+    });
+    await control.click();
+    await popup.waitFor();
+    await frame();
+    assert.equal((await popup.boundingBox()).height, Number(await popup.getAttribute("data-first-height")));
+    await belowComposer(popup);
+    await (control === plan ? platforms : plan).hover();
+    await page.waitForTimeout(240);
+    assert.equal(await tooltip.isVisible(), false);
+    assert.deepEqual(await control.boundingBox(), before);
+    assert.equal(await input.inputValue(), "Sample draft");
+    await page.keyboard.press("Escape");
+    await popup.waitFor({ state: "hidden" });
+  }
 
   step = "bottom edge";
   await page.mouse.move(0, 0);
-  await page.setViewportSize({ width: 1280, height: 385 });
-  const point = await plan.evaluate(async control => {
-    let parent = control.parentElement;
-    while (parent && parent.scrollHeight <= parent.clientHeight + 1) parent = parent.parentElement;
-    const offset = control.getBoundingClientRect().bottom - window.innerHeight + 8;
-    (parent ?? document.scrollingElement).scrollBy({ top: offset, behavior: "instant" });
-    // Scroll and resize dismiss a tooltip. Let those events finish before hovering.
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const rect = control.getBoundingClientRect();
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  });
-  await page.mouse.move(point.x, point.y);
+  await page.setViewportSize({ width: 1024, height: 650 });
+  await frame();
+  await plan.hover();
   await tooltip.waitFor();
-  const fallback = await tooltip.boundingBox();
-  const panel = await options.boundingBox();
-  assert(fallback.y + fallback.height <= (await plan.boundingBox()).y);
-  assert(fallback.x + fallback.width <= panel.x || fallback.x >= panel.x + panel.width);
+  await belowComposer(tooltip);
+  await platforms.click();
+  await options.waitFor();
+  await page.waitForFunction(() => {
+    const menu = document.querySelector(".platform-options");
+    return menu.getBoundingClientRect().bottom <= window.innerHeight && menu.scrollHeight > menu.clientHeight;
+  });
+  await belowComposer(options);
+  await options.locator("label").last().scrollIntoViewIfNeeded();
+  assert(await options.locator("label").last().evaluate(el => el.getBoundingClientRect().bottom <= window.innerHeight));
+  await page.keyboard.press("Escape");
 
   step = "keyboard";
-  await page.keyboard.press("Escape");
-  await tooltip.waitFor({ state: "hidden" });
+  await page.mouse.move(0, 0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await frame();
   await platforms.focus();
-  if (await options.isVisible()) await page.keyboard.press("Escape");
   await page.keyboard.press("Tab");
   await tooltip.waitFor();
   assert(await plan.evaluate(el => document.activeElement === el));
   assert.equal(await tooltip.innerText(), "Plan mode");
+  await belowComposer(tooltip);
+  await page.keyboard.press("Enter");
+  await footer.locator(".plan-panel").waitFor();
+  await frame();
+  await belowComposer(footer.locator(".plan-panel"));
   await page.keyboard.press("Escape");
   await tooltip.waitFor({ state: "hidden" });
   assert.equal(await input.inputValue(), "Sample draft");

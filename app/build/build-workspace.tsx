@@ -491,6 +491,36 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   const inSettings = Boolean(settingsPage);
+
+  useLayoutEffect(() => {
+    const footer = composerFooter.current;
+    const viewport = footer?.closest(".build");
+    if (!footer || !viewport) return;
+
+    function sizeBuildMenu() {
+      const panel = footer.querySelector<HTMLElement>(".composer-menu[open] > :is(.composer-menu-panel, .platform-options)");
+      if (!panel) return;
+      // Keep the toolbar still and scroll inside the menu. On very short
+      // screens, reveal just enough of the panel to reach the first two rows.
+      const room = Math.floor(viewport.getBoundingClientRect().bottom - panel.getBoundingClientRect().top - 6);
+      panel.style.setProperty("--menu-room", `${Math.max(88, room)}px`);
+      if (room < 88) {
+        const reduced = document.documentElement.dataset.motion === "Reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+        panel.scrollIntoView({ block: "nearest", behavior: reduced ? "instant" : "smooth" });
+      }
+    }
+
+    // Native toggle events can arrive one paint after the menu first appears.
+    const menus = new MutationObserver(sizeBuildMenu);
+    menus.observe(footer, { subtree: true, attributes: true, attributeFilter: ["open"] });
+    const layout = new ResizeObserver(sizeBuildMenu);
+    layout.observe(viewport);
+    layout.observe(footer.closest("form"));
+    return () => {
+      menus.disconnect();
+      layout.disconnect();
+    };
+  }, [inSettings]);
   const workspaceBack = inSettings ? (onReturnToProject ?? closeSettings) : undefined;
   const backLabel = onReturnToProject || linkedProject ? "Back to project" : "Back to Build";
   const activeTargets = targets.filter(({ id }) => selectedTargets.includes(id));

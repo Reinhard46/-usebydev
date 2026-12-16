@@ -189,7 +189,8 @@ html[data-theme="light"] .sidebar-projects-label { color: var(--muted); }
 html:has(> body > .shell) { overscroll-behavior-y: none; }
 html:has(> body > .shell[data-build]) { overflow: hidden; }
 .build {
-  --build-top-space: clamp(32px, calc(100dvh - 540px), min(17dvh, 220px));
+  /* Reserve space below the toolbar for its label on short screens. */
+  --build-top-space: clamp(32px, calc(100dvh - 580px), min(17dvh, 220px));
   flex: 1;
   min-block-size: 0;
   padding-block: var(--build-top-space) 48px;
@@ -321,6 +322,22 @@ html[data-theme="light"] .composer { --smart-line: #8aa8be; --smart-stop: #aa302
 .platform-options label { display: flex; align-items: center; gap: 7px; padding: 5px; font-size: .875rem; white-space: nowrap; cursor: pointer; }
 .platform-options input { accent-color: var(--accent); }
 .microphone-tools { position: relative; display: flex; align-items: center; gap: 3px; }
+/* Drop Build menus below the writing box. Keep the horizontal position of
+   each trigger, including when the toolbar wraps onto two lines. */
+.build-composer:has(.composer-menu[open]) :is(.composer-footer, .composer-menu, .microphone-tools) { position: static; }
+.build-composer .composer-menu > :is(.composer-menu-panel, .platform-options) {
+  top: calc(100% + 8px);
+  bottom: auto;
+  left: auto;
+  max-height: min(55dvh, var(--menu-room, 55dvh));
+  scroll-margin-bottom: 6px;
+  overflow-y: auto;
+  box-shadow: 0 8px 22px #0004;
+}
+@container (max-width: 360px) {
+  /* The draft toolbar spreads its buttons across the full row. */
+  .build-composer:has(.draft-toggle) .plan-panel { right: 0; width: min(265px, 100%); }
+}
 .mic-panel { left: auto; right: 0; width: min(324px, calc(100cqw - 66px)); padding: 13px 12px 15px; border-radius: 16px; color: var(--text); }
 .mic-settings[open] > summary { background: var(--surface); box-shadow: inset 0 0 0 1px var(--smart-line); }
 .mic-meter-row, .mic-device, .mic-hold { display: flex; align-items: center; gap: 10px; }
@@ -443,7 +460,7 @@ html[data-theme="light"] .mic-hold input:not(:checked)::after { background: #9d6
   .topbar { padding: 0 12px; }
   .top-actions, .top-left { gap: 4px; }
   .popover { right: 12px; max-width: calc(100% - 24px); }
-  .build { --build-top-space: clamp(16px, 7dvh, 56px); padding-inline: 15px; }
+  .build { --build-top-space: clamp(16px, min(7dvh, 100dvh - 540px), 56px); padding-inline: 15px; }
   .build:has(.demo-chat) { --build-top-space: 14px; }
 }
 @media (max-width: 440px) {
