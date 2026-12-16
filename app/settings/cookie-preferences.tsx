@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import NotificationSwitchToast from "./notification-switch-toast";
 import type { PreferenceConfirmation } from "./notification-switch-toast";
+import { useSettingsTarget } from "./use-settings-target";
 import SettingSwitch from "./setting-switch";
 import { workspaceDateFormatter } from "./workspace-region";
 
@@ -44,6 +45,7 @@ export default function CookiePreferences() {
   const [draft, setDraft] = useState<Partial<Choices>>({});
   const [saveStatus, setSaveStatus] = useState<"saved" | "rejected" | "failed">();
   const [confirmation, setConfirmation] = useState<PreferenceConfirmation>();
+  useSettingsTarget("cookies", ready, setOpen);
   const manage = useRef<HTMLButtonElement>(null);
   const nextConfirmation = useRef(0);
   const dismissConfirmation = useCallback((id: number) => {

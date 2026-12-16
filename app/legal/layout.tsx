@@ -9,7 +9,7 @@ export default function LegalLayout({ children }: { children: ReactNode }) {
   return <div className="legal-document-page">
     <header className="legal-document-top">
       <div className="legal-document-top-inner">
-        <a className="legal-brand" href="/build">
+        <a className="legal-brand" href="/build" aria-label="Usebydev home">
           <Image src="/code-u.svg" width={32} height={32} alt="" />
           <span><strong>Usebydev</strong><small>usebydev.com</small></span>
         </a>

@@ -111,10 +111,14 @@ export default async function LegalDocumentPage({ params }: Props) {
         <p>Licenses for direct dependencies in the current release. Expand a package to read its notices.</p>
         <ul className="legal-package-list">
           {packages.map(({ name, version, license, notices }) => <li key={name}>
-            {notices.length ? <details>
+            {notices.length ? <><details>
               <summary><strong>{name}</strong> <span>{version} · {license}</span></summary>
               {notices.map(({ file, text }) => <pre key={file}>{text}</pre>)}
-            </details> : <p><strong>{name}</strong> <span>{version} · {license}</span></p>}
+            </details>
+            <div className="legal-print-notices">
+              <strong>{name}</strong> <span>{version} · {license}</span>
+              {notices.map(({ file, text }) => <pre key={file}>{text}</pre>)}
+            </div></> : <p><strong>{name}</strong> <span>{version} · {license}</span></p>}
           </li>)}
         </ul>
       </section>}
@@ -130,6 +134,9 @@ export default async function LegalDocumentPage({ params }: Props) {
           : <a className="legal-action" href="/settings/privacy">Open Privacy &amp; Data</a>}
         <a className="legal-back" href="/settings/support">Contact Support</a>
       </section>}
+
+      {["terms", "privacy", "cookies", "dpa", "subprocessors"].includes(id) &&
+        <p className="legal-guest-contact"><a href="/settings/support#privacy-contact">Request a reply without signing in</a></p>}
 
       {id === "terms" && document && <LegalTermsAcceptance digest={document.digest} version={document.version} />}
     </main>

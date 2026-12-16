@@ -28,13 +28,14 @@ Export a backup of any browser projects you want to keep before clearing your br
 ## 9. Reviewing and accepting a version
 [Legal & Terms](/settings/legal) displays the version available for review and shows acceptance for the signed-in account once the approved Terms of Service are published. Cookie choices are managed in [Privacy & Data](/settings/privacy#cookie-preferences).`,
   privacy: `## 1. Usebydev and how to reach us
-Usebydev provides a workspace for building, previewing, and publishing projects. Use the in-app Support page to contact the Usebydev team about your data. The operator’s legal name and privacy contact are pending confirmation.
+Usebydev provides a workspace for building, previewing, and publishing projects. For questions, access, correction or deletion, [request a reply from Support](/settings/support#privacy-contact). You can use this form without signing in. The legal identity of the operator and the final privacy contact details are pending confirmation.
 
 ## 2. Information used by the workspace
 - **Account details** — Your display name, email address, authentication details, and profile settings.
-- **Project files** — Projects are saved in your browser. If you publish a website, Usebydev receives the files needed to serve it at its published link.
+- **Project files** — Projects are stored in this browser, separately for each account and for guests. Older unassigned projects can be reviewed by other people who sign in using the same browser profile. If you publish a website, Usebydev receives the files needed to serve it at its published link.
 - **Sign-in and security records** — Device and browser information, IP addresses, session dates, and account activity.
 - **Support conversations** — The subject and messages you submit, plus the related project if you select one.
+- **Guest requests** — If you request a reply, Support receives your email address, topic and request time. The reply address is removed from the request inbox when the request is closed.
 - **Privacy preferences** — Choices you save for profile visibility, training opt-out, and retention. Cookie choices are recorded in your browser.
 
 ## 3. What we use information for
@@ -50,7 +51,7 @@ Your display name can appear in profile search when you choose a public profile.
 The hosting locations and transfer arrangements applicable to account data are pending confirmation. Contact Support with questions about where data is processed.
 
 ## 7. Keeping and deleting records
-Use Privacy & Data to save preferences for chat history and code snapshots. For a data deletion request, contact Support. The approved policy will specify the retention periods that apply to account, security, and support records.
+Privacy & Data stores preferences for chat history and code snapshots. Saving these preferences does not automatically delete records. For a data deletion request, contact Support. The approved policy will specify the retention periods that apply to account, security, and support records.
 
 ## 8. Protecting your account
 Usebydev provides account protections including two-factor authentication, active session management, sign-in rate limits, and an account audit log. Review your active devices in Sessions & sign-ins.
@@ -59,7 +60,7 @@ Usebydev provides account protections including two-factor authentication, activ
 You can update your profile and change cookie preferences. To export your account records, open [Privacy & Data](/settings/privacy), choose **Request export**, then **Download export** when it is available. Contact Support for help with access, correction, or deletion requests.
 
 ## 10. Raising a privacy concern
-To raise a privacy concern with the Usebydev team, open a ticket in Support. The approved policy will provide details of the relevant privacy contact and complaint channels.
+To raise a privacy concern, open a ticket in Support or [request a reply without signing in](/settings/support#privacy-contact). The approved policy will provide details of the relevant privacy contact and complaint channels.
 
 ## 11. Information about children
 Use Support to contact the team if you believe a child has provided personal information through Usebydev. Eligibility and age requirements are pending confirmation.

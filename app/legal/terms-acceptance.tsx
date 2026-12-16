@@ -1,54 +1,41 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { legalDocumentHref, loadLegalData } from "../settings/legal-data";
-import type { TermsAcceptance } from "../settings/legal-data";
-import { termsAcceptancePath, useTermsAcceptance } from "../settings/use-terms-acceptance";
+import { useLayoutEffect, useRef } from "react";
+import { legalDocumentHref } from "../settings/legal-data";
+import { useTermsAcceptance } from "../settings/use-terms-acceptance";
 
 export default function LegalTermsAcceptance({ digest, version }: { digest: string; version: string }) {
   const terms = useTermsAcceptance(digest);
-  const [accepting, setAccepting] = useState(false);
-  const [submissionError, setSubmissionError] = useState("");
-  const error = submissionError || terms.error;
   const href = legalDocumentHref("terms");
-
-  async function acceptTerms() {
-    if (!terms.userId || !terms.status || accepting) return;
-    setAccepting(true);
-    setSubmissionError("");
-    try {
-      const result = await loadLegalData<TermsAcceptance>(termsAcceptancePath, "Could not record your terms acceptance.", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ digest }),
-      });
-      if (result.digest !== digest || !result.acceptedAt) {
-        throw new Error("Could not confirm your terms acceptance. Reload the document to check.");
-      }
-      terms.recordAcceptance(result);
-    } catch (failure) {
-      setSubmissionError(failure instanceof Error ? failure.message : "Could not record your terms acceptance.");
-    } finally {
-      setAccepting(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const restoreFocus = useRef(false);
+  const reviewedBy = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (terms.userId && !reviewedBy.current) reviewedBy.current = terms.userId;
+  }, [terms.userId]);
+  const changed = reviewedBy.current && terms.userId && terms.userId !== reviewedBy.current;
+  useLayoutEffect(() => {
+    if (restoreFocus.current && !terms.saving) {
+      restoreFocus.current = false;
+      if (document.activeElement === document.body) title.current?.focus({ preventScroll: true });
     }
-  }
-
+  }, [terms.saving, terms.acceptedAt, terms.error]);
   return <section id="accept-terms" className="legal-document-section legal-terms-actions">
-    <h2>Terms acceptance</h2>
+    <h2 tabIndex={-1} ref={title}>Terms acceptance</h2>
     {terms.checkingSession ? <p role="status">Checking your sign-in…</p>
       : terms.sessionError ? <div className="legal-terms-error">
         <p role="alert">Could not check your sign-in.</p>
         <button type="button" className="legal-back" onClick={() => void terms.refetchSession()}>Retry</button>
       </div>
       : !terms.userId ? <Link className="legal-action" href={`/login?next=${encodeURIComponent(href)}`}>Sign in to accept</Link>
+      : changed || terms.error ? <div className="legal-terms-error">
+        <p role="alert">{changed ? "Your account changed. Reload to review the terms again." : terms.error}</p>
+        <a href={href}>Reload document</a>
+      </div>
       : terms.acceptedAt ? <p role="status">You accepted version {version} on {terms.acceptedAt}.</p>
-      : terms.status && !terms.error ? <button type="button" className="legal-action" disabled={accepting}
-        onClick={() => void acceptTerms()}>{accepting ? "Recording acceptance…" : `Accept Terms of Service (version ${version})`}</button>
-      : !error && <p role="status">Checking your account’s acceptance…</p>}
-    {terms.userId && error && <div className="legal-terms-error">
-      <p role="alert">{error}</p>
-      <a href={href}>Reload document</a>
-    </div>}
+      : terms.status || terms.saving ? <button type="button" className="legal-action" aria-disabled={terms.saving}
+        onClick={() => { restoreFocus.current = true; terms.submit(); }}>{terms.saving ? "Checking acceptance…" : `Accept Terms of Service (version ${version})`}</button>
+      : <p role="status">Checking your account’s acceptance…</p>}
   </section>;
 }

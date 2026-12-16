@@ -50,7 +50,7 @@ export function saveAppearance(storage: Pick<Storage, "setItem"> | null, changes
 // Inline in the document head so the saved appearance is in place before the first paint.
 export const restoreAppearanceScript = String.raw`try {
   const path = location.pathname;
-  if (path === "/" || path === "/build" || path.startsWith("/settings/") || /^\/projects\/[^/]+\/?$/.test(path)) {
+  if (path === "/" || path === "/build" || path.startsWith("/settings/") || path.startsWith("/legal/") || /^\/projects\/[^/]+\/?$/.test(path)) {
     for (const [key, values] of Object.entries(${JSON.stringify(appearanceOptions)})) {
       const value = localStorage.getItem("usebydev." + key);
       if (values.includes(value)) document.documentElement.dataset[key] = value;

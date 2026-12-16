@@ -3,7 +3,7 @@
 .legal-card { min-width: 0; }
 .legal-acceptance-card {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) 10rem;
   align-items: start;
   gap: .7rem .85rem;
 }
@@ -16,8 +16,7 @@
   border-radius: 9px;
   background: var(--inset);
 }
-.legal-acceptance-action { align-self: center; }
-.legal-acceptance-action:empty { display: none; }
+.legal-acceptance-action { align-self: center; justify-self: end; min-height: 2.25rem; display: flex; align-items: center; }
 .legal-acceptance-card [role="alert"] { color: var(--error); }
 .legal-document-list {
   display: grid;
@@ -26,7 +25,7 @@
 }
 .legal-document-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) 6rem auto;
   align-items: center;
   gap: .5rem .75rem;
   padding: .7rem .85rem;
@@ -50,10 +49,32 @@
   color: light-dark(#1b6c4d, #a8dfbd);
 }
 .legal-document-row .legal-read { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
-@media (max-width: 600px) {
+@media (max-width: 820px) {
   .legal-acceptance-card { grid-template-columns: auto minmax(0, 1fr); }
   .legal-acceptance-action { grid-column: 2; justify-self: start; }
   .legal-document-row { grid-template-columns: minmax(0, 1fr) auto; }
   .legal-document-row > div { grid-column: 1 / -1; }
   .legal-document-status { justify-self: start; }
+}
+
+.legal-acceptance-content { overflow-wrap: anywhere; }
+.legal-acceptance-content > p { min-block-size: 3.2em; }
+.legal-document-row .legal-document-status { justify-self: start; }
+.legal-document-row .legal-badge-space { width: 5rem; }
+.legal-document-row > div { min-width: 0; }
+.legal-document-row h3 { overflow-wrap: anywhere; }
+.legal-document-row > div:not(:has(.legal-document-version-label))::after {
+  content: "";
+  display: block;
+  font-size: .75rem;
+  margin-top: .25rem;
+  height: 1.6em;
+}
+@media (max-width: 820px) {
+  .legal-acceptance-content > p { min-block-size: 4.8em; }
+  .legal-acceptance-action { min-height: 2.35rem; }
+}
+@media (max-width: 400px) {
+  .legal-acceptance-action { min-height: 3rem; }
+  .legal-acceptance-content > p { min-block-size: 6.4em; }
 }

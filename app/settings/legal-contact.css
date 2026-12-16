@@ -1,0 +1,12 @@
+.legal-contact { min-width: 0; overflow-wrap: anywhere; }
+.legal-contact summary { font-size: .9rem; font-weight: 650; cursor: pointer; min-height: 1.7rem; scroll-margin-block: 6rem; }
+.legal-contact form, .legal-contact label, .legal-contact .contact-entry { display: grid; min-width: 0; gap: .45rem; }
+.legal-contact form, .legal-contact .contact-entry { gap: .75rem; margin-top: .8rem; }
+.legal-contact label { font-size: .85rem; font-weight: 600; }
+.legal-contact input, .legal-contact select { min-width: 0; width: 100%; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--inset); color: var(--text); font-weight: 400; }
+.legal-contact .secondary { justify-self: start; }
+.legal-contact .contact-feedback { min-height: 3.2em; }
+.legal-contact [role="alert"] { color: var(--error); }
+.legal-contact a { text-decoration: underline; text-underline-offset: .2em; }
+.legal-contact:not(.appearance-card) { margin-block: .75rem; padding-block: .6rem; border-block: 1px solid var(--line); }
+.legal-contact .contact-entry { padding-top: .5rem; border-top: 1px solid var(--line); }

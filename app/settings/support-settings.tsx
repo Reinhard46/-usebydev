@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { Check, ChevronRight } from "lucide-react";
+import { ContactForm, ContactInbox } from "./legal-contact";
+import { useSettingsTarget } from "./use-settings-target";
 import { useAccountAvailability } from "../auth/availability";
 import { useAccountSession } from "../auth/client";
 import type { Project } from "../build/project-data";
@@ -285,6 +287,7 @@ function SupportDesk({ projects, account, checking, block }: DeskProps) {
       }
     });
   }} data-page-reload-pending={loading || undefined}>
+    {!signedIn && !checking && <ContactForm />}
     <section className="appearance-card support-card support-new-ticket" aria-labelledby="new-support-ticket">
       <h2 id="new-support-ticket">New ticket</h2>
       <p>Describe your issue with billing, builds, account access, or anything else.</p>
@@ -361,6 +364,7 @@ function SupportDesk({ projects, account, checking, block }: DeskProps) {
     {inbox.hasTeamInbox && <section className="appearance-card support-card" aria-labelledby="support-team-inbox">
       <h2 id="support-team-inbox" ref={teamHeading} tabIndex={-1}>Team inbox</h2>
       <p>Review and reply to customer tickets.</p>
+      {account && <ContactInbox key={account} account={account} />}
       <div className="support-filter">
         <AppSelect label="Filter team tickets" withinWorkspace value={filter}
           options={[{ value: "all", label: "All tickets" }, { value: "team", label: "Awaiting Support" },
@@ -433,11 +437,13 @@ function SupportDesk({ projects, account, checking, block }: DeskProps) {
       </>}
     </section>}
 
-    <WorkspaceHelp />
+    {signedIn && <ContactForm />}
+    <WorkspaceHelp ready={!loading} />
   </div>;
 }
 
-function WorkspaceHelp() {
+function WorkspaceHelp({ ready = true }: { ready?: boolean }) {
+  useSettingsTarget("support", ready);
   return (
     <details className="support-help">
       <summary>Workspace help</summary>
@@ -502,6 +508,7 @@ function SupportAccount({ projects, account, checking, failed, refetch }: {
       </div>
     </section>
     <RecoveryHelp />
+    <ContactForm />
     <WorkspaceHelp />
   </div>;
   return <SupportDesk projects={projects} account={account} checking={checking} block={block} />;

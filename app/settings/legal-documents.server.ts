@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { packageNotices } from "./legal-notices.server";
 import packageLock from "../../package-lock.json";
 import { cookiePolicy } from "./cookie-policy";
 import { legalDocumentIds } from "./legal-data";
@@ -45,23 +45,12 @@ export function directPackageLicenses(): LegalDocumentCatalog["packages"] {
 
 let licenseInventory: LegalDocumentCatalog["packages"] | undefined;
 
-function packageNotices(directory: string) {
-  try {
-    return readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
-      entry.isFile() && /^(licen[cs]e|ofl|notice)(\.(txt|md))?$/i.test(entry.name)
-        ? [{ file: entry.name, text: readFileSync(join(directory, entry.name), "utf8") }]
-        : []);
-  } catch {
-    return [];
-  }
-}
-
 function readPackageLicenses(): LegalDocumentCatalog["packages"] {
   const packages: Record<string, { version?: string; license?: string }> = packageLock.packages;
   return Object.keys(packageLock.packages[""].dependencies).flatMap((name) => {
     const { version, license } = packages[`node_modules/${name}`] ?? {};
     if (!version || !license) return [];
-    const notices = packageNotices(join(process.cwd(), "node_modules", name));
+    const notices = packageNotices(name, version, license);
     return [{ name, version, license, notices }];
   });
 }

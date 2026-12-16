@@ -102,6 +102,7 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
     },
     session: { expiresIn: 60 * 60 * 24 * 14, freshAge: 60 * 15, cookieCache: { enabled: false } },
     rateLimit: { enabled: true, storage: "database", window: 60, max: 60, customRules: {
+      "/workspace-legal/contact": { window: 60, max: 4 },
       "/workspace-confirm-action": { window: 60, max: 5 },
       "/workspace-email/resend": { window: 60, max: 3 },
       "/sign-up/email": { window: 60, max: 5 },
