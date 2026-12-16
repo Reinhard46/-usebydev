@@ -33,6 +33,17 @@ try {
 
   const box = page.locator(".build-composer");
   const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  async function nearToolbar(control) {
+    const bar = await footer.boundingBox();
+    const button = await control.boundingBox();
+    const label = await tooltip.boundingBox();
+    const gap = label.y - (bar.y + bar.height);
+    assert(gap >= 3 && gap <= 5);
+    assert(label.y > button.y + button.height);
+    assert(label.x <= button.x + button.width / 2 && label.x + label.width >= button.x + button.width / 2);
+    const { width, height } = page.viewportSize();
+    assert(label.x >= 0 && label.x + label.width <= width && label.y + label.height <= height);
+  }
   async function belowComposer(popup) {
     const form = await box.boundingBox();
     const rect = await popup.boundingBox();
@@ -50,7 +61,7 @@ try {
     await control.hover();
     await tooltip.waitFor();
     assert.equal(await tooltip.innerText(), await control.getAttribute("aria-label"));
-    await belowComposer(tooltip);
+    await nearToolbar(control);
     assert.deepEqual(await box.boundingBox(), before);
   }
 
@@ -88,7 +99,7 @@ try {
   await frame();
   await plan.hover();
   await tooltip.waitFor();
-  await belowComposer(tooltip);
+  await nearToolbar(plan);
   await platforms.click();
   await options.waitFor();
   await page.waitForFunction(() => {
@@ -109,7 +120,7 @@ try {
   await tooltip.waitFor();
   assert(await plan.evaluate(el => document.activeElement === el));
   assert.equal(await tooltip.innerText(), "Plan mode");
-  await belowComposer(tooltip);
+  await nearToolbar(plan);
   await page.keyboard.press("Enter");
   await footer.locator(".plan-panel").waitFor();
   await frame();

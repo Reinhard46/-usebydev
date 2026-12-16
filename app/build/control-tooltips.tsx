@@ -95,9 +95,9 @@ export default function ControlTooltips() {
     const element = tooltip.current;
     if (!element || !active?.control.isConnected) return;
     element.showPopover?.();
-    // Anchor all Build tool labels to the same edge, even when the toolbar wraps.
-    const composer = active.control.closest(".composer-menu-panel, .platform-options")
-      ? null : active.control.closest(".composer-footer")?.closest(".build-composer");
+    // Stay close to the icons without covering a second row of tools.
+    const toolbar = active.control.closest(".composer-menu-panel, .platform-options")
+      ? null : active.control.closest(".build-composer .composer-footer");
 
     function place() {
       const width = element.offsetWidth;
@@ -108,11 +108,11 @@ export default function ControlTooltips() {
       const maxLeft = document.documentElement.clientWidth - width - gap;
       const left = Math.max(gap, Math.min(anchor.left + (anchor.width - width) / 2, maxLeft));
       const above = anchor.top - height - gap;
-      const below = (composer?.getBoundingClientRect() ?? anchor).bottom + gap;
+      const below = toolbar ? toolbar.getBoundingClientRect().bottom + 4 : anchor.bottom + gap;
       const fitsBelow = below + height <= window.innerHeight;
-      const useBelow = !!composer || above < gap || (active.control.dataset.tooltipPlacement === "bottom" && fitsBelow);
+      const useBelow = !!toolbar || above < gap || (active.control.dataset.tooltipPlacement === "bottom" && fitsBelow);
       const hidden = anchor.bottom <= (dialog?.top ?? 0) || anchor.top >= (dialog?.bottom ?? window.innerHeight)
-        || (composer && (!fitsBelow || !!composer.querySelector(".composer-menu[open]")));
+        || (toolbar && (!fitsBelow || !!toolbar.querySelector(".composer-menu[open]")));
 
       element.style.left = `${left}px`;
       element.style.top = `${useBelow ? below : above}px`;
@@ -121,6 +121,7 @@ export default function ControlTooltips() {
 
     place();
     let observer: ResizeObserver | undefined;
+    const composer = toolbar?.closest(".build-composer");
     if (composer) {
       observer = new ResizeObserver(place);
       observer.observe(composer);
