@@ -1,18 +1,19 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import AppSelect from "../ui/app-select";
 import {
   dateFormats,
-  defaultWorkspaceRegion,
   languageRegions,
-  loadWorkspaceRegion,
-  saveWorkspaceRegion,
+  saveRegionChange,
+  workspaceWeek,
+  type RegionChange,
   storeCurrencies,
   workspaceDateFormatter,
   type WorkspaceLanguage,
   type WorkspaceRegion,
 } from "./workspace-region";
+import { useWorkspaceRegion } from "./use-workspace-region";
 import { regionSettingsCopy } from "./region-settings-copy";
 import "./region-settings.css";
 
@@ -76,13 +77,13 @@ function preferencePreview(key: keyof WorkspaceRegion, preferences: WorkspaceReg
   if (key === "dateFormat" || key === "timeZone" || key === "locale") {
     return workspaceDateFormatter({ dateStyle: "short", timeStyle: "short" }, preferences).format(new Date());
   }
-  return "";
+  return workspaceWeek(new Date(), preferences);
 }
 
 export default function RegionSettings() {
-  const [preferences, setPreferences] = useState(defaultWorkspaceRegion);
+  const { preferences, issue, refresh } = useWorkspaceRegion();
   const [now, setNow] = useState<Date | null>(null);
-  const [saveError, setSaveError] = useState(false);
+  const [failed, setFailed] = useState<RegionChange | "reset">();
   const [preview, setPreview] = useState("");
   const { locale, timeZone } = preferences;
   const language = locale.split("-")[0] as WorkspaceLanguage;
@@ -97,25 +98,61 @@ export default function RegionSettings() {
   const city = (zoneDisplayNames[timeZone] ?? timeZone).split("/").at(-1)?.replaceAll("_", " ");
 
   useLayoutEffect(() => {
-    setPreferences(loadWorkspaceRegion());
     setNow(new Date());
     // Refresh offsets if the page stays open across a daylight saving change.
     const timer = window.setInterval(() => setNow(new Date()), 15 * 60 * 1000);
     return () => window.clearInterval(timer);
   }, []);
 
-  function update<Key extends keyof WorkspaceRegion>(key: Key, value: WorkspaceRegion[Key]) {
-    if (preferences[key] === value) return;
-    const next = { ...preferences, [key]: value };
-    if (saveWorkspaceRegion(next)) {
-      setPreferences(next);
-      setPreview(preferencePreview(key, next));
-      setSaveError(false);
-    } else {
-      setPreview("");
-      setSaveError(true);
+  const changeNumber = useRef(0);
+  const recovery = useRef<HTMLButtonElement>(null);
+  const pending = useRef(new Map<keyof WorkspaceRegion, AbortController>());
+  const week = useMemo(() => now ? workspaceWeek(now, preferences) : "", [now, preferences]);
+
+  async function update(change: RegionChange | "reset") {
+    const current = ++changeNumber.current;
+    // Discard superseded writes for this field without cancelling edits to other fields.
+    const controller = new AbortController();
+    if (change !== "reset") {
+      pending.current.get(change.key)?.abort();
+      pending.current.set(change.key, controller);
     }
+    const result = await saveRegionChange(change, controller.signal);
+    if (change !== "reset" && pending.current.get(change.key) === controller) pending.current.delete(change.key);
+    if (current !== changeNumber.current) return;
+    const latest = refresh();
+    // A one-off read failure can already be gone by this refresh. The edit still needs a retry.
+    if (result === "write" || (result === "read" && !latest.issue)) {
+      setFailed(change);
+      setPreview("");
+      return;
+    }
+    setFailed(undefined);
+    if (!latest.issue && result === "saved" && change !== "reset") {
+      setPreview(preferencePreview(change.key, latest.preferences));
+    } else setPreview("");
   }
+
+  async function retry() {
+    const target = failed && failed !== "reset" ? failed.key : "locale";
+    if (issue === "damaged") await update("reset");
+    else if (issue) {
+      refresh();
+      setFailed(undefined);
+    } else if (failed) await update(failed);
+    requestAnimationFrame(() => {
+      if (recovery.current || document.activeElement !== document.body) return;
+      const selector = {
+        locale: "#region-language", timeZone: "#region-time-zone", currency: "#region-currency",
+        dateFormat: '.region-segments[dir="ltr"] [aria-pressed="true"]', weekStart: '.region-week [aria-pressed="true"]',
+      }[target];
+      document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    });
+  }
+
+  const disabled = !now || !!issue;
+  const error = issue === "read" ? copy.readError
+    : issue === "damaged" && failed !== "reset" ? copy.damaged : failed ? copy.error : "";
 
   return (
     <main lang={locale} dir={language === "ar" ? "rtl" : "ltr"} className="appearance-page settings-detail-page workspace-settings-page workspace-detail-page region-page" aria-labelledby="workspace-detail-title">
@@ -130,8 +167,8 @@ export default function RegionSettings() {
           <AppSelect
             id="region-language" label={copy.language} value={locale} options={languages}
             searchPlaceholder={copy.searchLanguages} emptyMessage={copy.noOptions} menuMaxHeight={324}
-            onChange={(value) => update("locale", value)}
-            disabled={!now} withinWorkspace
+            onChange={(value) => void update({ key: "locale", value })}
+            disabled={disabled} withinWorkspace
           />
         </div>
         <p className="region-language-note">{languages.length} {copy.languageNote}</p>
@@ -149,8 +186,8 @@ export default function RegionSettings() {
               <AppSelect
                 id="region-time-zone" label={copy.timezone} value={timeZone}
                 options={zones} menuMaxHeight={364}
-                onChange={(value) => update("timeZone", value)}
-                disabled={!now} searchPlaceholder={copy.searchTimezones} emptyMessage={copy.noOptions} withinWorkspace
+                onChange={(value) => void update({ key: "timeZone", value })}
+                disabled={disabled} searchPlaceholder={copy.searchTimezones} emptyMessage={copy.noOptions} withinWorkspace
               />
             </div>
           </div>
@@ -158,17 +195,20 @@ export default function RegionSettings() {
             <span>{copy.dateFormat}</span>
             <div className="region-segments" dir="ltr" role="group" aria-label={copy.dateFormat}>
               {dateFormats.map(({ value, label }) => (
-                <button key={value} type="button" disabled={!now} aria-pressed={preferences.dateFormat === value}
-                  onClick={() => update("dateFormat", value)}>{label}</button>
+                <button key={value} lang="en" type="button" disabled={disabled} aria-pressed={preferences.dateFormat === value}
+                  onClick={() => void update({ key: "dateFormat", value })}>{label}</button>
               ))}
             </div>
           </div>
           <div className="region-row">
-            <span>{copy.weekStart}</span>
+            <div>
+              <span className="region-week-label">{copy.weekStart}</span>
+              <p className="region-week-range"><bdi dir="ltr">{week}</bdi></p>
+            </div>
             <div className="region-segments region-week" role="group" aria-label={copy.weekStart}>
               {weekStarts.map((value) => (
-                <button key={value} type="button" disabled={!now} aria-pressed={preferences.weekStart === value}
-                  onClick={() => update("weekStart", value)}>{copy[value]}</button>
+                <button key={value} type="button" disabled={disabled} aria-pressed={preferences.weekStart === value}
+                  onClick={() => void update({ key: "weekStart", value })}>{copy[value]}</button>
               ))}
             </div>
           </div>
@@ -183,14 +223,19 @@ export default function RegionSettings() {
             <div className="region-select region-currency-select">
               <AppSelect
                 id="region-currency" label={copy.storeCurrency} value={preferences.currency} options={storeCurrencies} menuMaxHeight={408}
-                onChange={(value) => update("currency", value)}
-                disabled={!now} withinWorkspace
+                onChange={(value) => void update({ key: "currency", value })}
+                disabled={disabled} withinWorkspace
               />
             </div>
           </div>
         </div>
       </section>
-      <p className="region-status" role="alert">{saveError && copy.error}</p>
+      <div className="region-status" data-visible={!!error}>
+        <span role="alert">{error}</span>
+        {error && <button ref={recovery} type="button" className="secondary" onClick={retry}>
+          {issue === "damaged" ? copy.reset : copy.retry}
+        </button>}
+      </div>
       <p className="sr-only" role="status">{preview && <>{copy.saved} {copy.preview} · <bdi>{preview}</bdi></>}</p>
     </main>
   );

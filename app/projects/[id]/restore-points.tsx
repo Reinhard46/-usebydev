@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import type { RefObject } from "react";
 import { History, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import type { ProjectCheckpoint } from "../../build/project-data";
+import { useWorkspaceRegion } from "../../settings/use-workspace-region";
+import { workspaceDateFormatter } from "../../settings/workspace-region";
 import WorkspaceDrawer from "./workspace-drawer";
 
 const checkpointNames: Record<ProjectCheckpoint["kind"], string> = {
@@ -16,8 +18,6 @@ const checkpointNames: Record<ProjectCheckpoint["kind"], string> = {
   "before-clear": "Before clearing conversation",
 };
 
-const checkpointDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
-
 export default function RestorePoints({ anchor, name, platforms, checkpoints, onSave, onRestore, onDelete, onClose }: {
   anchor: RefObject<HTMLElement | null>;
   name: string;
@@ -28,6 +28,8 @@ export default function RestorePoints({ anchor, name, platforms, checkpoints, on
   onDelete: (id: string) => string;
   onClose: () => void;
 }) {
+  const { preferences } = useWorkspaceRegion();
+  const checkpointDate = workspaceDateFormatter({ dateStyle: "short", timeStyle: "short" }, preferences);
   const [feedback, setFeedback] = useState("");
   const [deleting, setDeleting] = useState<string>();
   const saveButton = useRef<HTMLButtonElement>(null);

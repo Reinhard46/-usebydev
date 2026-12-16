@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Bell, ChevronDown, ChevronRight, CreditCard, Mail, ReceiptText } from "lucide-react";
 import type { Project } from "../build/project-data";
 import SettingSwitch from "./setting-switch";
 import type { SettingsPage } from "./settings-pages";
 import type { WorkspaceNotifications } from "./use-workspace-notifications";
-import { defaultWorkspaceRegion, loadWorkspaceRegion } from "./workspace-region";
+import { useWorkspaceRegion } from "./use-workspace-region";
 import "./billing-settings.css";
 
 function projectUsage(project: Project) {
@@ -70,8 +70,7 @@ export default function BillingSettings({ projects, notifications, onOpenSection
   notifications: WorkspaceNotifications;
   onOpenSection: (page: SettingsPage) => void;
 }) {
-  const [region, setRegion] = useState(defaultWorkspaceRegion);
-  useLayoutEffect(() => setRegion(loadWorkspaceRegion()), []);
+  const { preferences: region } = useWorkspaceRegion();
   const { preferences, ready, save, busy, failure, loadingError } = notifications;
   const balance = new Intl.NumberFormat(region.locale, { style: "currency", currency: region.currency }).format(0);
 

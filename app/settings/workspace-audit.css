@@ -28,6 +28,15 @@
   border-bottom: 1px solid var(--line);
 }
 .audit-bars li { display: flex; align-items: flex-end; min-width: 0; }
+.audit-bars li[data-week-start] { position: relative; }
+.audit-bars li[data-week-start]::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -4px;
+  height: 5px;
+  border-inline-start: 1px solid var(--muted);
+}
 .audit-bars li > span[aria-hidden] {
   width: 100%;
   min-height: 2px;

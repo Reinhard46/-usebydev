@@ -65,7 +65,8 @@
 }
 
 .region-row label,
-.region-row > span {
+.region-row > span,
+.region-week-label {
   font-weight: 550;
 }
 
@@ -211,13 +212,36 @@
   padding-inline: 4px;
 }
 
-.region-status {
-  color: var(--error);
-  line-height: 1.5;
-  min-height: 3lh;
-  margin: 0;
-  font-size: .8125rem;
+.region-week-range {
+  min-block-size: 1.55em;
+  font-variant-numeric: tabular-nums;
 }
+
+.region-status {
+  position: sticky;
+  bottom: .5rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .35rem .75rem;
+  min-height: 3lh;
+  line-height: 1.5;
+  font-size: .8125rem;
+  pointer-events: none;
+}
+.region-status[data-visible="true"] {
+  pointer-events: auto;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: .5rem .75rem;
+  box-shadow: 0 3px 12px #0002;
+}
+.region-status > span { flex: 1 1 12rem; }
+.region-status button { margin-inline-start: auto; }
 
 /* Give translated text the same space without clipping longer labels. */
 @container region (max-width: 40rem) {
@@ -237,12 +261,21 @@
     width: 100%;
   }
   .region-row .region-segments button { flex: 1; padding-inline: 3px; }
-  .region-row .region-segments[dir="ltr"] button { white-space: nowrap; }
+  .region-row .region-segments[dir="ltr"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .region-row .region-segments[dir="ltr"] button {
+    min-width: 0;
+    white-space: nowrap;
+    font-size: min(.8125rem, 4.15cqi);
+  }
 }
 
 @container region (max-width: 21rem) {
   .region-page .appearance-heading h1 { font-size: 1.25rem; }
-  #region-language-heading + p { min-block-size: 3lh; }
+  #region-language-heading + p,
+  html[data-font="Mono"] .region-page .region-card .region-language-note { min-block-size: 3lh; }
   .region-page .region-row p { min-block-size: 2lh; }
 
   .region-language-control .app-select {
@@ -251,6 +284,17 @@
   }
 
   .region-language-control .app-select-value { white-space: pre-wrap; }
+}
+
+/* At large text sizes these translations can occupy a third line. */
+@container region (max-width: 19rem) {
+  .region-week-label { display: block; min-block-size: 2lh; }
+  .region-page .region-row .region-week-range { min-block-size: 1lh; }
+}
+
+@container region (max-width: 17rem) {
+  .region-page .appearance-heading p,
+  .region-page .region-card .region-language-note { min-block-size: 3lh; }
 }
 
 @media (max-width: 640px) {
@@ -263,5 +307,5 @@
   .workspace:has(.region-page) .workspace-header-back span { display: none; }
   .region-page.settings-detail-page { padding-inline: 10px; }
   .region-page .region-card { padding-inline: 12px; }
-  .region-segments[dir="ltr"] button { font-size: .6875rem; padding-inline: 1px; }
+  .region-segments[dir="ltr"] button { padding-inline: 1px; }
 }

@@ -9,7 +9,8 @@ import { downloadFile } from "../build/project-data";
 import type { Project, ProjectCheckpoint } from "../build/project-data";
 import { auditDays, auditExportLimit, auditRanges } from "./audit-data";
 import type { AuditEvent, AuditRange } from "./audit-data";
-import { workspaceDateFormatter } from "./workspace-region";
+import { useWorkspaceRegion } from "./use-workspace-region";
+import { weekStartDay, workspaceDateFormatter } from "./workspace-region";
 import { auditTimeOptions, inAuditPeriod, resolveAuditProject } from "./audit-data";
 import { ownedProjectIds, projectAuditChanged, projectAuditStorageChanged } from "../build/project-audit";
 import { useAuditActivity } from "./use-audit-activity";
@@ -68,6 +69,7 @@ function SignIn() {
 function AuditPanel({ projects, userId, sessionId, onExpired }: AuditProps & {
   userId: string; sessionId: string; onExpired: () => void;
 }) {
+  const { preferences: region } = useWorkspaceRegion();
   const heading = useId();
   const [range, setRange] = useState<AuditRange>("30");
   const [selection, setSelection] = useState("");
@@ -160,8 +162,8 @@ function AuditPanel({ projects, userId, sessionId, onExpired }: AuditProps & {
 
   const events = [...matchedProjects, ...(account?.records ?? [])].sort((first, second) => second.createdAt.localeCompare(first.createdAt));
   const highest = Math.max(1, ...daily.values());
-  const dates = workspaceDateFormatter(auditTimeOptions);
-  const chartDates = workspaceDateFormatter({ month: "short", day: "numeric", timeZone: "UTC" });
+  const dates = workspaceDateFormatter(auditTimeOptions, region);
+  const chartDates = workspaceDateFormatter({ month: "short", day: "numeric", timeZone: "UTC" }, region);
 
   function resetFilters() {
     setRange("30");
@@ -218,7 +220,9 @@ function AuditPanel({ projects, userId, sessionId, onExpired }: AuditProps & {
             {days.map((day) => {
               const amount = daily.get(day) ?? 0;
               const label = `${chartDates.format(new Date(day))} UTC. ${amount} ${amount === 1 ? "event" : "events"}.`;
-              return <li key={day}><span className="sr-only">{label}</span>
+              const startsWeek = new Date(day).getUTCDay() === weekStartDay(region.weekStart);
+              return <li key={day} data-week-start={startsWeek || undefined} title={startsWeek ? "Start of week · " + label : label}>
+                <span className="sr-only">{startsWeek && "Start of week. "}{label}</span>
                 <span aria-hidden="true" data-empty={!amount} style={{ height: amount ? `${(amount / highest) * 100}%` : undefined }} />
               </li>;
             })}

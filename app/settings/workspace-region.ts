@@ -95,40 +95,113 @@ function validTimeZone(value: unknown): value is string {
   }
 }
 
-export function loadWorkspaceRegion(): WorkspaceRegion {
-  if (typeof window === "undefined") return defaultWorkspaceRegion;
+export type RegionIssue = "read" | "damaged";
+export type RegionSnapshot = { preferences: WorkspaceRegion; issue?: RegionIssue };
+const regionChanged = "usebydev:region-changed";
 
-  const localTimeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+export function readWorkspaceRegion(): RegionSnapshot {
+  if (typeof window === "undefined") return { preferences: defaultWorkspaceRegion };
   const defaults = {
     ...defaultWorkspaceRegion,
-    timeZone: localTimeZone || defaultWorkspaceRegion.timeZone,
+    timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone || defaultWorkspaceRegion.timeZone,
   };
-
+  let raw: string | null;
+  let legacy: string | null;
   try {
-    const legacy = window.localStorage.getItem(legacyDateKey);
-    const migrated = legacy === "en-US" ? "mdy" : legacy === "en-CA" ? "ymd" : defaults.dateFormat;
-    const stored = JSON.parse(window.localStorage.getItem(storageKey) ?? "null") as Partial<WorkspaceRegion> | null;
-
-    return {
-      dateFormat: stored?.dateFormat && dateFormats.some(({ value }) => value === stored.dateFormat)
-        ? stored.dateFormat : migrated,
-      locale: readLocale(stored?.locale),
-      timeZone: validTimeZone(stored?.timeZone) ? stored.timeZone : defaults.timeZone,
-      weekStart: stored?.weekStart === "sunday" ? "sunday" : defaults.weekStart,
-      currency: storeCurrencies.find(({ value }) => value === stored?.currency)?.value ?? defaults.currency,
-    };
+    raw = window.localStorage.getItem(storageKey);
+    legacy = window.localStorage.getItem(legacyDateKey);
   } catch {
-    return defaults;
+    return { preferences: defaults, issue: "read" };
+  }
+
+  const migrated = legacy === "en-US" ? "mdy" : legacy === "en-CA" ? "ymd" : defaults.dateFormat;
+  if (raw === null) return { preferences: { ...defaults, dateFormat: migrated } };
+  try {
+    const stored = JSON.parse(raw) as Partial<WorkspaceRegion>;
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) {
+      return { preferences: defaults, issue: "damaged" };
+    }
+    return { preferences: {
+      dateFormat: stored.dateFormat && dateFormats.some(({ value }) => value === stored.dateFormat)
+        ? stored.dateFormat : migrated,
+      locale: readLocale(stored.locale),
+      timeZone: validTimeZone(stored.timeZone) ? stored.timeZone : defaults.timeZone,
+      weekStart: stored.weekStart === "sunday" ? "sunday" : defaults.weekStart,
+      currency: storeCurrencies.find(({ value }) => value === stored.currency)?.value ?? defaults.currency,
+    } };
+  } catch {
+    return { preferences: defaults, issue: "damaged" };
   }
 }
 
-export function saveWorkspaceRegion(preferences: WorkspaceRegion) {
-  try {
-    window.localStorage.setItem(storageKey, JSON.stringify(preferences));
-    return true;
-  } catch {
-    return false;
+export function loadWorkspaceRegion() {
+  return readWorkspaceRegion().preferences;
+}
+
+export function watchWorkspaceRegion(refresh: () => void) {
+  function onStorage(event: StorageEvent) {
+    if (event.key === null || event.key === storageKey || event.key === legacyDateKey) refresh();
   }
+  function onVisible() {
+    if (!document.hidden) refresh();
+  }
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(regionChanged, refresh);
+  window.addEventListener("pageshow", refresh);
+  document.addEventListener("visibilitychange", onVisible);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(regionChanged, refresh);
+    window.removeEventListener("pageshow", refresh);
+    document.removeEventListener("visibilitychange", onVisible);
+  };
+}
+
+export type RegionChange = {
+  [K in keyof WorkspaceRegion]: { key: K; value: WorkspaceRegion[K] }
+}[keyof WorkspaceRegion];
+
+// Read inside the lock. A stale tab must never submit its entire settings form.
+export async function saveRegionChange(change: RegionChange | "reset", signal?: AbortSignal) {
+  function commit() {
+    if (signal?.aborted) return;
+    const { preferences, issue } = readWorkspaceRegion();
+    if (change === "reset") {
+      // Never reset a record that has been fixed in another tab.
+      if (issue !== "damaged") return issue;
+    } else {
+      if (issue) return issue;
+      if (preferences[change.key] === change.value) return;
+    }
+    const next = change === "reset" ? preferences : { ...preferences, [change.key]: change.value };
+    window.localStorage.setItem(storageKey, JSON.stringify(next));
+    window.dispatchEvent(new Event(regionChanged));
+    return "saved" as const;
+  }
+
+  try {
+    return window.navigator.locks ? await window.navigator.locks.request(storageKey, commit) : commit();
+  } catch {
+    return "write" as const;
+  }
+}
+
+export function weekStartDay(start: WorkspaceRegion["weekStart"]) {
+  return start === "sunday" ? 0 : 1;
+}
+
+// Calculate calendar days in the chosen zone, then advance dates in UTC to avoid DST gaps.
+export function workspaceWeek(now: Date, preferences: WorkspaceRegion) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: preferences.timeZone, year: "numeric", month: "numeric", day: "numeric",
+  }).formatToParts(now);
+  const part = (type: string) => Number(parts.find(entry => entry.type === type)?.value);
+  const start = new Date(Date.UTC(part("year"), part("month") - 1, part("day")));
+  start.setUTCDate(start.getUTCDate() - (start.getUTCDay() - weekStartDay(preferences.weekStart) + 7) % 7);
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  const format = workspaceDateFormatter({ dateStyle: "short", timeZone: "UTC" }, preferences);
+  return format.format(start) + " – " + format.format(end);
 }
 
 export function workspaceDateFormatter(
@@ -138,7 +211,7 @@ export function workspaceDateFormatter(
   const locale = preferences.locale;
   const timeZone = options.timeZone ?? preferences.timeZone;
   const numericDate = options.year && options.day && (options.month === "numeric" || options.month === "2-digit");
-  if (options.dateStyle !== "short" && !numericDate) {
+  if (options.dateStyle !== "short" && options.dateStyle !== "medium" && !numericDate) {
     return new Intl.DateTimeFormat(locale, { ...options, timeZone });
   }
 
