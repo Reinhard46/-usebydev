@@ -1,6 +1,7 @@
 import { parseWebsiteFiles } from "../projects/website-code-data";
 import { isDeploymentTarget } from "../settings/deployment/preferences";
-import { isBackendPreference } from "../settings/stacks/preferences";
+import { isStackPreferences } from "../settings/stacks/preferences";
+import { validSelection } from "../settings/stacks/platforms";
 import { isProjectSkills } from "./project-skills";
 import { isProjectKnowledge } from "./knowledge";
 import { downloadFile, downloadJson, targets } from "./project-data";
@@ -23,16 +24,14 @@ function isList(value: unknown, matches: (item: unknown) => boolean) {
   return Array.isArray(value) && value.every(matches);
 }
 
-function isTarget(value: unknown) {
+function isTarget(value: unknown): value is Project["target"] {
   return targets.some(({ id }) => id === value);
 }
 
 function hasValidPreferences(value: Record<string, unknown>) {
   const { deploymentTarget, stackPreferences } = value;
   return (deploymentTarget === undefined || (isString(deploymentTarget) && isDeploymentTarget(deploymentTarget)))
-    && (stackPreferences === undefined || (
-      isRecord(stackPreferences) && isBackendPreference(stackPreferences.backend) && typeof stackPreferences.strictTypeScript === "boolean"
-    ));
+    && (stackPreferences === undefined || isStackPreferences(stackPreferences));
 }
 
 function isPlan(value: unknown) {
@@ -68,7 +67,7 @@ function isProject(value: unknown): value is Project {
     || !isString(value.prompt) || !isTarget(value.target) || !hasValidPreferences(value)) return false;
   const { checkpoints, images, knowledge, planMode, skills, targets, websiteCode, workspace } = value;
   return (workspace === undefined || isWorkspace(workspace))
-    && (targets === undefined || isList(targets, isTarget))
+    && (targets === undefined || (isList(targets, isTarget) && validSelection({ target: value.target, targets: targets as Project["targets"] })))
     && (planMode === undefined || planMode === "quick" || planMode === "detailed")
     && (skills === undefined || isProjectSkills(skills))
     && (checkpoints === undefined || isList(checkpoints, isCheckpoint))

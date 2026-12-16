@@ -6,7 +6,7 @@ import { DraftMessage, useDraftReader, type DraftActions } from "./draft-message
 import { findBriefQuestions, getBriefType } from "./brief-checklist";
 import { deploymentTargets } from "../settings/deployment/preferences";
 import type { DeploymentTarget } from "../settings/deployment/preferences";
-import { backendOptions } from "../settings/stacks/preferences";
+import { planDefaults, isStackPreferences } from "../settings/stacks/preferences";
 import type { StackPreferences } from "../settings/stacks/preferences";
 import { workspaceDateFormatter } from "../settings/workspace-region";
 import { asksAboutProjectColors, asksAboutProjectIssue, projectColorIssue, projectIssueOptions, projectIssueQuestion } from "./project-smart-assistant";
@@ -95,13 +95,7 @@ export function makeDemoTurn(question: string, brief: string, platforms: string[
   const firstVersion = sections[0];
   if (platforms.length) firstVersion.items.push(`Target platforms: ${platforms.join(", ")}.`);
   if (deploymentTarget) sections.push({ title: "Deployment", items: [`Preferred target: ${deploymentTargets[deploymentTarget]}.`] });
-  const buildDefaults: string[] = [];
-  const preferredBackend = stackPreferences?.backend;
-  const namedBackend = /\b(?:node\.js|express|fastify|nestjs|python|fastapi|django|flask|cloudflare workers|deno|bun|rails|laravel|spring boot|asp\.net|supabase|firebase)\b/i.test(planningContext);
-  if (preferredBackend && preferredBackend !== "automatic" && !namedBackend) buildDefaults.push(`Preferred backend: ${backendOptions[preferredBackend]}.`);
-  if (stackPreferences?.strictTypeScript && platforms.some((name) => ["Website", "Native app", "Desktop"].includes(name))) {
-    buildDefaults.push("Enable TypeScript strict mode and check types before release.");
-  }
+  const buildDefaults = planDefaults(stackPreferences, planningContext, platforms);
   if (buildDefaults.length) sections.push({ title: "Build & quality", items: buildDefaults });
   const questions = [
     ...(bookingReminders && !/\b(hours?|days?) (before|in advance)\b/i.test(planningContext) ? ["How far in advance should the reminder go out?"] : []),
@@ -111,7 +105,7 @@ export function makeDemoTurn(question: string, brief: string, platforms: string[
   if (notes.length) sections.push({ title: "Project notes to follow", items: [...notes] });
   if (skillInstructions.length) sections.push({ title: "Project skills", items: [...skillInstructions] });
   if (questions.length) sections.push({ title: "Questions to confirm", items: questions });
-  return { question, brief, sections, revision, createdAt: new Date().toISOString(), deploymentTarget, stackPreferences };
+  return { question, brief, sections, revision, createdAt: new Date().toISOString(), deploymentTarget, stackPreferences: isStackPreferences(stackPreferences) ? stackPreferences : undefined };
 }
 
 function visibleSections(turn: DemoTurn, showChecks: boolean) {

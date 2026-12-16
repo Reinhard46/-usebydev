@@ -448,11 +448,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       target: platforms[0],
       targets: platforms,
       deploymentTarget: platforms.includes("web") ? plan?.deploymentTarget ?? loadDeploymentTarget() : undefined,
-      stackPreferences: plan?.stackPreferences ?? loadStackPreferences(),
+      stackPreferences: plan?.stackPreferences ?? loadStackPreferences(projectStorageKey),
       ...(briefImages.length && { images: briefImages }),
       ...(planMode && { planMode }),
     };
-    const saved = saveProject(ensureProjectWorkspace(project, plan, plan ? chatTurns : undefined, projectStorageKey));
+    const saved = saveProject(ensureProjectWorkspace(project, plan, plan ? chatTurns : undefined, projectStorageKey), { create: true });
     setError(saved.persisted ? "" : "Browser storage is unavailable. This project will last until you reload.");
     if (saved.persisted) {
       setPrompt("");
@@ -520,7 +520,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     const names = targets.filter(({ id }) => platforms.includes(id)).map(({ name }) => name);
     const deploymentTarget = platforms.includes("web") ? loadDeploymentTarget() : undefined;
     return makeDemoTurn(question, brief, names, mode === "quick", {
-      revision, deploymentTarget, stackPreferences: loadStackPreferences(), notes: activeKnowledgeNotes(projectStorageKey),
+      revision, deploymentTarget, stackPreferences: loadStackPreferences(projectStorageKey), notes: activeKnowledgeNotes(projectStorageKey),
     });
   }
 

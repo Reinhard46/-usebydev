@@ -5,7 +5,9 @@ import type { WebsiteFile } from "../projects/website-code-data";
 import type { BriefImage } from "./brief-images";
 import type { ChatTurn, DemoTurn } from "./demo-chat";
 import type { DeploymentTarget } from "../settings/deployment/preferences";
-import type { StackPreferences } from "../settings/stacks/preferences";
+import { defaultStack, isStackPreferences, type StackPreferences } from "../settings/stacks/preferences";
+import { selectionVersion, validSelection, type PlatformSelection } from "../settings/stacks/platforms";
+export { toggleTargetSelection } from "../settings/stacks/platforms";
 import { changeSkills, type ProjectSkills, type SkillChange } from "./project-skills";
 import { isProjectKnowledge, type ProjectKnowledge } from "./knowledge";
 
@@ -23,18 +25,6 @@ export const planOptions = [
 ] as const;
 
 export type Target = typeof targets[number]["id"];
-const platformSpecificMobileTargets: readonly Target[] = ["ios", "android"];
-
-export function toggleTargetSelection(current: readonly Target[], id: Target): Target[] {
-  if (current.includes(id)) return current.filter((item) => item !== id);
-  const compatible = id === "native"
-    ? current.filter((item) => !platformSpecificMobileTargets.includes(item))
-    : platformSpecificMobileTargets.includes(id)
-      ? current.filter((item) => item !== "native")
-      : current;
-  return [...compatible, id];
-}
-
 export type PlanMode = typeof planOptions[number]["id"];
 export type ProjectWorkspace = { turns: ChatTurn[]; plan: DemoTurn; completedSteps?: string[]; additionalSteps?: string[] };
 export type Project = { id: string; name: string; prompt: string; target: Target; targets?: Target[]; images?: BriefImage[]; planMode?: PlanMode; deploymentTarget?: DeploymentTarget; stackPreferences?: StackPreferences; workspace?: ProjectWorkspace; repository?: string; publishedSite?: string; shareWebsiteUrl?: string; favicon?: string; checkpoints?: ProjectCheckpoint[]; knowledge?: ProjectKnowledge; skills?: ProjectSkills; websiteCode?: WebsiteFile[] };
@@ -62,6 +52,10 @@ export function createCheckpoint(project: Pick<WorkspaceProject, "prompt" | "wor
 
 type PendingProject = { project: Project; original: string | undefined };
 const pending = new Map<string, Map<string, PendingProject>>();
+
+type BuildSettingsChange =
+  | { platforms: PlatformSelection; previous: string }
+  | { preferences: Partial<StackPreferences>; reset?: boolean };
 
 export function projectStore(projectStorageKey: string | null, userId: string | null) {
   const unsaved = (projectStorageKey && pending.get(projectStorageKey)) || new Map<string, PendingProject>();
@@ -95,12 +89,18 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     return { ...stored, projects };
   }
 
-  function saveProject(project: Project, options?: { knowledgeOnly?: boolean; changeMemory?: boolean }) {
+  function saveProject(project: Project, options?: { knowledgeOnly?: boolean; changeMemory?: boolean; create?: boolean }) {
     const stored = readDisk();
     const existing = stored.projects.find(item => item.id === project.id);
     const entry = unsaved.get(project.id);
     const original = JSON.stringify(existing);
-    if (existing) project = { ...project, skills: existing.skills };
+    if (!existing && !options?.create && !options?.knowledgeOnly && !(entry && entry.original === undefined)) {
+      return { projects: loadProjects().projects, persisted: false };
+    }
+    if (existing) project = {
+      ...project, skills: existing.skills, stackPreferences: existing.stackPreferences,
+      target: existing.target, targets: existing.targets,
+    };
     if (options?.knowledgeOnly) {
       // The editor owns the retry draft. Never put a failed edit in the shared pending map.
       if (!stored.persisted || !existing || entry || !isProjectKnowledge(project.knowledge)
@@ -127,6 +127,36 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     }
     if (!entry || entry.original === original) unsaved.set(project.id, { project, original });
     return { projects: loadProjects().projects, persisted: false };
+  }
+
+  // Only update confirmed, existing projects. A rejected write must never be
+  // picked up by a later chat save or placed in the visit-only project map.
+  function saveBuildSettings(id: string, change: BuildSettingsChange) {
+    const stored = readDisk();
+    if (!stored.persisted) throw new Error("Cannot read saved projects.");
+    const existing = stored.projects.find(item => item.id === id);
+    if (!existing) throw new Error("Project unavailable.");
+    let updated: Project;
+    if ("platforms" in change) {
+      if (selectionVersion(existing) !== change.previous || !validSelection(change.platforms)) {
+        throw new Error("The selected platforms changed.");
+      }
+      updated = { ...existing, target: change.platforms.target, targets: change.platforms.targets };
+    } else {
+      const current = existing.stackPreferences;
+      if (change.reset ? isStackPreferences(current) || current === undefined
+        : current !== undefined && !isStackPreferences(current)) throw new Error("Check the project defaults.");
+      const stackPreferences = { ...(change.reset ? defaultStack : current ?? defaultStack), ...change.preferences };
+      if (!isStackPreferences(stackPreferences)) throw new Error("Invalid project defaults.");
+      updated = { ...existing, stackPreferences };
+    }
+    persistProjects(stored.projects.map(item => item.id === id ? updated : item));
+    const visit = unsaved.get(id);
+    if (visit && visit.original === JSON.stringify(existing)) {
+      visit.project = { ...visit.project, target: updated.target, targets: updated.targets, stackPreferences: updated.stackPreferences };
+      visit.original = JSON.stringify(updated);
+    }
+    return updated;
   }
 
   async function saveSkillChange(id: string, change: SkillChange, signal?: AbortSignal) {
@@ -175,7 +205,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     return { projects: unsaved.size ? loadProjects().projects : projects, count: restored.length, skipped: backup.length - restored.length };
   }
 
-  return { projectStorageKey, userId, loadProjects, saveProject, saveSkillChange, restoreProjects };
+  return { projectStorageKey, userId, loadProjects, saveProject, saveBuildSettings, saveSkillChange, restoreProjects };
 }
 
 export type ProjectStore = ReturnType<typeof projectStore>;

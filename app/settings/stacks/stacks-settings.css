@@ -24,3 +24,28 @@ html[data-theme="light"] .stacks-icon { color: var(--platform-color); }
 }
 .stacks-selected { display: inline-flex; align-items: center; gap: 4px; color: var(--project-ready, var(--accent)); }
 .stacks-row button { min-height: 30px; padding: 3px 8px; font-size: .75rem; }
+
+.stacks-card .settings-detail-select { position: relative; z-index: 2; }
+.stacks-card .settings-detail-field { align-items: start; }
+.stacks-card .stack-feedback, .stacks-card .stack-result, .stacks-card .stack-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem .5rem;
+  font-size: .75rem;
+  color: var(--muted);
+}
+.stacks-card .stack-feedback { min-height: 32px; }
+.stacks-card .stack-actions { margin-top: .6rem; }
+.stacks-card .stack-result { width: 100%; min-height: 32px; }
+.stacks-card .stack-feedback button, .stacks-card .stack-result button {
+  min-height: 28px;
+  padding: 2px 7px;
+  font-size: .75rem;
+}
+.stacks-card .stacks-row > button { min-width: 6.2rem; justify-content: center; }
+.stacks-row > .stacks-selected { cursor: default; }
+@media (max-width: 720px) {
+  .stacks-card .stack-result { min-height: 68px; align-content: center; }
+  .stacks-card .stack-result span { width: 100%; }
+}

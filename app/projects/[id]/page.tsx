@@ -16,6 +16,7 @@ import MicrophoneControls from "../../build/microphone-controls";
 import { activeKnowledgeNotes, emptyKnowledge } from "../../build/knowledge";
 import type { ProjectKnowledge as Knowledge } from "../../build/knowledge";
 import { useProjectStorage } from "../../build/project-scope";
+import { selectionVersion } from "../../settings/stacks/platforms";
 import { createCheckpoint, planOptions, projectPlatforms, targets, toggleTargetSelection, workspaceSteps } from "../../build/project-data";
 import type { PlanMode, Project, ProjectWorkspace, Target, WorkspaceProject } from "../../build/project-data";
 import { activeSkillInstructions } from "../../build/project-skills";
@@ -80,7 +81,7 @@ function workspaceSettingsEntry(projectId: string): { page: WorkspaceSettingsToo
 }
 
 export default function ProjectPage() {
-  const { loadProjects, saveProject, saveSkillChange, projectStorageKey } = useProjectStorage();
+  const { loadProjects, saveProject, saveBuildSettings, saveSkillChange, projectStorageKey } = useProjectStorage();
   const { id } = useParams<{ id: string }>();
   const [project, setProject] = useState<Project>();
   const [loadedId, setLoadedId] = useState("");
@@ -178,11 +179,12 @@ export default function ProjectPage() {
   const refreshProjectSettings = useEffectEvent(() => {
     const saved = loadProjects().projects.find((entry) => entry.id === id);
     if (!saved) return;
-    const { knowledge, skills, planMode, repository, target, targets } = saved;
+    const { knowledge, skills, planMode, repository, target, targets, stackPreferences } = saved;
     setProject((current) => current?.id === id && (current.planMode !== planMode || current.repository !== repository
+      || JSON.stringify(current.stackPreferences) !== JSON.stringify(stackPreferences)
       || current.target !== target || current.targets?.join() !== targets?.join()
       || JSON.stringify(current.knowledge) !== JSON.stringify(knowledge) || JSON.stringify(current.skills) !== JSON.stringify(skills))
-      ? { ...current, knowledge, skills, planMode, repository, target, targets }
+      ? { ...current, knowledge, skills, planMode, repository, target, targets, stackPreferences }
       : current);
   });
 
@@ -381,19 +383,28 @@ export default function ProjectPage() {
     });
   }
 
-  function selectProjectStack(target: Target) {
-    const current = currentProject();
-    const currentTargets = current.targets ?? [current.target];
-    const targets = currentTargets.includes(target) ? currentTargets : toggleTargetSelection(currentTargets, target);
-    return updateProject({ ...current, target, targets });
+  function syncBuildSettings(saved: Project) {
+    const { target, targets, stackPreferences } = saved;
+    setProject(previous => previous?.id === saved.id ? { ...previous, target, targets, stackPreferences } : previous);
+  }
+
+  function changePlatforms(target: Target, primary: boolean) {
+    if (!project) return;
+    const selected = project.targets ?? [project.target];
+    const next = primary && selected.includes(target) ? selected : toggleTargetSelection(selected, target);
+    const nextPrimary = primary ? target : next.includes(project.target) ? project.target : next[0] ?? project.target;
+    try {
+      syncBuildSettings(saveBuildSettings(id, {
+        platforms: { target: nextPrimary, targets: next }, previous: selectionVersion(project),
+      }));
+      setStatus("Project versions updated.");
+    } catch {
+      setStatus("Couldn’t save the platform selection. Check the project and retry.");
+    }
   }
 
   function changeTarget(target: Target) {
-    const current = currentProject();
-    const selected = toggleTargetSelection(current.targets ?? [current.target], target);
-    const nextPrimary = selected.includes(current.target) ? current.target : selected[0] ?? current.target;
-    const saved = updateProject({ ...current, target: nextPrimary, targets: selected });
-    setStatus(saved ? "Project versions updated." : "Project versions updated for this visit.");
+    changePlatforms(target, false);
   }
 
   function improvePlan() {
@@ -1132,7 +1143,7 @@ export default function ProjectPage() {
           return <li key={id}>
             <button type="button" className="project-platform-badge" data-platform={id}
               aria-pressed={id === primaryPlatform?.id} aria-description={description}
-              data-tooltip={description} data-tooltip-placement="bottom" onClick={() => selectProjectStack(id)}>
+              data-tooltip={description} data-tooltip-placement="bottom" onClick={() => changePlatforms(id, true)}>
               <Icon className="project-platform-icon" size={15} aria-hidden="true" />{isWeb ? "Web" : name}
             </button>
           </li>;
@@ -1401,7 +1412,7 @@ export default function ProjectPage() {
         canClear={workspace.turns.length > 0} onClear={clearConversation} onClose={() => setTool(undefined)} />
       : tool === "team" ? <ProjectTeam anchor={accessAnchor} onClose={() => setTool(undefined)} onShare={() => setTool("share")} />
       : isWorkspaceSettingsTool(tool) ? <ProjectWorkspaceSettings key={tool} initialPage={workspaceSettingsEntry(id)?.section ?? tool}
-        projectId={id} projectStack={{ target: primaryPlatform?.id, select: selectProjectStack }}
+        projectId={id} projectStack={{ id, onSaved: syncBuildSettings }}
         addKnowledge={tool === "knowledge" && startAddingSettingsItem} addSkill={tool === "skills" && startAddingSettingsItem}
         appearance={appearanceSettings} dialog={toolDialog} githubPanel={toolPanelProps}
         onBack={backFromWorkspaceSettings} onPageChange={rememberWorkspaceSettingsSection} />
