@@ -95,6 +95,10 @@ export default function ControlTooltips() {
     const element = tooltip.current;
     if (!element || !active?.control.isConnected) return;
     element.showPopover?.();
+    // Only the Build toolbar prefers labels underneath. Leave controls inside
+    // its menus and the separate project editor on their existing placement.
+    const toolbar = active.control.closest(".composer-menu-panel, .platform-options")
+      ? null : active.control.closest(".build-composer .composer-footer");
 
     function place() {
       const width = element.offsetWidth;
@@ -103,18 +107,44 @@ export default function ControlTooltips() {
       const dialog = active.control.closest("dialog")?.getBoundingClientRect();
       const gap = 7;
       const maxLeft = document.documentElement.clientWidth - width - gap;
-      const left = Math.max(gap, Math.min(anchor.left + (anchor.width - width) / 2, maxLeft));
-      const above = anchor.top - height - gap;
-      const below = anchor.bottom + gap;
-      const useBelow = above < gap || (active.control.dataset.tooltipPlacement === "bottom" && below + height <= window.innerHeight);
+      let left = Math.max(gap, Math.min(anchor.left + (anchor.width - width) / 2, maxLeft));
+      // The toolbar can wrap onto a second row on small screens.
+      const bounds = toolbar?.getBoundingClientRect() ?? anchor;
+      const above = bounds.top - height - gap;
+      const below = bounds.bottom + gap;
+      const fitsBelow = below + height <= window.innerHeight;
+      const useBelow = toolbar
+        ? fitsBelow
+        : above < gap || (active.control.dataset.tooltipPlacement === "bottom" && fitsBelow);
+      let hidden = anchor.bottom <= (dialog?.top ?? 0) || anchor.top >= (dialog?.bottom ?? window.innerHeight);
+
+      if (toolbar && !useBelow) {
+        // When the viewport forces a label above, keep the open menu readable.
+        const panel = toolbar.querySelector(".composer-menu[open] > :not(summary)")?.getBoundingClientRect();
+        if (panel && above < panel.bottom && above + height > panel.top && left < panel.right && left + width > panel.left) {
+          const [nearest] = [panel.left - gap - width, panel.right + gap]
+            .filter(x => x >= gap && x <= maxLeft)
+            .sort((a, b) => Math.abs(a - left) - Math.abs(b - left));
+          if (nearest === undefined) hidden = true;
+          else left = nearest;
+        }
+        if (above < gap) hidden = true;
+      }
       element.style.left = `${left}px`;
       element.style.top = `${useBelow ? below : above}px`;
-      element.style.visibility = anchor.bottom <= (dialog?.top ?? 0) || anchor.top >= (dialog?.bottom ?? window.innerHeight) ? "hidden" : "";
+      element.style.visibility = hidden ? "hidden" : "";
     }
 
     place();
+    const composer = toolbar?.closest(".build-composer");
+    let observer: ResizeObserver | undefined;
+    if (composer) {
+      observer = new ResizeObserver(place);
+      observer.observe(composer);
+    }
     window.addEventListener("scroll", place, true);
     return () => {
+      observer?.disconnect();
       window.removeEventListener("scroll", place, true);
       element.hidePopover?.();
     };
