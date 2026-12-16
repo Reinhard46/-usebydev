@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchesPrivacyAccount, privacyDefaults, readPrivacySnapshot, retentionOptions } from "../app/settings/privacy-data.ts";
+import { previewPrivacyChanges, queuePrivacyChange, matchesPrivacyAccount, privacyDefaults, readPrivacySnapshot, retentionOptions } from "../app/settings/privacy-data.ts";
 import { legacyProjectKey, newProjects, projectKeyFor, selectProjects } from "../app/build/project-storage.ts";
 
 test("Privacy reads and writes require the displayed account", () => {
@@ -44,4 +44,34 @@ test("Older projects need selection and restore never overwrites earlier work", 
   assert.deepEqual(newProjects(current, [...selected, ...selected]), [{ id: "b" }]);
   assert.equal(current[0].name, "Updated");
   assert.equal(old.length, 3);
+});
+
+test("Quick edits keep the in-flight request and only the latest waiting choice per field", () => {
+  const active = { field: "trainingOptOut", value: false };
+  const first = { field: "chatRetention", value: "30-days" };
+  const last = { field: "chatRetention", value: "90-days" };
+  const optInAgain = { field: "trainingOptOut", value: true };
+  const queue = [active, first, optInAgain];
+  const next = queuePrivacyChange(queue, last);
+  assert.deepEqual(next, [active, optInAgain, last]);
+  assert.deepEqual(queuePrivacyChange(next, active), [active, last]);
+  assert.deepEqual(queue, [active, first, optInAgain]);
+});
+
+test("Earlier save responses cannot reverse a newer selection or publish a profile link", () => {
+  const saved = { ...privacyDefaults, chatRetention: "30-days" };
+  const pending = [{ field: "chatRetention", value: "90-days" }, { field: "visibility", value: "public" }];
+  const preview = previewPrivacyChanges(saved, pending);
+  assert.equal(preview.chatRetention, "90-days");
+  assert.equal(preview.visibility, "public");
+  assert.equal(preview.profileId, null);
+  assert.equal(saved.chatRetention, "30-days");
+  assert.equal(previewPrivacyChanges(saved, []).visibility, "private");
+});
+
+test("A pending export cannot be duplicated by a repeated click", () => {
+  const request = { field: "export", downloading: false };
+  const queue = [request, { field: "snapshotRetention", value: "1-year" }];
+  assert.deepEqual(queuePrivacyChange(queue, request), queue);
+  assert.equal(previewPrivacyChanges(privacyDefaults, queue).exportRequestedAt, null);
 });

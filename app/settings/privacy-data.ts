@@ -44,3 +44,25 @@ export function readPrivacySnapshot(value: unknown, accountId: string): PrivacyS
   }
   return row as PrivacySnapshot;
 }
+
+export type PrivacyChange = {
+  [K in keyof PrivacyPreferences]: { field: K; value: PrivacyPreferences[K] }
+}[keyof PrivacyPreferences] | { field: "export"; downloading: boolean };
+
+// Only the first request is in flight. Replace any waiting edit to the same field.
+export function queuePrivacyChange(queue: PrivacyChange[], change: PrivacyChange): PrivacyChange[] {
+  const [active, ...waiting] = queue;
+  if (!active) return [change];
+  if (change.field === "export") return queue.some(({ field }) => field === "export") ? queue : [...queue, change];
+  const next = [active, ...waiting.filter(({ field }) => field !== change.field)];
+  if (active.field === change.field && active.value === change.value) return next;
+  return [...next, change];
+}
+
+export function previewPrivacyChanges(saved: PrivacySnapshot, queue: PrivacyChange[]): PrivacySnapshot {
+  const preview = { ...saved };
+  for (const change of queue) {
+    if (change.field !== "export") Object.assign(preview, { [change.field]: change.value });
+  }
+  return preview;
+}

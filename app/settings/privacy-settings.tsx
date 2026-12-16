@@ -9,8 +9,8 @@ import { downloadFile } from "../build/project-data";
 import type { Project } from "../build/project-data";
 import AppSelect from "../ui/app-select";
 import CookiePreferences from "./cookie-preferences";
-import { readPrivacySnapshot, privacyDefaults, retentionOptions } from "./privacy-data";
-import type { PrivacyPreferences, PrivacySnapshot } from "./privacy-data";
+import { previewPrivacyChanges, queuePrivacyChange, readPrivacySnapshot, privacyDefaults, retentionOptions } from "./privacy-data";
+import type { PrivacyChange, PrivacyPreferences, PrivacySnapshot } from "./privacy-data";
 import SettingSwitch from "./setting-switch";
 import "./privacy-settings.css";
 
@@ -32,7 +32,7 @@ async function privacyRequest(account: string, path: string, signal: AbortSignal
 }
 
 type Field = keyof PrivacyPreferences | "export";
-type Notice = { field: Field; text: string; failed?: boolean };
+type Notice = { text: string; failed?: boolean; checking?: boolean };
 
 function PrivacyCard({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return <section className="appearance-card privacy-card">
@@ -45,13 +45,13 @@ function PrivacyCard({ title, description, children }: { title: string; descript
 function AccountPrivacy({ account, onExpired }: { account?: string; onExpired: () => void }) {
   const [privacy, setPrivacy] = useState<PrivacySnapshot>();
   const [unavailable, setUnavailable] = useState(false);
-  const [pending, setPending] = useState<Field>();
-  const [notice, setNotice] = useState<Notice>();
+  const [pending, setPending] = useState<PrivacyChange[]>([]);
+  const [notices, setNotices] = useState<Partial<Record<Field, Notice>>>({});
   const active = useRef<AbortController | null>(null);
-  const writing = useRef(false);
+  const queue = useRef<PrivacyChange[]>([]);
 
   const refresh = useCallback(async () => {
-    if (!account || writing.current) return;
+    if (!account || queue.current.length) return;
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
@@ -60,7 +60,7 @@ function AccountPrivacy({ account, onExpired }: { account?: string; onExpired: (
       const data = await privacyRequest(account, "", controller.signal);
       if (controller.signal.aborted) return;
       setPrivacy(readPrivacySnapshot(data, account));
-      setNotice(undefined);
+      setNotices({});
     } catch (err) {
       if (controller.signal.aborted) return;
       setPrivacy(undefined);
@@ -81,65 +81,87 @@ function AccountPrivacy({ account, onExpired }: { account?: string; onExpired: (
     };
   }, [refresh]);
 
-  async function run(field: Field, value?: PrivacyPreferences[keyof PrivacyPreferences]) {
-    if (!account || !privacy || writing.current) return;
-    writing.current = true;
-    active.current?.abort();
-    const controller = new AbortController();
-    active.current = controller;
-    const signal = controller.signal;
+  function report(field: Field, text: string, failed = false) {
+    setNotices((previous) => ({ ...previous, [field]: { text, failed } }));
+  }
+
+  async function save(change: PrivacyChange, accountId: string, signal: AbortSignal) {
+    const { field } = change;
     const exporting = field === "export";
-    const downloading = exporting && !!privacy.exportRequestedAt;
-    setPending(field);
-    setNotice(undefined);
+    const downloading = exporting && change.downloading;
     try {
-      const body = exporting ? (downloading ? undefined : {}) : { [field]: value };
-      const data = await privacyRequest(account, exporting ? "/export" : "/preferences", signal, body);
+      const body = exporting ? (downloading ? undefined : {}) : { [field]: change.value };
+      const data = await privacyRequest(accountId, exporting ? "/export" : "/preferences", signal, body);
       if (signal.aborted) return;
       if (downloading) {
-        if (data?.account?.id !== account) throw new AccountChanged();
+        if (data?.account?.id !== accountId) throw new AccountChanged();
         downloadFile(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), "usebydev-account-data.json");
-        setNotice({ field, text: "Account export downloaded." });
+        report(field, "Account export downloaded.");
       } else {
-        const saved = readPrivacySnapshot(data, account);
-        if (field === "export" ? !saved.exportRequestedAt : saved[field] !== value) throw new Error();
+        const saved = readPrivacySnapshot(data, accountId);
+        if (exporting ? !saved.exportRequestedAt : saved[field] !== change.value) throw new Error();
         setPrivacy(saved);
-        setNotice({ field, text: exporting ? "Your account export is ready to download." : "Preference saved." });
+        report(field, exporting ? "Export ready." : "Preference saved.");
       }
     } catch (err) {
       if (signal.aborted) return;
-      if (err instanceof AccountChanged) return onExpired();
+      if (err instanceof AccountChanged) throw err;
       // The server may have saved a change even when its response was lost.
-      setNotice({ field, text: "Checking the saved setting…" });
-      try {
-        const data = await privacyRequest(account, "", signal);
-        if (signal.aborted) return;
-        const saved = readPrivacySnapshot(data, account);
-        setPrivacy(saved);
-        const confirmed = field === "export" ? !downloading && !!saved.exportRequestedAt : saved[field] === value;
-        setNotice({ field, failed: !confirmed, text: confirmed ? "Saved setting confirmed."
-          : downloading ? "Download failed. Try again."
-          : field === "visibility" && value === "public" ? "Could not make your profile public. Check that your email is verified."
-          : "Change not saved. Check your connection and try again." });
-      } catch (failure) {
-        if (signal.aborted) return;
-        setPrivacy(undefined);
-        if (failure instanceof AccountChanged) onExpired();
-        else setUnavailable(true);
+      setNotices((previous) => ({ ...previous, [field]: { text: "Checking saved value…", checking: true } }));
+      const data = await privacyRequest(accountId, "", signal);
+      if (signal.aborted) return;
+      const saved = readPrivacySnapshot(data, accountId);
+      setPrivacy(saved);
+      const confirmed = exporting ? !downloading && !!saved.exportRequestedAt : saved[field] === change.value;
+      report(field, confirmed ? "Saved setting confirmed."
+        : downloading ? "Download failed. Try again."
+        : field === "visibility" && change.value === "public" ? "Could not make your profile public. Check that your email is verified."
+        : "Change not saved. Check your connection and try again.", !confirmed);
+    }
+  }
+
+  function updateQueue(next: PrivacyChange[]) {
+    queue.current = next;
+    setPending(next);
+  }
+
+  async function run(change: PrivacyChange) {
+    if (!account || !privacy) return;
+    const busy = queue.current.length > 0;
+    updateQueue(queuePrivacyChange(queue.current, change));
+    setNotices((previous) => ({ ...previous, [change.field]: undefined }));
+    if (busy) return;
+
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    try {
+      while (queue.current.length) {
+        await save(queue.current[0], account, controller.signal);
+        if (controller.signal.aborted) return;
+        updateQueue(queue.current.slice(1));
       }
-    } finally {
-      writing.current = false;
-      if (!signal.aborted) setPending(undefined);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      updateQueue([]);
+      setPrivacy(undefined);
+      if (error instanceof AccountChanged) onExpired();
+      else setUnavailable(true);
     }
   }
 
   const signedIn = !!account;
-  const current = privacy ?? privacyDefaults;
-  const disabled = !privacy || !!pending;
+  const current = previewPrivacyChanges(privacy ?? privacyDefaults, pending);
+  const disabled = !privacy;
   function feedback(field: Field) {
-    const message = pending === field ? (notice?.text ?? (field === "export" ? "Preparing export…" : "Saving…"))
-      : notice?.field === field ? notice.text : "";
-    return message ? <p className="privacy-account-status" role={notice?.failed ? "alert" : "status"}>{message}</p> : null;
+    if (!signedIn) return null;
+    const waiting = pending.some((item) => item.field === field);
+    const notice = notices[field];
+    const failed = !waiting && notice?.failed;
+    const message = waiting && !notice?.checking
+      ? <span className="privacy-saving">{field === "export" ? "Preparing export…" : "Saving…"}</span>
+      : notice?.text;
+    return <p className="privacy-account-status privacy-save-status" role={failed ? "alert" : "status"}>{message}</p>;
   }
 
   if (signedIn && !privacy) return <>
@@ -162,21 +184,25 @@ function AccountPrivacy({ account, onExpired }: { account?: string; onExpired: (
         <div className="privacy-segments" role="group" aria-labelledby="privacy-visibility">
           {(["public", "private"] as const).map((visibility) => <button key={visibility} type="button"
             aria-pressed={current.visibility === visibility} disabled={disabled}
-            onClick={() => void run("visibility", visibility)}>{visibility === "public" ? "Public" : "Private"}</button>)}
+            onClick={() => void run({ field: "visibility", value: visibility })}>{visibility === "public" ? "Public" : "Private"}</button>)}
         </div>
       </div>
-      {!pending && current.visibility === "public" && current.profileId && <div className="privacy-links">
-        <Link href={`/people/${current.profileId}`} prefetch={false}>View your public profile</Link>
-        <Link href="/people">Search public profiles</Link>
+      {signedIn && <div className="privacy-visibility-footer">
+        <div className="privacy-links">
+          {privacy?.visibility === "public" && privacy.profileId && <>
+            <Link href={`/people/${privacy.profileId}`} prefetch={false} aria-label="View your public profile">View profile</Link>
+            <Link href="/people" aria-label="Search public profiles">Search</Link>
+          </>}
+        </div>
+        {feedback("visibility")}
       </div>}
-      {feedback("visibility")}
       {!signedIn && <p className="privacy-account-status"><Link href="/login?next=/settings/privacy">Sign in</Link> to manage your account preferences.</p>}
     </PrivacyCard>
 
     <PrivacyCard title="AI training & data use">
       <SettingSwitch label="Opt out of training" checked={current.trainingOptOut}
         description="This saves your preference. Ask Support how it applies to your data."
-        onChange={!disabled ? (checked) => void run("trainingOptOut", checked) : undefined} />
+        onChange={!disabled ? (checked) => void run({ field: "trainingOptOut", value: checked }) : undefined} />
       {feedback("trainingOptOut")}
       <p className="privacy-account-status"><Link href="/settings/support">Contact Support</Link> about training or deletion requests.</p>
     </PrivacyCard>
@@ -188,7 +214,7 @@ function AccountPrivacy({ account, onExpired }: { account?: string; onExpired: (
           <p id="privacy-chat-detail">Preferred retention period for prompts, responses, and attachments in your AI builder conversations.</p>
         </div>
         <AppSelect label="Chat history" value={current.chatRetention} options={retentionOptions}
-          onChange={(value) => void run("chatRetention", value)} disabled={disabled} describedBy="privacy-chat-detail" withinWorkspace />
+          onChange={(value) => void run({ field: "chatRetention", value })} disabled={disabled} describedBy="privacy-chat-detail" withinWorkspace />
       </div>
       {feedback("chatRetention")}
       <div className="privacy-row privacy-retention-row">
@@ -197,7 +223,7 @@ function AccountPrivacy({ account, onExpired }: { account?: string; onExpired: (
           <p id="privacy-snapshots-detail">Preferred retention period for project code snapshots used in the builder’s version history and rollback.</p>
         </div>
         <AppSelect label="Code snapshots" value={current.snapshotRetention} options={retentionOptions}
-          onChange={(value) => void run("snapshotRetention", value)} disabled={disabled} describedBy="privacy-snapshots-detail" withinWorkspace />
+          onChange={(value) => void run({ field: "snapshotRetention", value })} disabled={disabled} describedBy="privacy-snapshots-detail" withinWorkspace />
       </div>
       {feedback("snapshotRetention")}
     </PrivacyCard>
@@ -208,13 +234,13 @@ function AccountPrivacy({ account, onExpired }: { account?: string; onExpired: (
           <h3>Export account data</h3>
           <p>Request a JSON export of your account, settings, activity, and support conversations.</p>
         </div>
-        <button className="secondary" type="button" disabled={disabled}
-          onClick={() => void run("export")}>
+        <button className="secondary" type="button" disabled={disabled || pending.some(({ field }) => field === "export")}
+          onClick={() => void run({ field: "export", downloading: !!current.exportRequestedAt })}>
           {current.exportRequestedAt ? "Download export" : "Request export"}
         </button>
       </div>
-      <CookiePreferences />
       {feedback("export")}
+      <CookiePreferences />
     </PrivacyCard>
   </>;
 }

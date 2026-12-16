@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import NotificationSwitchToast from "./notification-switch-toast";
 import type { PreferenceConfirmation } from "./notification-switch-toast";
 import SettingSwitch from "./setting-switch";
@@ -43,26 +43,23 @@ export default function CookiePreferences() {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Partial<Choices>>({});
   const [saveStatus, setSaveStatus] = useState<"saved" | "rejected" | "failed">();
-  const [confirmations, setConfirmations] = useState<PreferenceConfirmation[]>([]);
+  const [confirmation, setConfirmation] = useState<PreferenceConfirmation>();
   const manage = useRef<HTMLButtonElement>(null);
-  const toastList = useRef<HTMLUListElement>(null);
   const nextConfirmation = useRef(0);
-  const latestConfirmationId = confirmations.at(-1)?.id;
   const dismissConfirmation = useCallback((id: number) => {
-    setConfirmations((items) => items.filter((item) => item.id !== id));
+    setConfirmation((item) => item?.id === id ? undefined : item);
   }, []);
-
-  useLayoutEffect(() => {
-    const list = toastList.current;
-    if (list && latestConfirmationId !== undefined) list.scrollTop = list.scrollHeight;
-  }, [latestConfirmationId]);
 
   useEffect(() => {
     setRecord(readRecord());
     setGpc((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true);
     setReady(true);
     function sync(event: StorageEvent) {
-      if (event.key === preferenceKey || event.key === null) setRecord(readRecord());
+      if (event.key === preferenceKey || event.key === null) {
+        setRecord(readRecord());
+        setSaveStatus(undefined);
+        setConfirmation(undefined);
+      }
     }
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
@@ -86,20 +83,19 @@ export default function CookiePreferences() {
 
   function close() {
     setOpen(false);
-    setConfirmations([]);
+    setConfirmation(undefined);
     manage.current?.focus();
   }
 
   function change({ key, label }: Category, checked: boolean, trigger: HTMLInputElement) {
     const marketingTurnedOff = key === "doNotShare" && checked && effective.marketing;
     setDraft({ ...draft, [key]: checked, ...(marketingTurnedOff ? { marketing: false } : {}) });
-    const confirmation = {
+    setConfirmation({
       id: ++nextConfirmation.current,
       label: key === "doNotShare" ? "Sale and sharing opt-out" : label,
       message: checked ? "Turned on" : "Turned off",
       trigger,
-    };
-    setConfirmations((items) => [...items, confirmation]);
+    });
     setSaveStatus(undefined);
   }
 
@@ -115,7 +111,7 @@ export default function CookiePreferences() {
     try {
       localStorage.setItem(preferenceKey, JSON.stringify(next));
       setRecord(next);
-      setConfirmations([]);
+      setConfirmation(undefined);
       setDraft({});
       setSaveStatus(optional === false ? "rejected" : "saved");
     } catch {
@@ -161,20 +157,22 @@ export default function CookiePreferences() {
           ? (checked, input) => change(category, checked, input)
           : undefined} />)}
       {gpc && <p>Your browser’s Global Privacy Control signal keeps the opt-out on and marketing off.</p>}
-      <p className="privacy-cookie-date">{dirty ? "You have unsaved changes." : savedDate}</p>
+      <p className="privacy-cookie-date">{savedDate}</p>
+      <p className="privacy-cookie-feedback" role={saveStatus === "failed" ? "alert" : "status"}>
+        {saveStatus === "failed" ? "This browser could not save your cookie preferences."
+          : dirty ? "You have unsaved changes."
+          : saveStatus === "rejected" ? "Non-essential cookies rejected."
+          : saveStatus === "saved" ? "Cookie preferences saved." : null}
+      </p>
       <div className="privacy-cookie-actions">
         <button className="secondary" type="button" disabled={!ready} onClick={() => save(false)}>Reject non-essential</button>
         <button className="secondary" type="button" disabled={!ready} onClick={() => save(true)}>Accept all</button>
         <button className="secondary" type="button" disabled={!ready} onClick={() => save()}>Save preferences</button>
       </div>
-      {saveStatus === "failed" && <p role="alert">This browser could not save your cookie preferences.</p>}
-      {saveStatus && saveStatus !== "failed" && <p role="status">
-        {saveStatus === "rejected" ? "Non-essential cookies rejected." : "Cookie preferences saved."}
-      </p>}
-      <ul ref={toastList} className="notification-switch-toasts privacy-cookie-toasts" aria-label="Cookie preference updates"
+      <ul className="notification-switch-toasts privacy-cookie-toasts" aria-label="Cookie preference updates"
         aria-live="polite" aria-relevant="additions">
-        {confirmations.map((confirmation) => <NotificationSwitchToast key={confirmation.id} confirmation={confirmation}
-          onDismiss={dismissConfirmation} autoDismiss={false} />)}
+        {confirmation && <NotificationSwitchToast key={confirmation.id} confirmation={confirmation}
+          onDismiss={dismissConfirmation} />}
       </ul>
     </section>
   </>;

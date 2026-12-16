@@ -148,3 +148,47 @@
   min-height: 1.65rem;
 }
 .privacy-settings :is(button, a, summary) { scroll-margin-block: 5rem; }
+
+/* Keep a line beside each setting for saving, success and retry feedback. */
+.privacy-settings .privacy-save-status {
+  min-block-size: 1.6em;
+  margin-top: .2rem;
+  font-size: .8125rem;
+  line-height: 1.6;
+}
+.privacy-settings .privacy-visibility-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .2rem .9rem;
+  min-block-size: 1.65rem;
+}
+.privacy-settings .privacy-visibility-footer :is(.privacy-links, .privacy-save-status) { margin: 0; }
+.privacy-settings .privacy-visibility-footer .privacy-links { min-block-size: 1.65rem; column-gap: .65rem; }
+.privacy-settings .privacy-retention-row { padding-bottom: 0; }
+.privacy-settings .privacy-save-status + .privacy-retention-row {
+  margin-top: .5rem;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 780px) {
+  .privacy-settings .privacy-visibility-footer { flex-direction: column; align-items: start; }
+}
+
+.privacy-settings .privacy-save-status .privacy-saving {
+  animation: privacy-save-delay .18s step-end;
+}
+@keyframes privacy-save-delay { from { opacity: 0; } to { opacity: 1; } }
+.privacy-settings .privacy-cookie-panel { container-type: inline-size; }
+.privacy-cookie-panel .privacy-cookie-date,
+.privacy-cookie-panel .privacy-cookie-feedback {
+  line-height: 1.6;
+  min-block-size: 1.6em;
+}
+@container (max-width: 32rem) {
+  .privacy-cookie-panel .privacy-cookie-date { min-block-size: 3.2em; }
+}
+@container (max-width: 20rem) {
+  .privacy-cookie-panel .privacy-cookie-date { min-block-size: 4.8em; }
+  .privacy-cookie-panel .privacy-cookie-feedback { min-block-size: 3.2em; }
+}
