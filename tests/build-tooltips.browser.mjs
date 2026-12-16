@@ -52,6 +52,16 @@ try {
     assert(rect.x >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height);
   }
 
+  async function nearMicrophone() {
+    const button = await mic.boundingBox();
+    const panel = await footer.locator(".mic-panel").boundingBox();
+    const gap = panel.y - button.y - button.height;
+    const { width, height } = page.viewportSize();
+    assert(gap >= 3 && gap <= 7);
+    assert(panel.x <= button.x && panel.x + panel.width >= button.x + button.width);
+    assert(panel.x >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= height);
+  }
+
   step = "toolbar labels";
   const attachments = footer.locator(".import-menu > summary");
   const mic = footer.locator(".mic-settings > summary");
@@ -83,7 +93,8 @@ try {
     await popup.waitFor();
     await frame();
     assert.equal((await popup.boundingBox()).height, Number(await popup.getAttribute("data-first-height")));
-    await belowComposer(popup);
+    if (control === mic) await nearMicrophone();
+    else await belowComposer(popup);
     await (control === plan ? platforms : plan).hover();
     await page.waitForTimeout(240);
     assert.equal(await tooltip.isVisible(), false);
@@ -104,7 +115,9 @@ try {
   await options.waitFor();
   await page.waitForFunction(() => {
     const menu = document.querySelector(".platform-options");
-    return menu.getBoundingClientRect().bottom <= window.innerHeight && menu.scrollHeight > menu.clientHeight;
+    // Wait until the menu has cleared the scroll container's bottom margin.
+    const bottom = menu.closest(".build").getBoundingClientRect().bottom;
+    return menu.getBoundingClientRect().bottom <= bottom - 5 && menu.scrollHeight > menu.clientHeight;
   });
   await belowComposer(options);
   await options.locator("label").last().scrollIntoViewIfNeeded();
@@ -127,6 +140,16 @@ try {
   await belowComposer(footer.locator(".plan-panel"));
   await page.keyboard.press("Escape");
   await tooltip.waitFor({ state: "hidden" });
+
+  step = "microphone settings";
+  await mic.focus();
+  await page.keyboard.press("Enter");
+  await footer.locator(".mic-panel").waitFor();
+  await frame();
+  await nearMicrophone();
+  await page.keyboard.press("Escape");
+  await footer.locator(".mic-panel").waitFor({ state: "hidden" });
+  assert(await mic.evaluate(el => document.activeElement === el));
   assert.equal(await input.inputValue(), "Sample draft");
   console.log("Build tooltip checks passed");
 } catch {
