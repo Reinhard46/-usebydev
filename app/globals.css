@@ -337,6 +337,22 @@ html[data-theme="light"] .composer { --smart-line: #8aa8be; --smart-stop: #aa302
 }
 /* Keep the microphone picker at the toolbar edge alongside its toggle. */
 .build-composer .mic-settings > .mic-panel { top: calc(100% + 4px); }
+.build-composer .mic-settings[open] > summary { position: relative; }
+.build-composer .mic-settings[open] > summary::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: calc(100% + 2px);
+  width: 8px;
+  height: 8px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--rail);
+  border-top-left-radius: 1px;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  pointer-events: none;
+}
 @container (max-width: 360px) {
   /* The draft toolbar spreads its buttons across the full row. */
   .build-composer:has(.draft-toggle) .plan-panel { right: 0; width: min(265px, 100%); }

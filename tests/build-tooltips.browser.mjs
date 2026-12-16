@@ -58,6 +58,11 @@ try {
     const gap = panel.y - button.y - button.height;
     const { width, height } = page.viewportSize();
     assert(gap >= 3 && gap <= 7);
+    const pointer = await mic.evaluate(el => {
+      const style = getComputedStyle(el, "::before");
+      return { center: parseFloat(style.left), visible: style.content !== "none", inert: style.pointerEvents === "none" };
+    });
+    assert(pointer.visible && pointer.inert && Math.abs(pointer.center - button.width / 2) <= 1);
     assert(panel.x <= button.x && panel.x + panel.width >= button.x + button.width);
     assert(panel.x >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= height);
   }
