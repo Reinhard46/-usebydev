@@ -4,8 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { playWorkspaceTone, readNotices, useNotificationIdentity, workspaceNoticeChange, writeNotices } from "../build/workspace-notices";
 import { loadPublishNotifications, publishNotificationsKey, setPublishNotification } from "../build/publish-notifications";
 import { historyKey, latestNotices, validNotices } from "./notification-history";
-import { notificationDefaults, notificationPreferences } from "./notification-preferences";
+import { notificationDefaults, notificationPreferences, patchBrowserPreferences, readBrowserPreferences } from "./notification-preferences";
 import type { NotificationPreferences, PreferenceKey, WorkspaceNotice } from "./notification-preferences";
+
+const browserPreferencesKey = "usebydev.notifications.preferences.browser";
+// Accessing window.localStorage itself can fail in a restricted browser.
+const browserStorage = {
+  getItem: (key: string) => window.localStorage.getItem(key),
+  setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
+};
 
 type PreferenceSnapshot = { scope: string; preferences: NotificationPreferences };
 type PreferenceChange = { scope: string; patch: Partial<NotificationPreferences> };
@@ -26,6 +33,8 @@ export function useWorkspaceNotifications() {
   const [feedback, setFeedback] = useState("");
   const [failure, setFailure] = useState("");
   const [loadingError, setLoadingError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const resumeRefresh = useRef<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const savedPreferences = useRef<PreferenceSnapshot | undefined>(undefined);
@@ -36,14 +45,16 @@ export function useWorkspaceNotifications() {
   const identity = useRef(scope);
   const hasQuietZone = useRef(false);
 
-  const ready = !!scope && snapshot?.scope === scope;
-  const preferences = ready ? snapshot.preferences : notificationDefaults;
+  const current = scope && snapshot?.scope === scope ? snapshot : undefined;
+  const ready = !!current && (!!userId || !loadingError);
+  const preferences = current?.preferences ?? notificationDefaults;
 
   useEffect(() => {
     identity.current = scope;
     hasQuietZone.current = false;
     savedPreferences.current = undefined;
     previousFeed.current = undefined;
+    setRetrying(false);
     setSnapshot(undefined);
     setFeed(undefined);
     setLoadingError(false);
@@ -59,9 +70,11 @@ export function useWorkspaceNotifications() {
         publish: loadPublishNotifications(owner),
       });
       if (!userId) {
-        const stored = readNotices<Partial<NotificationPreferences>>("preferences." + owner, {});
-        hasQuietZone.current = typeof stored.quietZone === "string";
-        const saved = { scope: owner, preferences: notificationPreferences(stored) };
+        const stored = readBrowserPreferences(browserStorage, browserPreferencesKey);
+        setLoadingError(!stored.ok);
+        if (!stored.ok) return;
+        hasQuietZone.current = typeof stored.record.quietZone === "string";
+        const saved = { scope: owner, preferences: stored.preferences };
         savedPreferences.current = saved;
         setSnapshot(showPendingPreferences(saved, pending.current));
       }
@@ -91,10 +104,11 @@ export function useWorkspaceNotifications() {
     let requested = false;
     async function refresh() {
       if (controller.signal.aborted || document.hidden) return;
-      if (reading) {
+      if (reading || pending.current.size) {
         requested = true;
         return;
       }
+      requested = false;
       reading = true;
       const readVersion = version.current;
       try {
@@ -105,41 +119,45 @@ export function useWorkspaceNotifications() {
         if (next?.accountId !== owner || !next.preferences || !Array.isArray(next.notices)) throw new Error();
         const saved = notificationPreferences(next.preferences);
         const notices = validNotices(next.notices);
-        if (readVersion !== version.current) return;
-        if (!pending.current.size) {
-          hasQuietZone.current = next.hasQuietZone === true;
-          const current = { scope: owner, preferences: saved };
-          savedPreferences.current = current;
-          setSnapshot(current);
-          try { writeNotices("preferences." + owner, saved); } catch { /* Server preferences are authoritative. */ }
-          const last = previousFeed.current;
-          const first = notices[0];
-          if (first && last?.scope === owner && !last.ids.has(first.id) && saved[first.topic]) {
-            playWorkspaceTone("sound", saved);
-          }
+        if (readVersion !== version.current || pending.current.size) {
+          requested = true;
+          return;
+        }
+        hasQuietZone.current = next.hasQuietZone === true;
+        const current = { scope: owner, preferences: saved };
+        savedPreferences.current = current;
+        setSnapshot(current);
+        try { writeNotices("preferences." + owner, saved); } catch { /* Server preferences are authoritative. */ }
+        const last = previousFeed.current;
+        const first = notices[0];
+        if (first && last?.scope === owner && !last.ids.has(first.id) && saved[first.topic]) {
+          playWorkspaceTone("sound", saved);
         }
         previousFeed.current = { scope: owner, ids: new Set(notices.map((notice) => notice.id)) };
         setFeed({ scope: owner, notices });
         setLoadingError(false);
       } catch {
-        if (!controller.signal.aborted) setLoadingError(true);
+        if (!controller.signal.aborted && readVersion === version.current) setLoadingError(true);
       } finally {
         reading = false;
-        if (requested) {
-          requested = false;
-          void refresh();
+        if (!controller.signal.aborted) {
+          setRetrying(false);
+          if (requested) void refresh();
         }
       }
     }
     function changed(event: StorageEvent) {
       if (event.key === "usebydev.notifications.refresh." + owner) void refresh();
     }
+    // A storage event may arrive while this tab is writing a different field.
+    resumeRefresh.current = () => { if (requested) void refresh(); };
     void refresh();
     const timer = window.setInterval(() => void refresh(), 30000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("storage", changed);
     return () => {
+      resumeRefresh.current = null;
       controller.abort();
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
@@ -152,9 +170,9 @@ export function useWorkspaceNotifications() {
     try { writeNotices("refresh." + owner, crypto.randomUUID()); } catch { /* Other tabs also poll. */ }
   }
 
-  async function save<Key extends PreferenceKey>(key: Key, value: NotificationPreferences[Key]) {
+  async function save<Key extends PreferenceKey>(key: Key, value: NotificationPreferences[Key], feedbackMode: "inline" | "page" = "page") {
     const saved = savedPreferences.current;
-    if (!scope || saved?.scope !== scope) return false;
+    if (!ready || !scope || saved?.scope !== scope) return false;
     const patch: Partial<NotificationPreferences> = { [key]: value };
     if (key === "quiet" && value && !hasQuietZone.current) patch.quietZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const change = { scope, patch };
@@ -171,23 +189,36 @@ export function useWorkspaceNotifications() {
       try {
         const confirmed = savedPreferences.current;
         if (identity.current !== scope || confirmed?.scope !== scope) return false;
-        if (userId) {
+        if (!userId) {
+          const commit = () => patchBrowserPreferences(browserStorage, browserPreferencesKey, patch);
+          const result = navigator.locks ? await navigator.locks.request(browserPreferencesKey, commit) : commit();
+          if (identity.current !== scope) return false;
+          if (!result.ok) {
+            setLoadingError(true);
+            return false;
+          }
+          savedPreferences.current = { scope, preferences: result.preferences };
+          hasQuietZone.current = typeof result.record.quietZone === "string";
+          setLoadingError(false);
+        } else {
           const response = await fetch("/api/auth/workspace-notifications/preferences", {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountId: userId, changes: patch }),
           });
           if (!response.ok || (await response.json()).status !== true) throw new Error();
           signalRefresh(userId);
+          if (identity.current !== scope) return false;
+          const updated = { ...confirmed.preferences, ...patch };
+          const cached = { ...updated, quietZone: patch.quietZone || (hasQuietZone.current ? updated.quietZone : undefined) };
+          try { writeNotices("preferences." + scope, cached); } catch { /* Server already confirmed the edit. */ }
+          if (patch.quietZone) hasQuietZone.current = true;
+          savedPreferences.current = { scope, preferences: updated };
         }
-        const updated = { ...confirmed.preferences, ...patch };
-        const cached = { ...updated, quietZone: patch.quietZone || (hasQuietZone.current ? updated.quietZone : undefined) };
-        try { writeNotices("preferences." + scope, cached); } catch (error) { if (!userId) throw error; }
-        if (identity.current !== scope) return false;
-        if (patch.quietZone) hasQuietZone.current = true;
-        savedPreferences.current = { scope, preferences: updated };
         if (typeof value !== "boolean") setFeedback("Notification preferences saved.");
         return true;
       } catch {
-        if (identity.current === scope) setFailure("This preference couldn’t be saved. Try again.");
+        if (feedbackMode === "page" && identity.current === scope && !Array.from(pending.current).some(
+          entry => entry !== change && entry.scope === scope && key in entry.patch
+        )) setFailure("This preference couldn’t be saved. Try again.");
         return false;
       } finally {
         version.current++;
@@ -197,6 +228,7 @@ export function useWorkspaceNotifications() {
           setSnapshot(showPendingPreferences(confirmed, pending.current));
         }
         setBusy(pending.current.size > 0);
+        if (!pending.current.size) resumeRefresh.current?.();
       }
     });
     return saveQueue.current;
@@ -245,13 +277,18 @@ export function useWorkspaceNotifications() {
     : [];
 
   return {
-    scope, preferences, notices, busy, feedback, failure, ready, save, dismiss, dismissPublish,
+    scope, preferences, notices, busy, feedback, failure, ready, hasSnapshot: !!current, save, dismiss, dismissPublish,
     publishAlerts: ready ? currentLocal?.publish ?? [] : [],
-    loadingError: !!session.error || (!!userId && loadingError),
+    loadingError: !!session.error || loadingError,
+    retrying,
     sessionError: !!session.error,
     retry: () => {
       if (session.error) void session.refetch();
-      else setRetry((value) => value + 1);
+      else if (!userId) window.dispatchEvent(new Event(workspaceNoticeChange));
+      else {
+        setRetrying(true);
+        setRetry((value) => value + 1);
+      }
     },
   };
 }

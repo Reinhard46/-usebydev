@@ -106,6 +106,7 @@ export default function RegionSettings() {
 
   const changeNumber = useRef(0);
   const recovery = useRef<HTMLButtonElement>(null);
+  const retryTarget = useRef<keyof WorkspaceRegion | null>(null);
   const pending = useRef(new Map<keyof WorkspaceRegion, AbortController>());
   const week = useMemo(() => now ? workspaceWeek(now, preferences) : "", [now, preferences]);
 
@@ -134,25 +135,62 @@ export default function RegionSettings() {
   }
 
   async function retry() {
-    const target = failed && failed !== "reset" ? failed.key : "locale";
+    retryTarget.current = failed && failed !== "reset" ? failed.key : "locale";
     if (issue === "damaged") await update("reset");
     else if (issue) {
       refresh();
       setFailed(undefined);
     } else if (failed) await update(failed);
-    requestAnimationFrame(() => {
-      if (recovery.current || document.activeElement !== document.body) return;
-      const selector = {
-        locale: "#region-language", timeZone: "#region-time-zone", currency: "#region-currency",
-        dateFormat: '.region-segments[dir="ltr"] [aria-pressed="true"]', weekStart: '.region-week [aria-pressed="true"]',
-      }[target];
-      document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
-    });
   }
 
   const disabled = !now || !!issue;
   const error = issue === "read" ? copy.readError
     : issue === "damaged" && failed !== "reset" ? copy.damaged : failed ? copy.error : "";
+
+  // Restore focus only after React has removed Retry. A frame can run before that commit.
+  useLayoutEffect(() => {
+    const target = retryTarget.current;
+    if (error || !target) return;
+    retryTarget.current = null;
+    if (document.activeElement !== document.body) return;
+    const selector = {
+      locale: "#region-language", timeZone: "#region-time-zone", currency: "#region-currency",
+      dateFormat: '.region-segments[dir="ltr"] [aria-pressed="true"]', weekStart: '.region-week [aria-pressed="true"]',
+    }[target];
+    document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  }, [error]);
+
+  // A sticky error must leave the field that failed and its neighbours usable.
+  // Measure before paint, so a wrapped message never moves the form or steals focus.
+  useLayoutEffect(() => {
+    const bar = recovery.current?.parentElement;
+    const page = bar?.closest("main");
+    if (!error || !bar || !page) return;
+
+    const positionError = () => {
+      bar.style.removeProperty("bottom");
+      const box = bar.getBoundingClientRect();
+      let bottom = box.bottom;
+      const controls = page.querySelectorAll(".region-card .app-select, .region-segments");
+      for (const control of Array.from(controls).reverse()) {
+        const rect = control.getBoundingClientRect();
+        if (rect.top < bottom + 4 && rect.bottom > bottom - box.height - 4 && rect.top > box.height + 8) {
+          bottom = rect.top - 8;
+        }
+      }
+      if (bottom < box.bottom) bar.style.bottom = `calc(.5rem + ${box.bottom - bottom}px)`;
+    };
+
+    positionError();
+    const observer = new ResizeObserver(positionError);
+    observer.observe(bar);
+    window.addEventListener("resize", positionError);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", positionError);
+      bar.style.removeProperty("bottom");
+    };
+  }, [error, failed]);
 
   return (
     <main lang={locale} dir={language === "ar" ? "rtl" : "ltr"} className="appearance-page settings-detail-page workspace-settings-page workspace-detail-page region-page" aria-labelledby="workspace-detail-title">

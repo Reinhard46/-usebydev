@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useAccountSession } from "../auth/client";
+import { projectAccess, type ProjectAccess } from "./project-access";
 import { projectStore } from "./project-data";
 import { projectKeyFor } from "./project-storage";
 
@@ -10,11 +11,15 @@ const ProjectContext = createContext<ReturnType<typeof projectStore> | null>(nul
 
 export default function ProjectScope({ children }: { children: ReactNode }) {
   const session = useAccountSession();
-  const userId = session.data?.user.id ?? null;
-  const waiting = session.isPending && !userId;
-  const store = useMemo(() => projectStore(session.error || waiting ? null : projectKeyFor(userId), userId),
-    [userId, session.error, waiting]);
-  if (waiting) return <p role="status">Checking your account…</p>;
+  const [previous, setPrevious] = useState<ProjectAccess>("checking");
+  const access = projectAccess(previous, session);
+  if (previous !== access) setPrevious(access);
+
+  // Keep the keyed boundary for failures, sign-out and identity changes.
+  const userId = access === "account" ? session.data!.user.id : null;
+  const key = access === "account" || access === "guest" ? projectKeyFor(userId) : null;
+  const store = useMemo(() => projectStore(key, userId), [key, userId]);
+  if (access === "checking") return <p role="status" data-page-reload-pending>Checking your account…</p>;
   return <ProjectContext.Provider value={store} key={store.projectStorageKey ?? "unavailable"}>
     {children}
   </ProjectContext.Provider>;

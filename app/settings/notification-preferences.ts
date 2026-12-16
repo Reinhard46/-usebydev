@@ -48,3 +48,31 @@ export function inQuietHours(preferences: NotificationPreferences, now = new Dat
   const { quietStart, quietEnd } = preferences;
   return quietStart < quietEnd ? time >= quietStart && time < quietEnd : time >= quietStart || time < quietEnd;
 }
+
+type BrowserPreferenceRead =
+  | { ok: true; record: Record<string, unknown>; preferences: NotificationPreferences }
+  | { ok: false };
+
+// A failed read must never seed a write with default preferences.
+export function readBrowserPreferences(storage: Pick<Storage, "getItem">, key: string): BrowserPreferenceRead {
+  try {
+    const raw = storage.getItem(key);
+    const record = raw === null ? {} : JSON.parse(raw);
+    if (!record || typeof record !== "object" || Array.isArray(record)) return { ok: false };
+    for (const [name, value] of Object.entries(record)) {
+      if (Object.hasOwn(notificationDefaults, name) && !validNotificationPreference(name, value)) return { ok: false };
+    }
+    return { ok: true, record, preferences: notificationPreferences(record) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export function patchBrowserPreferences(storage: Pick<Storage, "getItem" | "setItem">, key: string,
+  changes: Partial<NotificationPreferences>) {
+  const current = readBrowserPreferences(storage, key);
+  if (!current.ok) return current;
+  const record = { ...current.record, ...changes };
+  storage.setItem(key, JSON.stringify(record));
+  return { ok: true as const, record, preferences: { ...current.preferences, ...changes } };
+}

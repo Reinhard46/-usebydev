@@ -9,6 +9,7 @@ import { isDeploymentTarget, readDeploymentTarget } from "../settings/deployment
 import KnowledgeSettings from "../settings/knowledge/knowledge-settings";
 import { isSettingsPage, settingsPageLabels, settingsPageTitle } from "../settings/settings-pages";
 import type { SettingsPage } from "../settings/settings-pages";
+import type { SupportTopic } from "../settings/about-data";
 import { SettingsLink, SettingsNavigation, useSettingsNavigation } from "../settings/settings-navigation";
 import AdditionalWorkspaceSettings from "../settings/additional-workspace-settings";
 import SkillsSettings from "../settings/skills/skills-settings";
@@ -136,6 +137,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const [loadedProjects, setProjects] = useState<Project[]>();
   const [projectsUnreadable, setProjectsUnreadable] = useState(false);
   const [projectSettingsPage, setProjectSettingsPage] = useState(initialSettingsPage);
+  const [projectSupportTopic, setProjectSupportTopic] = useState<SupportTopic>();
   const routeSection = pathname.startsWith("/settings/") ? pathname.split("/")[2] : undefined;
   const settingsPage = onReturnToProject ? projectSettingsPage : isSettingsPage(routeSection) ? routeSection : undefined;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -340,20 +342,30 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     setMobileSidebar(false);
   }
 
-  function openSettingsPage(page: SettingsPage, followLink = false) {
+  function openSettingsPage(page: SettingsPage, followLink = false, topic?: SupportTopic) {
     setMobileSidebar(false);
     navigate(page, mobileSidebar, () => {
       if (onReturnToProject) {
         if (page === "source-control") refreshProjects();
+        setProjectSupportTopic(topic);
         setProjectSettingsPage(page);
         onSettingsPageChange?.(page);
       } else {
         const nextPath = `/settings/${page}`;
         const openedFromBuild = !settingsPage || window.history.state?.usebydevBuildSettings === true;
-        if (followLink && settingsPage === "connectors" && page === "source-control") {
-          window.history.pushState({ usebydevBuildSettings: true }, "", nextPath);
-        } else if (settingsPage) window.history.replaceState({ usebydevBuildSettings: openedFromBuild }, "", nextPath);
-        else window.history.pushState({ usebydevBuildSettings: true }, "", nextPath);
+        const billingLink = followLink && (
+          (settingsPage === "plans" && page === "billing") ||
+          (settingsPage === "billing" && page === "plans")
+        );
+        // Browser Back follows cross-links. Back to Build returns all the
+        // way to the original composer, even after following several links.
+        const fromBuild = openedFromBuild && settingsPage ? window.history.state?.buildSteps ?? 1 : 0;
+        const state = { usebydevBuildSettings: openedFromBuild, buildSteps: fromBuild };
+        if (!settingsPage || billingLink || (followLink && settingsPage === "about")) {
+          window.history.pushState({ ...state, buildSteps: fromBuild + 1, supportTopic: topic }, "", nextPath);
+        } else if (followLink && settingsPage === "connectors" && page === "source-control") {
+          window.history.pushState({ usebydevBuildSettings: true, buildSteps: fromBuild + 1 }, "", nextPath);
+        } else window.history.replaceState(state, "", nextPath);
         setPanel(null);
       }
     });
@@ -368,7 +380,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   function closeSettings() {
     showBuild();
-    if (window.history.state?.usebydevBuildSettings === true) window.history.back();
+    if (window.history.state?.usebydevBuildSettings === true) window.history.go(-(window.history.state.buildSteps || 1));
     else router.push(linkedProject ? `/projects/${encodeURIComponent(linkedProject.id)}` : "/build");
     requestAnimationFrame(() => (mobileLayout ? sidebarToggle.current : settingsButton.current)?.focus({ preventScroll: true }));
   }
@@ -738,6 +750,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             currentProjectId={settingsProjectId} onManageGitHub={onManageGitHub}
             projectsUnreadable={projectsUnreadable} retryProjects={refreshProjects}
             notificationSettings={notifications} notificationIds={publishNotifications} onDismissNotification={notifications.dismissPublish}
+            supportTopic={onReturnToProject ? projectSupportTopic :
+              settingsPage === "support" && typeof window !== "undefined" ? window.history.state?.supportTopic : undefined}
             onOpenSection={openSettingsPage} onProjectsChange={setProjects} />
           : <main className="build" aria-label="Build content" tabIndex={0}>
           <div className="build-entry">

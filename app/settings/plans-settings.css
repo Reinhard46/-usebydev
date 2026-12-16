@@ -59,7 +59,14 @@
   font-size: .84375rem;
   line-height: 1.55;
 }
-.pc-account button { padding: .6rem .875rem; gap: .7rem; font-weight: 600; }
+.pc-account > button { padding: .6rem .875rem; gap: .7rem; font-weight: 600; }
+.pc-description { display: grid; }
+.pc-description p { grid-area: 1 / 1; align-self: center; }
+.pc-description p[aria-hidden="true"] { visibility: hidden; }
+.pc-identity > div { min-width: 0; flex: 1; }
+.pc-identity h2 span { min-inline-size: 9ch; text-align: center; }
+.pc-description button { font-weight: 600; text-decoration: underline; min-height: 24px; }
+.pc-description button[aria-disabled="true"] { cursor: wait; }
 .pc-explore { justify-content: space-between; gap: 1rem; margin: 2rem 0 1.1rem; }
 .pc-modes { border: 1px solid var(--line); background: var(--inset); border-radius: 10px; padding: 3px; gap: 2px; }
 .pc-modes button {
@@ -105,7 +112,14 @@
   font-size: .8125rem;
   font-weight: 600;
 }
-.pc-matrix { overflow: hidden; }
+.pc-matrix thead {
+  position: sticky;
+  top: calc(var(--topbar-height, 66px) + var(--panel-gap));
+  z-index: 1;
+}
+.pc-matrix thead th:first-child { border-start-start-radius: 14px; }
+.pc-matrix thead th:last-child { border-start-end-radius: 14px; }
+.pc-credit-row span { display: none; }
 .pc-matrix table { width: 100%; font-size: .84375rem; table-layout: fixed; }
 .pc-matrix :is(th, td) { text-align: center; font-weight: 500; padding: .68rem .35rem; }
 .pc-matrix th:first-child { text-align: start; padding-inline-start: 1.25rem; width: 33%; }
@@ -146,18 +160,35 @@
   .pc-account { grid-template-columns: minmax(0,1fr); }
   .pc-credit { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem; justify-content: space-between; }
   .pc-credit p { margin: 0; }
-  .pc-account button { min-height: 44px; justify-content: center; }
+  .pc-account > button { min-height: 44px; justify-content: center; }
   .pc-matrix :is(th, td) { font-size: .75rem; padding-inline: .1rem; }
   .pc-matrix th:first-child { width: 34%; padding-inline: .5rem .1rem; }
 }
 @container plan-content (max-width: 27rem) {
-  .plans-page .pc-matrix { overflow: visible; }
   .pc-matrix :is(table, thead, tbody) { display: block; }
   .pc-matrix tr { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
-  .pc-matrix thead { position: sticky; top: calc(var(--topbar-height, 66px) + var(--panel-gap)); border-radius: 14px 14px 0 0; overflow: hidden; }
+  .pc-matrix thead { border-radius: 14px 14px 0 0; overflow: hidden; }
   .pc-matrix thead th:first-child { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
   .pc-matrix tbody th:first-child { width: 100%; grid-column: 1/-1; text-align: center; padding: .625rem .2rem .15rem; }
   .pc-matrix tbody td { padding: .15rem 0 .625rem; color: var(--pc-muted); }
+}
+/* Keep the value next to its plan name when four text columns cannot fit. */
+@container plan-content (max-width: 21rem) {
+  .pc-matrix .pc-credit-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pc-credit-row span { display: block; color: var(--text); font-weight: 650; }
+  .pc-credit-row td { overflow-wrap: anywhere; }
+}
+@container plan-content (max-width: 16rem) {
+  .pc-modes button svg, .pc-brand { display: none; }
+  .pc-account h2, .pc-explore h2 { flex-wrap: wrap; }
+  .pc-account, .pc-explore, .pc-info, .pc-faq summary, .pc-matrix th { overflow-wrap: anywhere; }
+  .pc-modes button { min-width: 0; }
+  .pc-account > button { padding-inline: .25rem; }
+}
+@container plan-content (max-width: 11rem) {
+  .pc-modes { flex-direction: column; align-items: stretch; }
+  .pc-matrix thead th { font-size: .65rem; }
+  .pc-info, .pc-account { padding: .65rem; }
 }
 @media (max-width: 540px) {
   .plans-page.workspace-detail-page.settings-detail-page { padding-inline: .85rem; }

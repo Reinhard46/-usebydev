@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import AboutSettings from "./about-settings";
+import { suggestedSubject, type SupportTopic } from "./about-data";
 import { AccountSessionsSettings } from "../auth/account-sessions";
 import { GitHubMark } from "../github/mark";
 import RegionSettings from "./region-settings";
@@ -66,7 +67,7 @@ function GitHubAvailability() {
   return <p className="connector-availability" role="status">{status}</p>;
 }
 
-export default function AdditionalWorkspaceSettings({ section, profile, projects, projectsUnreadable, retryProjects, currentProjectId, onManageGitHub, notificationSettings, notificationIds, onDismissNotification, onOpenSection, onProjectsChange }: {
+export default function AdditionalWorkspaceSettings({ section, profile, projects, projectsUnreadable, retryProjects, currentProjectId, onManageGitHub, notificationSettings, notificationIds, onDismissNotification, onOpenSection, supportTopic, onProjectsChange }: {
   section: AdditionalSection | "team";
   profile: WorkspaceProfileState;
   projects: Project[] | undefined;
@@ -77,7 +78,8 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
   notificationSettings: WorkspaceNotifications;
   notificationIds: string[];
   onDismissNotification: (id: string) => void;
-  onOpenSection: (page: SettingsPage, followLink?: boolean) => void;
+  onOpenSection: (page: SettingsPage, followLink?: boolean, topic?: SupportTopic) => void;
+  supportTopic?: SupportTopic;
   onProjectsChange: (projects: Project[]) => void;
 }) {
   if (section === "about") return <AboutSettings onOpenSection={onOpenSection} />;
@@ -98,7 +100,7 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
       case "notifications":
         return <NotificationSettings settings={notificationSettings} projects={projects} alertIds={notificationIds} onDismiss={onDismissNotification} />;
       case "support":
-        return <SupportSettings projects={projects} />;
+        return <SupportSettings projects={projects} initialSubject={suggestedSubject(supportTopic)} />;
       case "privacy":
         return <PrivacySettings projects={projects} onProjectsRestored={onProjectsChange} />;
       case "legal":
@@ -130,9 +132,10 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
       case "source-control":
         return <SourceControlSettings projects={projects} currentProjectId={currentProjectId} unreadable={projectsUnreadable} retry={retryProjects} />;
       case "billing":
-        return <BillingSettings projects={projects} notifications={notificationSettings} onOpenSection={onOpenSection} />;
+        return <BillingSettings projects={projects} unreadable={projectsUnreadable} retryProjects={retryProjects}
+          notifications={notificationSettings} onOpenSection={onOpenSection} />;
       case "plans":
-        return <PlansSettings onOpenBilling={() => onOpenSection("billing")} />;
+        return <PlansSettings onOpenBilling={() => onOpenSection("billing", true)} />;
     }
   }
 

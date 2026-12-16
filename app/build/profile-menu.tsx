@@ -22,7 +22,7 @@ export default function ProfileMenu({ profile: state, onOpen, onProfileSettings,
   const profile = state.current?.details ?? emptyProfile;
   const displayName = [profile.firstName, profile.lastName].filter(Boolean).join(" ");
   const handle = profile.username ? `@${profile.username}` : "";
-  const avatar = user && !displayName && !handle ? { ...profile, firstName: user.name } : profile;
+  const avatar = user && !displayName && !handle ? { ...profile, firstName: user.name ?? "" } : profile;
 
   useLayoutEffect(() => {
     if (!open) return;

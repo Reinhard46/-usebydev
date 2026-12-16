@@ -117,6 +117,7 @@ export default function NotificationSettings({ settings, projects, alertIds, onD
     data-page-reload-pending={(!ready && !settings.loadingError) || undefined}>
     {settings.loadingError && <div className="workspace-detail-actions notification-issue">
       <p role="alert">{settings.sessionError ? "We could not verify your account. Changes are paused."
+        : settings.scope === "browser" ? "Couldn’t read preferences in this browser. Changes are paused."
         : ready ? "Refresh failed. Notifications may be out of date." : "Account notifications could not be loaded."}</p>
       <button type="button" className="secondary" onClick={settings.retry}>Retry</button>
     </div>}

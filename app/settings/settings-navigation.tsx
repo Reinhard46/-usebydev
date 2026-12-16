@@ -35,7 +35,7 @@ export function useSettingsNavigation(page: SettingsPage | undefined) {
     const content = workspace.current?.querySelector(":scope > main");
     if (page && content) {
       const scroller = content.closest("dialog") ?? window;
-      scroller.scrollTo({ top: 0, behavior: "instant" });
+      if (!content.hasAttribute("data-restored-scroll")) scroller.scrollTo({ top: 0, behavior: "instant" });
       if (!ready.current) content.classList.add("settings-page-enter");
 
       const heading = content.querySelector("h1");

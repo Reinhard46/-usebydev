@@ -49,7 +49,7 @@ function TicketList({ tickets, asTeam = false, selected, disabled, onOpen }: {
 }
 
 type ReplyDraft = { text: string; requestId?: string };
-type DeskProps = { projects?: Project[]; account?: string; checking: boolean; block: () => void };
+type DeskProps = { initialSubject: string; projects?: Project[]; account?: string; checking: boolean; block: () => void };
 const threadPath = (ticket: SelectedTicket) => "/" + ticket.id + "?team=" + Number(ticket.asTeam);
 const ticketKey = (ticket: SelectedTicket) => (ticket.asTeam ? "team-" : "") + "ticket-" + ticket.id;
 
@@ -70,14 +70,15 @@ function RecoveryHelp() {
   </p>;
 }
 
-function SupportDesk({ projects, account, checking, block }: DeskProps) {
+function SupportDesk({ projects, account, checking, block, initialSubject }: DeskProps) {
   const signedIn = !!account;
   const request = useSupportRequest(account, block);
   const subjectId = useId();
   const projectFieldId = useId();
   const messageId = useId();
   const replyFieldId = useId();
-  const [subject, setSubject] = useState("");
+  const [suggestion] = useState(initialSubject);
+  const [subject, setSubject] = useState(suggestion);
   const [message, setMessage] = useState("");
   const [projectId, setProjectId] = useState("");
   const [selected, setSelected] = useState<SelectedTicket>();
@@ -123,7 +124,8 @@ function SupportDesk({ projects, account, checking, block }: DeskProps) {
   const key = selected ? ticketKey({ ...selected, asTeam }) : "";
   const reply = drafts[key]?.text ?? "";
   const signInPath = selected ? "/settings/support#ticket-" + selected.id : "/settings/support";
-  const dirty = !!(subject || message || Object.values(drafts).some(draft => draft.text));
+  const editedTicket = !!(message || (subject && subject !== suggestion));
+  const dirty = !!(editedTicket || Object.values(drafts).some(draft => draft.text));
   const retry = () => setRevision(value => value + 1);
 
   useEffect(() => {
@@ -336,7 +338,7 @@ function SupportDesk({ projects, account, checking, block }: DeskProps) {
           <button type="button" className="secondary" disabled={!!drafts[ticketKey(duplicate)]?.text} onClick={() => moveToReply(duplicate)}>Move edited message to reply</button>
           <button type="button" className="secondary" onClick={resetDraft}>Discard edits</button>
         </div>}
-        {(subject || message) && <p className="support-hint">Leaving Support clears unsent drafts.</p>}
+        {editedTicket && <p className="support-hint">Leaving Support clears unsent drafts.</p>}
       </form>
     </section>
 
@@ -481,7 +483,8 @@ function WorkspaceHelp({ ready = true }: { ready?: boolean }) {
   );
 }
 
-function SupportAccount({ projects, account, checking, failed, refetch }: {
+function SupportAccount({ projects, account, checking, failed, refetch, initialSubject }: {
+  initialSubject: string;
   projects?: Project[]; account?: string; checking: boolean; failed: boolean; refetch: () => Promise<unknown>;
 }) {
   const [blocked, setBlocked] = useState(false);
@@ -511,12 +514,12 @@ function SupportAccount({ projects, account, checking, failed, refetch }: {
     <ContactForm />
     <WorkspaceHelp />
   </div>;
-  return <SupportDesk projects={projects} account={account} checking={checking} block={block} />;
+  return <SupportDesk initialSubject={initialSubject} projects={projects} account={account} checking={checking} block={block} />;
 }
 
-export default function SupportSettings({ projects }: { projects?: Project[] }) {
+export default function SupportSettings({ projects, initialSubject = "" }: { projects?: Project[]; initialSubject?: string }) {
   const session = useAccountSession();
   const account = session.data?.user.id;
-  return <SupportAccount key={account ?? "guest"} projects={projects} account={account}
+  return <SupportAccount key={account ?? "guest"} initialSubject={initialSubject} projects={projects} account={account}
     checking={session.isPending && !account} failed={!!session.error} refetch={() => session.refetch()} />;
 }

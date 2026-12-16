@@ -55,3 +55,73 @@
   .billing-page .billing-rows { font-size: .8125rem; }
   .billing-page .billing-rows dt { gap: .3rem; }
 }
+
+.billing-usage-note { display: grid; align-items: center; }
+.billing-usage-note > * { grid-area: 1 / 1; }
+.billing-usage-note .billing-reserve { visibility: hidden; }
+.billing-usage-error, .billing-notice, .billing-alert-state {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: .8125rem;
+  color: var(--muted);
+}
+.billing-usage-error, .billing-notice { justify-content: space-between; }
+.billing-usage-note, .billing-notice { min-block-size: max(2rem, 32px); }
+.billing-page .billing-usage-note p, .billing-page .billing-notice p { margin: 0; }
+.billing-page .billing-link { min-block-size: 32px; flex: none; color: var(--text); }
+.billing-alert-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+.billing-alert-row + .billing-alert-row { border-top: 1px solid var(--line); }
+.billing-alert-row .setting-row, .billing-alert-state { grid-area: 1 / 1; }
+.billing-page .billing-alert-row .setting-row { padding-block: .7rem; }
+.billing-alert-state {
+  justify-self: end;
+  margin-inline-end: 3.5rem;
+  z-index: 1;
+}
+.billing-alert-row .setting-label { padding-inline-end: 7.5rem; }
+
+@media (max-width: 640px) {
+  .billing-notice, .billing-usage-note { min-block-size: 3.25rem; }
+}
+.billing-page .notification-card { container: billing-alerts / inline-size; }
+@container billing-alerts (max-width: 22rem) {
+  .billing-alert-row .setting-label { padding-inline-end: 5.75rem; }
+  .billing-alert-state {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    font-size: .75rem;
+    min-block-size: 44px;
+    margin-inline-end: 3.125rem;
+  }
+  .billing-alert-state .billing-link { min-block-size: 24px; }
+  .billing-notice { flex-wrap: wrap; gap: 0 .5rem; align-content: center; min-block-size: 3.75rem; }
+}
+
+/* Keep repeated rows aligned with whole-pixel scroll offsets. */
+@supports (line-height: round(nearest, 1em, 1px)) {
+  #billing-projects li { padding-top: round(nearest, .85rem, 1px); line-height: round(nearest, 1.5em, 1px); }
+  #billing-projects li p { line-height: round(nearest, 1.6em, 1px); }
+}
+
+@container billing-alerts (min-width: 22.01rem) and (max-width: 28rem) {
+  .billing-notice { min-block-size: 2.65rem; }
+}
+@container billing-alerts (max-width: 16.5rem) {
+  .billing-notice { min-block-size: calc(2.65rem + 32px); }
+  .billing-alert-row .setting-label { padding-inline-end: 0; }
+  .billing-page .billing-alert-row .setting-row { padding-block: .55rem 0; }
+  .billing-alert-state {
+    grid-area: 2 / 1;
+    flex-direction: row;
+    gap: .5rem;
+    justify-self: start;
+    margin-inline: 30px 0;
+    min-block-size: 30px;
+  }
+}

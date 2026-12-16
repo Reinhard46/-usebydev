@@ -62,14 +62,31 @@
   display: flex; align-items: center; justify-content: space-between;
   flex-wrap: wrap; gap: .6rem; margin-top: .4rem;
 }
-.ub-about-build code { margin-inline-start: .3rem; padding: .2rem .35rem; border-radius: 5px; background: var(--inset); }
+.ub-about-info { display: grid; flex: 1 1 12rem; min-width: 0; }
+.ub-about-info pre, .ub-about-info textarea {
+  grid-area: 1 / 1; min-width: 0; width: 100%; min-height: 0; margin: 0;
+  padding: .45rem .55rem; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--inset); color: var(--text); font: inherit; font-size: .82rem;
+  line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start;
+}
+.ub-about-info pre[aria-hidden="true"] { visibility: hidden; }
+.ub-about-info textarea {
+  height: 100%; resize: none; outline-offset: -2px;
+  scroll-margin-block: calc(var(--topbar-height, 66px) + 1rem) 1rem;
+}
+.ub-about-copy-status { color: var(--about-note); font-size: .8rem; padding-top: .35rem; }
+/* Measure the longest feedback in the same cell, even at large font sizes. */
+.ub-about-system [data-reserve] { display: grid; }
+.ub-about-system [data-reserve]::before {
+  content: attr(data-reserve); visibility: hidden; grid-area: 1 / 1;
+}
+.ub-about-system [data-reserve] > span { grid-area: 1 / 1; align-self: center; }
 .ub-about-platform dl > div {
   display: flex; flex-wrap: wrap; gap: .15rem .65rem; justify-content: space-between; align-items: center;
   min-height: 2.85rem; padding: .42rem 0;
 }
 .ub-about-platform dt { color: var(--about-note); }
 .ub-about-platform dd { font-weight: 550; margin-inline-start: auto; }
-.ub-about-platform code { font-size: .85rem; }
 .ub-about-platform a, .ub-about-tip button, .ub-about-toggle { color: var(--about-link); gap: .32rem; }
 .ub-about-channel {
   display: inline-flex; align-items: center; gap: .4rem;
@@ -77,9 +94,8 @@
   color: var(--about-link); border-radius: 6px; padding: .1rem .48rem; font-size: .765rem; font-weight: 600;
 }
 .ub-about-channel::before { content: ""; border-radius: 50%; width: 6px; height: 6px; background: currentColor; }
-.ub-about-copy { padding: .5rem 1rem; color: var(--text); border: 1px solid var(--line); background: var(--rail); }
-.ub-about-platform label { display: block; margin-top: .7rem; }
-.ub-about-platform textarea { display: block; width: 100%; font-size: .82rem; background: var(--inset); padding: .5rem; border-radius: 8px; }
+.ub-about-copy { width: min(100%, 12rem); padding: .5rem .6rem; color: var(--text); border: 1px solid var(--line); background: var(--rail); }
+.ub-about-copy[aria-disabled="true"] { cursor: progress; }
 .ub-about-card [aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
 .ub-about-reveal { display: grid; grid-template-rows: 1fr; opacity: 1; }
 .ub-about-reveal[inert] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }

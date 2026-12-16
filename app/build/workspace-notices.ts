@@ -1,4 +1,5 @@
 import { useAccountSession } from "../auth/client";
+import { useProjectStorage } from "./project-scope";
 import { historyKey, validNotices } from "../settings/notification-history";
 import { inQuietHours, notificationPreferences } from "../settings/notification-preferences";
 import type { NotificationPreferences, NoticeTopic, WorkspaceNotice } from "../settings/notification-preferences";
@@ -9,8 +10,11 @@ let audio: AudioContext | undefined;
 
 export function useNotificationIdentity() {
   const session = useAccountSession();
-  const userId = session.data?.user.id;
-  const scope = session.error || (session.isPending && !userId) ? undefined : userId ?? "browser";
+  // Use the same verified scope as the surrounding workspace. A background
+  // guest check must not temporarily clear the switches or their focus.
+  const store = useProjectStorage();
+  const userId = store.userId ?? undefined;
+  const scope = store.projectStorageKey ? userId ?? "browser" : undefined;
   return { scope, userId, session };
 }
 

@@ -1,34 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useAccountSession } from "../auth/client";
+import { useProjectStorage } from "../build/project-scope";
+import { comparisonRows, freeFeatures, planStatus, proposals } from "./plan-options";
+import { usePlanView } from "./use-plan-view";
 import { ArrowRight, Check, ChevronDown, Columns3, Minus, TableProperties, Zap } from "lucide-react";
 import { PlanArt } from "./plan-art";
 import "./plans-settings.css";
 
-// Proposed features for the design preview only. This list never grants access.
-const proposals = [
-  {
-    name: "Solo", kind: "solo", intro: "For developers building their own sites and apps.",
-    features: ["Custom domains", "Automatic cloud backups", "Private preview links"],
-    credits: "Individual",
-  },
-  {
-    name: "Studio", kind: "studio", intro: "For small teams working together on client projects.",
-    features: ["Shared project spaces", "Client feedback on previews", "Team permissions"],
-    credits: "Shared",
-  },
-  {
-    name: "Scale", kind: "scale", intro: "For organisations managing several teams and workspaces.",
-    features: ["Centralised billing", "Usage reports by team", "Single sign-on"],
-    credits: "By team",
-  },
-] as const;
-
 function PlanComparison() {
-  const rows = [
-    { name: "Drafts, previews and backups", from: 0 },
-    ...proposals.flatMap((plan, index) => plan.features.map(name => ({ name, from: index + 1 }))),
-  ];
   return <div className="pc-matrix">
     <table>
       <caption className="sr-only">Current Free plan and proposed plan features</caption>
@@ -36,15 +16,16 @@ function PlanComparison() {
         {proposals.map(plan => <th key={plan.kind} scope="col" data-tier={plan.kind}>{plan.name}</th>)}
       </tr></thead>
       <tbody>
-        {rows.map(({ name, from }) => <tr key={name}>
+        {comparisonRows.map(({ name, from }) => <tr key={name}>
           <th scope="row">{name}</th>
           {Array.from({ length: proposals.length + 1 }, (_, column) => <td key={column}>
             {column >= from ? <Check aria-hidden="true" size={16} /> : <Minus className="pc-minus" aria-hidden="true" size={14} />}
             <span className="sr-only">{column >= from ? "Included" : "Not included"}</span>
           </td>)}
         </tr>)}
-        <tr><th scope="row">Credit balance</th><td>None</td>
-          {proposals.map(plan => <td key={plan.kind}>{plan.kind === "solo" ? "Personal" : plan.credits}</td>)}
+        <tr className="pc-credit-row"><th scope="row">How credits work</th>
+          <td><span aria-hidden="true">Free</span>No credits required</td>
+          {proposals.map(plan => <td key={plan.kind}><span aria-hidden="true">{plan.name}</span>{plan.credits}</td>)}
         </tr>
       </tbody>
     </table>
@@ -52,21 +33,32 @@ function PlanComparison() {
 }
 
 export default function PlansSettings({ onOpenBilling }: { onOpenBilling: () => void }) {
-  const [compare, setCompare] = useState(false);
+  const { account, view, update } = usePlanView();
+  const { compare } = view;
+  const { projectStorageKey, userId } = useProjectStorage();
+  const session = useAccountSession();
+  const verified = !!projectStorageKey;
   return <>
-    <section className="pc-account" aria-labelledby="pc-plan">
+    <section ref={account} className="pc-account" aria-labelledby="pc-plan">
       <div className="pc-identity">
         <span className="pc-brand" aria-hidden="true" />
         <div>
-          <h2 id="pc-plan">Free plan <span>Active</span></h2>
-          <p>Drafts, build plans, previews and backups</p>
+          <h2 id="pc-plan" tabIndex={-1}>Free plan <span>{planStatus(verified, !!userId)}</span></h2>
+          <div className="pc-description">
+            <p aria-hidden={!verified}>{freeFeatures}</p>
+            <p aria-hidden={verified} role="status">
+              {session.isRefetching ? "Checking account…" : "Account unavailable."}{" "}
+              <button type="button" data-pc-focus="retry" disabled={verified} aria-disabled={session.isRefetching}
+                onClick={() => { if (!session.isRefetching) void session.refetch(); }}>Retry</button>
+            </p>
+          </div>
         </div>
       </div>
       <div className="pc-credit">
         <h2><Zap size={16} aria-hidden="true" />Build credits</h2>
         <p>No credits required</p>
       </div>
-      <button type="button" className="secondary" onClick={onOpenBilling}>Billing &amp; Usage <ArrowRight size={15} aria-hidden="true" /></button>
+      <button type="button" className="secondary" data-pc-focus="billing" onClick={onOpenBilling}>Billing &amp; Usage <ArrowRight size={15} aria-hidden="true" /></button>
     </section>
 
     <section aria-labelledby="pc-explore">
@@ -76,10 +68,10 @@ export default function PlansSettings({ onOpenBilling }: { onOpenBilling: () => 
           <p>Only the Free plan is available today. We’re still deciding on features and pricing.</p>
         </div>
         <div className="pc-modes" role="group" aria-label="Plan view">
-          <button type="button" aria-pressed={!compare} aria-controls="pc-options" onClick={() => setCompare(false)}>
+          <button type="button" aria-pressed={!compare} aria-controls="pc-options" data-pc-focus="overview" onClick={() => update({ compare: false })}>
             <Columns3 size={15} aria-hidden="true" />Overview
           </button>
-          <button type="button" aria-pressed={compare} aria-controls="pc-options" onClick={() => setCompare(true)}>
+          <button type="button" aria-pressed={compare} aria-controls="pc-options" data-pc-focus="compare" onClick={() => update({ compare: true })}>
             <TableProperties size={15} aria-hidden="true" />Compare
           </button>
         </div>
@@ -101,12 +93,12 @@ export default function PlansSettings({ onOpenBilling }: { onOpenBilling: () => 
     </section>
 
     <section className="pc-faq" aria-label="Credits and pricing questions">
-      <details>
-        <summary>How would build credits work?<ChevronDown aria-hidden="true" size={16} /></summary>
+      <details open={view.credits}>
+        <summary data-pc-focus="credits" onClick={event => { event.preventDefault(); update({ credits: !view.credits }); }}>How would build credits work?<ChevronDown aria-hidden="true" size={16} /></summary>
         <p>One option is to use credits for AI-assisted builds. Solo would have a personal balance, Studio would share a balance, and Scale would let each team manage its own. The Free plan currently uses no credits.</p>
       </details>
-      <details>
-        <summary>Will I be charged if pricing changes?<ChevronDown aria-hidden="true" size={16} /></summary>
+      <details open={view.pricing}>
+        <summary data-pc-focus="pricing" onClick={event => { event.preventDefault(); update({ pricing: !view.pricing }); }}>Will I be charged if pricing changes?<ChevronDown aria-hidden="true" size={16} /></summary>
         <p>There’s no payment scheduled on Free. If paid plans become available, you’ll see the price and what’s included before deciding whether to upgrade.</p>
       </details>
     </section>
