@@ -217,7 +217,7 @@ export default function ProjectPage() {
   useEffect(() => {
     const stored = loadProjects();
     const openedProject = stored.projects.find((project) => project.id === id);
-    setProject(openedProject && ensureProjectWorkspace(openedProject));
+    setProject(openedProject && ensureProjectWorkspace(openedProject, undefined, undefined, projectStorageKey));
     setSmartOpen(false);
     setReadingTurn(undefined);
     setPreviewReviewMode(false);
@@ -340,8 +340,8 @@ export default function ProjectPage() {
   const pendingPlan = Boolean(latest && (latest.brief !== workspace.plan.brief || latest.question !== workspace.plan.question || latest.revision !== workspace.plan.revision));
   const latestPreviewChange = workspace.turns.findLast((turn) => !isPlanTurn(turn) && turn.previewChanged);
 
-  function updateProject(updated: Project) {
-    const saved = saveProject(updated);
+  function updateProject(updated: Project, changeMemory = false) {
+    const saved = saveProject(updated, { changeMemory });
     setProject((previous) => {
       if (previous?.id !== updated.id || !sameWebsiteFiles(previous.websiteCode, updated.websiteCode)) return updated;
       // The preview builds a new document whenever the website file array changes.
@@ -374,7 +374,7 @@ export default function ProjectPage() {
   }
 
   function draftTurn(current: WorkspaceProject, question: string, brief: string, revision = 0) {
-    const notes = activeKnowledgeNotes(current.knowledge);
+    const notes = activeKnowledgeNotes(projectStorageKey, current.knowledge);
     return makeDemoTurn(question, brief, projectPlatforms(current).map(({ name }) => name), current.planMode === "quick", {
       revision, notes, skillInstructions: activeSkillInstructions(current.skills),
       deploymentTarget: current.deploymentTarget, stackPreferences: current.stackPreferences,
@@ -1074,7 +1074,7 @@ export default function ProjectPage() {
 
   function editKnowledge(change: (current: Knowledge) => Knowledge) {
     const current = currentProject();
-    return updateProject({ ...current, knowledge: change(current.knowledge ?? emptyKnowledge) });
+    return updateProject({ ...current, knowledge: change(current.knowledge ?? emptyKnowledge) }, true);
   }
 
   function clearConversation() {

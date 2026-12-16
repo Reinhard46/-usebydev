@@ -67,8 +67,6 @@ const settingsIcons = {
   "source-control": GitBranch, region: Globe2, billing: CreditCard, plans: Zap, about: Info,
 };
 const settingsPages = (Object.keys(settingsPageLabels) as SettingsPage[]).map((id) => ({ id, label: settingsPageLabels[id], icon: settingsIcons[id] }));
-const unsavedBriefKey = "usebydev.unsaved-brief.v1";
-const demoChatKey = "usebydev.demo-chat.v1";
 type DraftContext = { index: number; kind: "follow" } | { index: number; kind: "restore"; previous: string };
 type SavedDraft = {
   turns: ChatTurn[];
@@ -110,6 +108,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   addSkill?: boolean;
 }) {
   const { loadProjects, saveProject, projectStorageKey } = useProjectStorage();
+  // Plan text can contain private workspace notes, including in closed drafts.
+  const demoChatKey = projectStorageKey && "usebydev.demo-chat.v2." + projectStorageKey;
+  const unsavedBriefKey = projectStorageKey && "usebydev.unsaved-brief.v2." + projectStorageKey;
   const router = useRouter();
   const pathname = usePathname();
   const [selectedTargets, setSelectedTargets] = useState<Target[]>([]);
@@ -198,13 +199,13 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(unsavedBriefKey);
+      const saved = unsavedBriefKey && localStorage.getItem(unsavedBriefKey);
       if (saved) setPrompt((current) => current || saved.slice(0, 4000));
     } catch {
       // The composer remains editable when browser storage is unavailable.
     }
     try {
-      const saved = sessionStorage.getItem(demoChatKey);
+      const saved = demoChatKey && sessionStorage.getItem(demoChatKey);
       if (saved) {
         const chat: BuildChat = JSON.parse(saved);
         if (Array.isArray(chat.closedDrafts)) {
@@ -232,7 +233,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }, []);
 
   useLayoutEffect(() => {
-    if (!briefRestored) return;
+    if (!briefRestored || !unsavedBriefKey) return;
     try {
       if (visibleBrief) localStorage.setItem(unsavedBriefKey, visibleBrief);
       else localStorage.removeItem(unsavedBriefKey);
@@ -242,7 +243,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }, [briefRestored, visibleBrief]);
 
   useLayoutEffect(() => {
-    if (!briefRestored) return;
+    if (!briefRestored || !demoChatKey) return;
     try {
       // Keep reference photos in memory, out of the tab's limited text storage.
       const chat: BuildChat = {
@@ -447,7 +448,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       ...(briefImages.length && { images: briefImages }),
       ...(planMode && { planMode }),
     };
-    const saved = saveProject(ensureProjectWorkspace(project, plan, plan ? chatTurns : undefined));
+    const saved = saveProject(ensureProjectWorkspace(project, plan, plan ? chatTurns : undefined, projectStorageKey));
     setError(saved.persisted ? "" : "Browser storage is unavailable. This project will last until you reload.");
     if (saved.persisted) {
       setPrompt("");
@@ -515,7 +516,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     const names = targets.filter(({ id }) => platforms.includes(id)).map(({ name }) => name);
     const deploymentTarget = platforms.includes("web") ? loadDeploymentTarget() : undefined;
     return makeDemoTurn(question, brief, names, mode === "quick", {
-      revision, deploymentTarget, stackPreferences: loadStackPreferences(), notes: activeKnowledgeNotes(),
+      revision, deploymentTarget, stackPreferences: loadStackPreferences(), notes: activeKnowledgeNotes(projectStorageKey),
     });
   }
 

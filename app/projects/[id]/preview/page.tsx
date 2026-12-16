@@ -13,7 +13,7 @@ import { websiteFavicon } from "../../website-favicon";
 import "../project.css";
 
 export default function WebsitePreviewPage() {
-  const { loadProjects } = useProjectStorage();
+  const { loadProjects, projectStorageKey } = useProjectStorage();
   const { id } = useParams<{ id: string }>();
   const [result, setResult] = useState<{ id: string; project?: WorkspaceProject }>();
   const project = result?.id === id ? result.project : undefined;
@@ -21,7 +21,7 @@ export default function WebsitePreviewPage() {
   useEffect(() => {
     const { projects } = loadProjects();
     const project = projects.find((entry) => entry.id === id);
-    setResult({ id, project: project && ensureProjectWorkspace(project) });
+    setResult({ id, project: project && ensureProjectWorkspace(project, undefined, undefined, projectStorageKey) });
     document.title = project ? `${project.name} · Website preview` : "Website preview · usebydev.com";
   }, [id]);
 

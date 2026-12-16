@@ -68,7 +68,7 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
   const activeTargets = project.targets ?? [project.target];
   const currentVersions = versions.filter(({ id }) => activeTargets.includes(id));
   const availableVersions = versions.filter(({ id }) => !activeTargets.includes(id));
-  const noteCount = project.knowledge?.notes.length ?? 0;
+  const noteCount = project.knowledge?.notes?.length ?? 0;
   const knowledgeStatus = project.knowledge?.enabled ? "Enabled notes are used in new build plans." : "Project memory is off.";
 
   useEffect(() => {

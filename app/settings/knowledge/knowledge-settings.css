@@ -22,7 +22,45 @@
 }
 .knowledge-notes-heading h2 { margin: 0; }
 .knowledge-note-controls[hidden] { display: none; }
-.knowledge-feedback:empty { position: absolute; margin: 0; }
+.knowledge-hint, .knowledge-note-actions small { font-size: .78rem; color: var(--muted); }
+.knowledge-hint { margin: 0; }
+.knowledge-notes-heading button:disabled { opacity: .55; cursor: default; }
+.knowledge-notes, .knowledge-note-list, .knowledge-note-form, .knowledge-note-controls .setting-row,
+.knowledge-note-controls .setting-label, .knowledge-form-footer .knowledge-note-actions, .knowledge-note-actions button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.knowledge-notes, .knowledge-note-list, .knowledge-note-form { grid-template-columns: minmax(0, 1fr); }
+.knowledge-note-controls .setting-row { flex: 1 1 12rem; }
+.knowledge-note-controls .knowledge-note-actions { margin-inline-start: auto; }
+.knowledge-note-controls .setting-label, .knowledge-conflict p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.knowledge-scope { max-width: 100%; }
+.knowledge-scope .settings-detail-select { max-width: 100%; }
+.knowledge-scope .app-select { max-width: 100%; }
+.knowledge-note-actions .secondary, .knowledge-form-footer .secondary { white-space: normal; height: auto; }
+.knowledge-status {
+  min-height: 2.25rem;
+  display: flex;
+  gap: .45rem;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: .75rem;
+  line-height: 1.3;
+}
+.knowledge-status .knowledge-feedback { margin: 0; overflow-wrap: anywhere; }
+.knowledge-status .secondary { flex-shrink: 0; }
+.knowledge-note > .knowledge-status { min-height: 1.5rem; }
+.knowledge-note > .knowledge-status .secondary { min-height: 24px; height: auto; padding: 2px 8px; }
+.knowledge-recovery, .knowledge-conflict { overflow-wrap: anywhere; }
+.knowledge-recovery button { margin: .45rem .4rem 0 0; }
+.knowledge-note, .knowledge-add-card { container-type: inline-size; }
+@container (max-width: 24rem) {
+  .knowledge-scope { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+  .knowledge-scope .settings-detail-select, .knowledge-scope .app-select { width: 100%; }
+  .knowledge-status { min-height: 3rem; }
+}
+
 .knowledge-note-list { margin: 0; padding: 0; list-style: none; }
 .knowledge-note {
   min-width: 0;

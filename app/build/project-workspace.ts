@@ -5,7 +5,7 @@ import { createCheckpoint, projectPlatforms } from "./project-data";
 import type { Project, WorkspaceProject } from "./project-data";
 import { activeSkillInstructions } from "./project-skills";
 
-export function ensureProjectWorkspace(project: Project, plan?: DemoTurn, turns?: ChatTurn[]): WorkspaceProject {
+export function ensureProjectWorkspace(project: Project, plan?: DemoTurn, turns?: ChatTurn[], scope: string | null = null): WorkspaceProject {
   if (project.workspace) return { ...project, workspace: project.workspace };
 
   const initialPlan = plan ?? makeDemoTurn(
@@ -16,7 +16,7 @@ export function ensureProjectWorkspace(project: Project, plan?: DemoTurn, turns?
     {
       deploymentTarget: project.deploymentTarget,
       stackPreferences: project.stackPreferences,
-      notes: activeKnowledgeNotes(project.knowledge),
+      notes: activeKnowledgeNotes(scope, project.knowledge),
       skillInstructions: activeSkillInstructions(project.skills),
     },
   );
