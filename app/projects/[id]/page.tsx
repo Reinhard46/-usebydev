@@ -16,6 +16,7 @@ import MicrophoneControls from "../../build/microphone-controls";
 import { activeKnowledgeNotes, emptyKnowledge } from "../../build/knowledge";
 import type { ProjectKnowledge as Knowledge } from "../../build/knowledge";
 import { useProjectStorage } from "../../build/project-scope";
+import { projectDeployment } from "../../settings/deployment/preferences";
 import { selectionVersion } from "../../settings/stacks/platforms";
 import { repositoryChanged } from "../../github/repository-url";
 import { createCheckpoint, planOptions, projectPlatforms, targets, toggleTargetSelection, workspaceSteps } from "../../build/project-data";
@@ -180,12 +181,13 @@ export default function ProjectPage() {
   const refreshProjectSettings = useEffectEvent(() => {
     const saved = loadProjects().projects.find((entry) => entry.id === id);
     if (!saved) return;
-    const { knowledge, skills, planMode, repository, target, targets, stackPreferences } = saved;
+    const { knowledge, skills, planMode, repository, target, targets, stackPreferences, deploymentTarget } = saved;
     setProject((current) => current?.id === id && (current.planMode !== planMode || current.repository !== repository
+      || current.deploymentTarget !== deploymentTarget
       || JSON.stringify(current.stackPreferences) !== JSON.stringify(stackPreferences)
       || current.target !== target || current.targets?.join() !== targets?.join()
       || JSON.stringify(current.knowledge) !== JSON.stringify(knowledge) || JSON.stringify(current.skills) !== JSON.stringify(skills))
-      ? { ...current, knowledge, skills, planMode, repository, target, targets, stackPreferences }
+      ? { ...current, knowledge, skills, planMode, repository, target, targets, stackPreferences, deploymentTarget }
       : current);
   });
 
@@ -385,13 +387,13 @@ export default function ProjectPage() {
     const notes = activeKnowledgeNotes(projectStorageKey, current.knowledge);
     return makeDemoTurn(question, brief, projectPlatforms(current).map(({ name }) => name), current.planMode === "quick", {
       revision, notes, skillInstructions: activeSkillInstructions(current.skills),
-      deploymentTarget: current.deploymentTarget, stackPreferences: current.stackPreferences,
+      deploymentTarget: projectDeployment(current, projectStorageKey), stackPreferences: current.stackPreferences,
     });
   }
 
   function syncBuildSettings(saved: Project) {
-    const { target, targets, stackPreferences } = saved;
-    setProject(previous => previous?.id === saved.id ? { ...previous, target, targets, stackPreferences } : previous);
+    const { target, targets, stackPreferences, deploymentTarget } = saved;
+    setProject(previous => previous?.id === saved.id ? { ...previous, target, targets, stackPreferences, deploymentTarget } : previous);
   }
 
   function changePlatforms(target: Target, primary: boolean) {

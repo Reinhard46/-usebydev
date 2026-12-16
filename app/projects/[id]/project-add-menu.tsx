@@ -253,7 +253,7 @@ export default function ProjectAddMenu({ project, importing, dictating, onImport
           <span>Knowledge</span><ChevronRight size={15} aria-hidden="true" />
         </button>
         <Row icon={<Layers3 />} label={settingsPageLabels.stacks} detail="Platform presets and preferences" opensDialog onClick={() => openTool("stacks")} />
-        <Row icon={<Rocket />} label="Deploy" detail="Deployment settings" onClick={() => openTool("deployment")} />
+        <Row icon={<Rocket />} label="Deploy" detail="Deployment settings" opensDialog onClick={() => openTool("deployment")} />
       </div>
       <div className="project-add-group">
         <Row icon={<SlidersHorizontal />} label="Settings" onClick={() => openTool("settings")} />

@@ -1,0 +1,25 @@
+.deployment-page .deployment-project {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  min-height: 1.6em;
+}
+.deployment-page .deployment-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-top: .4rem;
+  min-height: 2.5rem;
+}
+.deployment-page .settings-detail-feedback {
+  font-size: .8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.deployment-page .deployment-result button {
+  flex-shrink: 0;
+  min-height: 34px;
+}
+@media (max-width: 520px) {
+  .deployment-page .deployment-result { min-height: 3.6rem; }
+}

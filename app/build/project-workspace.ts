@@ -1,3 +1,4 @@
+import { projectDeployment } from "../settings/deployment/preferences";
 import { makeDemoTurn } from "./demo-chat";
 import type { ChatTurn, DemoTurn } from "./demo-chat";
 import { activeKnowledgeNotes } from "./knowledge";
@@ -14,7 +15,7 @@ export function ensureProjectWorkspace(project: Project, plan?: DemoTurn, turns?
     projectPlatforms(project).map(({ name }) => name),
     project.planMode === "quick",
     {
-      deploymentTarget: project.deploymentTarget,
+      deploymentTarget: projectDeployment(project, scope),
       stackPreferences: project.stackPreferences,
       notes: activeKnowledgeNotes(scope, project.knowledge),
       skillInstructions: activeSkillInstructions(project.skills),

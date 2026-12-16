@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUp, Check, ChevronDown, Copy, Eye, ListChecks, LoaderCircle, MessageSquarePlus, RotateCcw, Sparkles } from "lucide-react";
 import { DraftMessage, useDraftReader, type DraftActions } from "./draft-message";
 import { findBriefQuestions, getBriefType } from "./brief-checklist";
-import { deploymentTargets } from "../settings/deployment/preferences";
+import { deploymentTargets, isDeploymentTarget } from "../settings/deployment/preferences";
 import type { DeploymentTarget } from "../settings/deployment/preferences";
 import { planDefaults, isStackPreferences } from "../settings/stacks/preferences";
 import type { StackPreferences } from "../settings/stacks/preferences";
@@ -94,7 +94,13 @@ export function makeDemoTurn(question: string, brief: string, platforms: string[
   }
   const firstVersion = sections[0];
   if (platforms.length) firstVersion.items.push(`Target platforms: ${platforms.join(", ")}.`);
-  if (deploymentTarget) sections.push({ title: "Deployment", items: [`Preferred target: ${deploymentTargets[deploymentTarget]}.`] });
+  const website = platforms.includes("Website");
+  if (!website || !isDeploymentTarget(deploymentTarget)) deploymentTarget = undefined;
+  if (website) {
+    const target = deploymentTarget ? `Preferred target: ${deploymentTargets[deploymentTarget]}.`
+      : "No target applied. Check your deployment settings and choose a target.";
+    sections.push({ title: "Deployment", items: [target] });
+  }
   const buildDefaults = planDefaults(stackPreferences, planningContext, platforms);
   if (buildDefaults.length) sections.push({ title: "Build & quality", items: buildDefaults });
   const questions = [
@@ -109,7 +115,10 @@ export function makeDemoTurn(question: string, brief: string, platforms: string[
 }
 
 function visibleSections(turn: DemoTurn, showChecks: boolean) {
-  return turn.sections.filter(({ title }) => showChecks || title !== "Acceptance checks");
+  return turn.sections.filter(({ title }) => showChecks || title !== "Acceptance checks").map(section =>
+    section.title === "Deployment" && section.items.includes("Preferred target: undefined.")
+      ? { ...section, items: ["Target unavailable. Check your deployment settings."] } : section
+  );
 }
 
 export function formatPlan(turn: DemoTurn, showChecks = true) {

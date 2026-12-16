@@ -5,7 +5,7 @@ import { Apple, Atom, CodeXml, GitBranch, Globe2, ListChecks, Monitor } from "lu
 import type { WebsiteFile } from "../projects/website-code-data";
 import type { BriefImage } from "./brief-images";
 import type { ChatTurn, DemoTurn } from "./demo-chat";
-import type { DeploymentTarget } from "../settings/deployment/preferences";
+import { changeProjectTarget, includesWebsite, readDeploymentTarget, type DeploymentTarget } from "../settings/deployment/preferences";
 import { defaultStack, isStackPreferences, type StackPreferences } from "../settings/stacks/preferences";
 import { selectionVersion, validSelection, type PlatformSelection } from "../settings/stacks/platforms";
 export { toggleTargetSelection } from "../settings/stacks/platforms";
@@ -55,6 +55,7 @@ type PendingProject = { project: Project; original: string | undefined };
 const pending = new Map<string, Map<string, PendingProject>>();
 
 type BuildSettingsChange =
+  | { deploymentTarget: DeploymentTarget; previous: string }
   | { platforms: PlatformSelection; previous: string }
   | { preferences: Partial<StackPreferences>; reset?: boolean };
 
@@ -100,6 +101,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     }
     if (existing) project = {
       ...project, repository: existing.repository, skills: existing.skills, stackPreferences: existing.stackPreferences,
+      deploymentTarget: existing.deploymentTarget,
       target: existing.target, targets: existing.targets,
     };
     if (options?.knowledgeOnly) {
@@ -138,11 +140,16 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     const existing = stored.projects.find(item => item.id === id);
     if (!existing) throw new Error("Project unavailable.");
     let updated: Project;
-    if ("platforms" in change) {
+    if ("deploymentTarget" in change) {
+      updated = changeProjectTarget(existing, change.previous, change.deploymentTarget);
+    } else if ("platforms" in change) {
       if (selectionVersion(existing) !== change.previous || !validSelection(change.platforms)) {
         throw new Error("The selected platforms changed.");
       }
       updated = { ...existing, target: change.platforms.target, targets: change.platforms.targets };
+      if (!includesWebsite(existing) && includesWebsite(updated) && updated.deploymentTarget === undefined) {
+        updated.deploymentTarget = readDeploymentTarget(projectStorageKey).value;
+      }
     } else {
       const current = existing.stackPreferences;
       if (change.reset ? isStackPreferences(current) || current === undefined
@@ -154,7 +161,8 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     persistProjects(stored.projects.map(item => item.id === id ? updated : item));
     const visit = unsaved.get(id);
     if (visit && visit.original === JSON.stringify(existing)) {
-      visit.project = { ...visit.project, target: updated.target, targets: updated.targets, stackPreferences: updated.stackPreferences };
+      visit.project = { ...visit.project, target: updated.target, targets: updated.targets, stackPreferences: updated.stackPreferences,
+        deploymentTarget: updated.deploymentTarget };
       visit.original = JSON.stringify(updated);
     }
     return updated;

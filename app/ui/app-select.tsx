@@ -38,8 +38,14 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [query, setQuery] = useState("");
-  const selected = options.findIndex((option) => option.value === value);
   const searchable = Boolean(searchPlaceholder);
+
+  // A selection can change in another tab while the old option is highlighted.
+  useLayoutEffect(() => {
+    if (!searchable) setOpen(false);
+  }, [value, searchable]);
+
+  const selected = options.findIndex((option) => option.value === value);
   const terms = searchText(query.trim()).split(/\s+/).filter(Boolean);
   const matches = searchable && !open ? [] : options.map((option, index) => ({ option, index })).filter(({ option }) => {
     if (!searchable || !terms.length) return true;
@@ -145,6 +151,10 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
     const { key } = event;
     const enabled = options.flatMap((option, index) => option.disabled ? [] : [index]);
     if (!enabled.length) return;
+    if (key === "Tab" && open) {
+      setOpen(false);
+      return;
+    }
     if (key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();

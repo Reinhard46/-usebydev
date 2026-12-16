@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import DeploymentSettings from "../settings/deployment/deployment-settings";
-import { loadDeploymentTarget } from "../settings/deployment/preferences";
+import { isDeploymentTarget, readDeploymentTarget } from "../settings/deployment/preferences";
 import KnowledgeSettings from "../settings/knowledge/knowledge-settings";
 import { isSettingsPage, settingsPageLabels, settingsPageTitle } from "../settings/settings-pages";
 import type { SettingsPage } from "../settings/settings-pages";
@@ -454,7 +454,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       prompt: brief,
       target: platforms[0],
       targets: platforms,
-      deploymentTarget: platforms.includes("web") ? plan?.deploymentTarget ?? loadDeploymentTarget() : undefined,
+      deploymentTarget: !platforms.includes("web") ? undefined
+        : isDeploymentTarget(plan?.deploymentTarget) ? plan.deploymentTarget : readDeploymentTarget(projectStorageKey).value,
       stackPreferences: plan?.stackPreferences ?? loadStackPreferences(projectStorageKey),
       ...(briefImages.length && { images: briefImages }),
       ...(planMode && { planMode }),
@@ -525,7 +526,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   function planDraft(question: string, brief: string, revision = 0, selection = selectedTargets, mode = planMode) {
     const platforms: Target[] = selection.length ? selection : ["web"];
     const names = targets.filter(({ id }) => platforms.includes(id)).map(({ name }) => name);
-    const deploymentTarget = platforms.includes("web") ? loadDeploymentTarget() : undefined;
+    const deploymentTarget = platforms.includes("web") ? readDeploymentTarget(projectStorageKey).value : undefined;
     return makeDemoTurn(question, brief, names, mode === "quick", {
       revision, deploymentTarget, stackPreferences: loadStackPreferences(projectStorageKey), notes: activeKnowledgeNotes(projectStorageKey),
     });
@@ -732,7 +733,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             unreadable={projectsUnreadable} retry={refreshProjects}
             startAdding={addSkill} onProjectsChange={setProjects} />
           : settingsPage === "stacks" ? <StacksSettings projectStack={projectStack} />
-          : settingsPage === "deployment" ? <DeploymentSettings />
+          : settingsPage === "deployment" ? <DeploymentSettings project={projectStack} />
           : settingsPage ? <AdditionalWorkspaceSettings key={settingsPage} section={settingsPage} profile={profile} projects={loadedProjects}
             currentProjectId={settingsProjectId} onManageGitHub={onManageGitHub}
             projectsUnreadable={projectsUnreadable} retryProjects={refreshProjects}
