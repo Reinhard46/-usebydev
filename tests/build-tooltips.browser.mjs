@@ -55,15 +55,21 @@ try {
   async function nearMicrophone() {
     const button = await mic.boundingBox();
     const panel = await footer.locator(".mic-panel").boundingBox();
-    const gap = panel.y - button.y - button.height;
     const { width, height } = page.viewportSize();
+    const bar = await footer.boundingBox();
+    const anchor = width >= 1024 ? button : bar;
+    const gap = Math.max(panel.y - anchor.y - anchor.height, anchor.y - panel.y - panel.height);
     assert(gap >= 3 && gap <= 7);
-    const pointer = await mic.evaluate(el => {
-      const style = getComputedStyle(el, "::before");
-      return { center: parseFloat(style.left), visible: style.content !== "none", inert: style.pointerEvents === "none" };
-    });
-    assert(pointer.visible && pointer.inert && Math.abs(pointer.center - button.width / 2) <= 1);
-    assert(panel.x <= button.x && panel.x + panel.width >= button.x + button.width);
+    assert.equal(await mic.evaluate(el => getComputedStyle(el, "::before").content), "none");
+    const right = panel.x + panel.width;
+    assert(panel.x <= button.x && right >= button.x + button.width - 1);
+    if (width >= 1024) {
+      assert(Math.abs(right - button.x - button.width) <= 1);
+      const projects = await page.locator(".projects-heading button").first().boundingBox();
+      assert(right <= projects.x || panel.y + panel.height <= projects.y);
+    } else {
+      assert(panel.y >= button.y + button.height && panel.y - button.y - button.height <= 7);
+    }
     assert(panel.x >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= height);
   }
 

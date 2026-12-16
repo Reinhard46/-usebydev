@@ -500,9 +500,31 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     function sizeBuildMenu() {
       const panel = footer.querySelector<HTMLElement>(".composer-menu[open] > :is(.composer-menu-panel, .platform-options)");
       if (!panel) return;
+      // Prefer a dropdown. If it would cover New project or run out of space,
+      // use the space above the same anchor without moving the toolbar.
+      const bounds = viewport.getBoundingClientRect();
+      if (panel.matches(".mic-panel") && panel.offsetParent) {
+        const anchor = panel.offsetParent.getBoundingClientRect();
+        const trigger = panel.parentElement.getBoundingClientRect();
+        const wrapped = trigger.top - anchor.top >= trigger.height;
+        const rect = panel.getBoundingClientRect();
+        const action = viewport.querySelector(".projects-heading button")?.getBoundingClientRect();
+        const above = Math.floor(anchor.top - bounds.top - 10);
+        const below = Math.floor(bounds.bottom - anchor.bottom - 10);
+        const height = panel.scrollHeight + 2;
+        const coversAction = action && rect.right > action.left && rect.left < action.right
+          && anchor.bottom + 4 + height > action.top && anchor.bottom < action.bottom;
+        // A wrapped toolbar has another row above the arrow. Stay next to the arrow.
+        const openAbove = !wrapped && ((coversAction && above >= height) || (below < height && above > below));
+        panel.toggleAttribute("data-above", openAbove);
+        if (openAbove) {
+          panel.style.setProperty("--menu-room", `${Math.max(88, above)}px`);
+          return;
+        }
+      }
       // Keep the toolbar still and scroll inside the menu. On very short
       // screens, reveal just enough of the panel to reach the first two rows.
-      const room = Math.floor(viewport.getBoundingClientRect().bottom - panel.getBoundingClientRect().top - 6);
+      const room = Math.floor(bounds.bottom - panel.getBoundingClientRect().top - 6);
       panel.style.setProperty("--menu-room", `${Math.max(88, room)}px`);
       if (room < 88) {
         const reduced = document.documentElement.dataset.motion === "Reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
