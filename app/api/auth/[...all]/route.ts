@@ -1,5 +1,5 @@
-import { accountConfig, accountMailConfig } from "../../../auth/config";
-import { usebydevAuth, withEmailChangeDelivery } from "../../../auth/server";
+import { accountConfig } from "../../../auth/config";
+import { mailAvailable, usebydevAuth, withEmailChangeDelivery } from "../../../auth/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +26,7 @@ async function handle(request: Request) {
   const path = url.pathname.slice("/api/auth".length);
   const config = accountConfig();
   const configured = Boolean(config);
-  const mail = configured && Boolean(accountMailConfig());
+  const mail = configured && (path === "/availability" || needsMail.has(path)) && await mailAvailable();
   if (request.method === "GET" && path === "/availability") return Response.json({ configured, mail }, { headers: noStore });
   if (!configured && request.method === "GET" && path === "/get-session") return Response.json(null, { headers: noStore });
   try {

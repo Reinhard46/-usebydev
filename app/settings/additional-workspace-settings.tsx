@@ -23,7 +23,7 @@ import WorkspaceAudit from "./workspace-audit";
 import "./settings-detail.css";
 import "./additional-workspace-settings.css";
 
-type AdditionalSection = Exclude<SettingsPage, "profile" | "appearance" | "knowledge" | "skills" | "stacks" | "deployment" | "team">;
+type AdditionalSection = Exclude<SettingsPage, "profile" | "appearance" | "knowledge" | "skills" | "stacks" | "deployment" | "team" | "api-keys">;
 
 const descriptions: Record<Exclude<AdditionalSection, "security" | "region" | "about">, string> = {
   sessions: "Review the devices signed in to your Usebydev account.",

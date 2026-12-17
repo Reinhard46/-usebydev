@@ -8,6 +8,8 @@ import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { emailOTP, twoFactor } from "better-auth/plugins";
 import nodemailer from "nodemailer";
+import { initializeConnections } from "../connections/store";
+import { accountSender, deliver } from "../connections/providers";
 import { accountAudit, initialiseAccountAudit } from "./account-audit";
 import { accountNotifications, initialiseNotifications, loadAccountNotificationPreferences } from "./account-notifications";
 import { inQuietHours } from "../settings/notification-preferences";
@@ -43,31 +45,34 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
     connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
   });
 
+  async function sendMessage(to: string, subject: string, text: string) {
+    const sender = accountSender(database);
+    if (sender) return deliver(sender,to,subject,text);
+    if (!mail || !transport) throw new Error("Mail unavailable");
+    const receipt = await transport.sendMail({ from: mail.from, to, subject, text });
+    if (!receipt.accepted.length) throw new Error("Mail refused");
+  }
+
   async function sendCode(email: string, subject: string, code: string, repeat = false) {
     const failure = new APIError("SERVICE_UNAVAILABLE", { code: "MAIL_FAILED", message: "We couldn’t send the code. Please try again." });
-    if (!mail || !transport) throw failure;
     try {
-      const receipt = await transport.sendMail({
-        from: mail.from, to: email, subject,
-        text: `${subject}: ${code}\n\n${repeat ? "This code expires 10 minutes after the first message." : "This code expires in 10 minutes."} If you did not request it, you can ignore this message.`,
-      });
-      if (!receipt.accepted.length) throw failure;
+      await sendMessage(email, subject, `${subject}: ${code}\n\n${repeat ? "This code expires 10 minutes after the first message." : "This code expires in 10 minutes."} If you did not request it, you can ignore this message.`);
     } catch {
-      console.error("Usebydev account email delivery failed. Check the SMTP service.");
+      console.error("Usebydev account email delivery failed. Check the mail service.");
       throw failure;
     }
   }
 
   async function sendNotice(userId: string, subject: string, text: string, delivery: "required" | "project", previousEmail?: string) {
-    if (!mail || !transport) return;
     try {
+      if (!transport && !accountSender(database)) return;
       if (delivery === "project") {
         const preferences = loadAccountNotificationPreferences(database, userId);
         if (!preferences.emailProjects || inQuietHours(preferences)) return;
       }
       const recipient = previousEmail ? { email: previousEmail } : database.prepare('SELECT email FROM "user" WHERE id = ? AND emailVerified = 1').get(userId);
       if (typeof recipient?.email !== "string") return;
-      await transport.sendMail({ from: mail.from, to: recipient.email, subject, text });
+      await sendMessage(recipient.email,subject,text);
     } catch {
       console.error("Usebydev could not deliver an account notification.");
     }
@@ -147,8 +152,8 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
         },
       }),
       twoFactor({ issuer: "Usebydev" }),
-      accountAudit(database, mail ? (userId, action, previousEmail) => sendNotice(userId, `Usebydev security: ${action}`,
-        `${action} on your Usebydev account. If this was unexpected, review your sessions at ${config.baseURL}/settings/security or report it at ${config.baseURL}/settings/support.`, "required", previousEmail) : undefined),
+      accountAudit(database, (userId, action, previousEmail) => sendNotice(userId, `Usebydev security: ${action}`,
+        `${action} on your Usebydev account. If this was unexpected, review your sessions at ${config.baseURL}/settings/security or report it at ${config.baseURL}/settings/support.`, "required", previousEmail)),
       accountNotifications(database),
       accountSupport(database),
       accountLegal(database),
@@ -170,6 +175,7 @@ function accountServices() {
     try {
       const migration = await getMigrations(auth.options);
       await migration.runMigrations();
+      initializeConnections(database);
       initialiseSessionHistory(database);
       initialiseAccountAudit(database);
       initialiseNotifications(database);
@@ -207,8 +213,15 @@ export async function searchPublicProfiles(name: string) {
   return services ? findPublicProfiles(services.database, name) : [];
 }
 
+export async function mailAvailable() {
+  try {
+    const database = await workspaceDatabase();
+    return !!(database && (accountSender(database) || accountMailConfig()));
+  } catch { return false; }
+}
+
 export async function notifyProjectPublished(headers: Headers, title: string) {
-  if (!accountMailConfig()) return;
+  if (!await mailAvailable()) return;
   const services = await accountServices();
   const session = await services?.auth.api.getSession({ headers });
   if (session) await services?.sendNotice(session.user.id, "Website published on Usebydev",
