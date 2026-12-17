@@ -19,7 +19,6 @@ export const settingsPageLabels = {
   billing: "Billing & Usage",
   plans: "Plans & Credits",
   about: "About",
-  "api-keys": "API Keys",
 };
 
 export type SettingsPage = keyof typeof settingsPageLabels;

@@ -4,7 +4,10 @@ const deploymentId = process.env.NEXT_DEPLOYMENT_ID;
 
 const nextConfig: NextConfig = {
   async redirects() {
-    return [{ source: "/studio", destination: "/build#build-projects", permanent: false }];
+    return [
+      { source: "/studio", destination: "/build#build-projects", permanent: false },
+      { source: "/settings/api-keys", destination: "/admin/api-keys", permanent: false },
+    ];
   },
   env: {
     NEXT_PUBLIC_APP_VERSION: process.env.npm_package_version || "Local",

@@ -45,11 +45,9 @@ import { addWorkspaceNotice } from "./workspace-notices";
 import { useWorkspaceNotifications } from "../settings/use-workspace-notifications";
 import { workspaceNoticeDetail, workspaceNoticeLink } from "../settings/notification-settings";
 import WorkspaceNavigation from "./workspace-navigation";
-import { platformOwnerRole } from "../auth/platform-role";
-import ApiKeys from "../settings/connections/api-keys";
 import {
   Activity, ArrowLeft, ArrowRight, ArrowUp, Bell, BookOpen, Bot, Camera, Check, ChevronRight, CircleHelp, CodeXml, CreditCard,
-  GitBranch, Globe2, Grid2X2, Hand, Headphones, ImageIcon, Info, KeyRound,
+  GitBranch, Globe2, Grid2X2, Hand, Headphones, ImageIcon, Info,
   ListChecks, MessageSquare, Monitor, Palette, Paperclip, Plus, Rocket, ScrollText, Settings, ShieldCheck, Sparkles, Square, Undo2, UserRound, Users, X, Zap,
 } from "lucide-react";
 
@@ -69,7 +67,7 @@ const settingsIcons = {
   profile: UserRound, team: Users, security: ShieldCheck, sessions: Monitor, audit: ScrollText, appearance: Palette,
   notifications: Bell, support: Headphones, privacy: Hand, legal: ScrollText,
   knowledge: BookOpen, skills: ScrollText, stacks: CodeXml, connectors: Grid2X2, deployment: Rocket,
-  "source-control": GitBranch, region: Globe2, billing: CreditCard, plans: Zap, about: Info, "api-keys": KeyRound,
+  "source-control": GitBranch, region: Globe2, billing: CreditCard, plans: Zap, about: Info,
 };
 const settingsPages = (Object.keys(settingsPageLabels) as SettingsPage[]).map((id) => ({ id, label: settingsPageLabels[id], icon: settingsIcons[id] }));
 type DraftContext = { index: number; kind: "follow" } | { index: number; kind: "restore"; previous: string };
@@ -147,7 +145,6 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const notifications = useWorkspaceNotifications();
   const publishNotifications = notifications.publishAlerts;
   const profile = useWorkspaceProfile(settingsPage === "profile" || settingsPage === "security");
-  const owner = profile.session.data?.user.platformRole === platformOwnerRole ? profile.session.data.user : null;
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobileSidebar, setMobileSidebar] = useState(false);
   const [mobileLayout, setMobileLayout] = useState(false);
@@ -691,7 +688,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           </div>
           <div className="sidebar-main">
             <nav aria-label="Workspace settings">
-              {settingsPages.map(({ id, label, icon: Icon }) => (id !== "api-keys" || owner) && <button key={id} type="button" className={`nav-item ${settingsPage === id ? "current" : ""}`}
+              {settingsPages.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={`nav-item ${settingsPage === id ? "current" : ""}`}
                 aria-current={settingsPage === id ? "page" : undefined} onClick={() => openSettingsPage(id)}><Icon size={18} aria-hidden="true" />{label}</button>)}
             </nav>
           </div>
@@ -785,7 +782,6 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           </div>}
         </header>
         {settingsPage === "profile" ? <WorkspaceProfile profile={profile} />
-          : settingsPage === "api-keys" ? <ApiKeys key={owner?.id} loading={profile.session.isPending} account={owner?.id} twoFactor={owner?.twoFactorEnabled} />
           : settingsPage === "appearance" ? <Appearance {...appearance} />
           : settingsPage === "knowledge" ? <KnowledgeSettings projects={loadedProjects} initialProjectId={settingsProjectId}
             startAdding={addKnowledge} onProjectsChange={setProjects} />

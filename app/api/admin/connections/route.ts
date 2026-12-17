@@ -1,6 +1,6 @@
 import { accountConfig } from "../../../auth/config";
 import { usebydevAuth, workspaceDatabase } from "../../../auth/server";
-import { platformOwnerRole } from "../../../auth/platform-role";
+import { isPlatformOwner } from "../../../auth/platform-owner";
 import { readBytes } from "../../../connections/body";
 import { chat, deliver, probe } from "../../../connections/providers";
 import { connection, Problem, recordCheck, save, stale, throttle, type Credentials } from "../../../connections/store";
@@ -23,8 +23,7 @@ export async function POST(request: Request) {
     if (!session) throw new Problem("Sign in again.",401);
     const actor = session.user.id;
     function authorize() {
-      const row = db!.prepare('SELECT platformRole FROM "user" WHERE id=? AND emailVerified=1').get(actor);
-      if (row?.platformRole !== platformOwnerRole || request.headers.get("X-Workspace-Account") !== encodeURIComponent(actor))
+      if (!isPlatformOwner(db!, actor) || request.headers.get("X-Workspace-Account") !== encodeURIComponent(actor))
         throw new Problem("Platform owner access required.",403);
     }
     authorize();

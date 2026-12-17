@@ -2,7 +2,7 @@
 
 import { BookOpen, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { providers, isProvider, type Provider, type Snapshot, type Result } from "../../connections/types";
+import { providers, type Provider, type Snapshot, type Result } from "../../connections/types";
 import { Brand, details, Indicator } from "./brand";
 import ProviderPanel from "./provider-panel";
 import "./connections.css";
@@ -23,17 +23,13 @@ class RequestFailure extends Error {
 
 export type Run = (action: string, data?: object) => Promise<Result | undefined>;
 
-export default function ApiKeys({ account, twoFactor, loading }: { account?: string; twoFactor?: boolean; loading: boolean }) {
-  if (loading && !account) return <main className="ak-page" aria-busy="true"><h1>API Keys</h1></main>;
-  if (!account) return <main className="ak-page"><h1>API Keys</h1><p>Platform owner access required.</p></main>;
-  return <Connections key={account} account={account} twoFactor={twoFactor} />;
-}
-
-function Connections({ account, twoFactor }: { account: string; twoFactor?: boolean }) {
-  const [selected,setSelected] = useState<Provider | null>(() => {
-    const id = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("provider");
-    return isProvider(id) ? id : null;
-  });
+export default function ApiKeys({ account, twoFactor, initialProvider }: {
+  account: string;
+  twoFactor: boolean;
+  initialProvider: Provider | null;
+}) {
+  const [selected,setSelected] = useState<Provider | null>(initialProvider);
+  const [accessLost,setAccessLost] = useState(false);
   const [snapshot,setSnapshot] = useState<Snapshot>();
   const [error,setError] = useState("");
   const [busy,setBusy] = useState("");
@@ -79,6 +75,7 @@ function Connections({ account, twoFactor }: { account: string; twoFactor?: bool
       if (err instanceof RequestFailure && [401,403].includes(err.status)) {
         external.current = null;
         setSnapshot(undefined);
+        setAccessLost(true);
       }
       setRefreshError(err instanceof RequestFailure ? err.message : "Status unavailable. Retry to refresh.");
     } finally {
@@ -90,6 +87,7 @@ function Connections({ account, twoFactor }: { account: string; twoFactor?: bool
   },[account]);
 
   useEffect(() => {
+    if (accessLost) return;
     void refresh();
     const check = () => { if (!document.hidden) void refresh(); };
     const timer = window.setInterval(check,30000);
@@ -101,7 +99,7 @@ function Connections({ account, twoFactor }: { account: string; twoFactor?: bool
       reading.current = null;
       pending.current?.abort();
     };
-  },[refresh]);
+  },[accessLost,refresh]);
 
   const run: Run = async (action,data) => {
     if (!selected || !snapshot || pending.current) return;
@@ -127,6 +125,8 @@ function Connections({ account, twoFactor }: { account: string; twoFactor?: bool
       if (err instanceof RequestFailure && [401,403].includes(err.status)) {
         external.current = null;
         setSnapshot(undefined);
+        setAccessLost(true);
+        controller.abort();
       }
     } finally {
       pending.current = null;
@@ -183,6 +183,12 @@ function Connections({ account, twoFactor }: { account: string; twoFactor?: bool
     const target = selected ? back.current : page.current?.querySelector<HTMLButtonElement>('[data-card="'+last.current+'"]');
     target?.focus({preventScroll:true});
   },[selected]);
+
+  if (accessLost) return <main className="ak-page">
+    <h1>API Keys</h1>
+    <p role="alert">Your access has changed. Sign in with a verified platform owner account to continue.</p>
+    <button className="ak-btn" onClick={() => window.location.reload()}>Check access</button>
+  </main>;
 
   return <main className="ak-page" ref={page} aria-label="API Keys" onKeyDown={event => {
     if (event.key === "Escape" && selected && !event.defaultPrevented) {
