@@ -17,7 +17,7 @@ const salonServices = [
 const appointmentServices = ["Introductory appointment", "Extended appointment", "Follow-up appointment"];
 const sampleTimes = ["10:00", "12:30", "15:00"];
 
-export default function ProjectPreview({ site, mobile = false, standalone = false, onNavigate }: { site: SiteContent; mobile?: boolean; standalone?: boolean; onNavigate?: (section: string) => void }) {
+export default function ProjectPreview({ site, mobile = false, standalone = false, thumbnail = false, onNavigate }: { site: SiteContent; mobile?: boolean; standalone?: boolean; thumbnail?: boolean; onNavigate?: (section: string) => void }) {
   const salon = site.template === "salon";
   const type = salon ? "booking" : site.template;
   const vehicles = type === "vehicles";
@@ -28,7 +28,8 @@ export default function ProjectPreview({ site, mobile = false, standalone = fals
   const content = useRef<HTMLElement>(null);
   const [choice, setChoice] = useState("");
   const [time, setTime] = useState("");
-  const Heading = standalone ? "h1" : "h2";
+  const Action = thumbnail ? "span" : "button";
+  const Heading = thumbnail ? "span" : standalone ? "h1" : "h2";
   const SectionHeading = standalone ? "h2" : "h3";
   const title = siteTitle(site);
   const heading = legacyExample ? (vehicles ? "Find a car that fits your life." : salon ? "Make time for your next look." : "Book a time that works for you.") : title;
@@ -55,25 +56,34 @@ export default function ProjectPreview({ site, mobile = false, standalone = fals
     setTime("");
   }
 
-  return <article id="website-top" ref={top} className="project-demo-site" data-demo={type} data-salon={salon} data-device={mobile ? "mobile" : "desktop"} aria-label="Interactive project preview" tabIndex={-1}>
+  const actionProps = thumbnail ? { className: "preview-site-action" }
+    : { type: "button" as const, "data-website-jump": section.id, onClick: showContent };
+  const cover = <>
     <header className="preview-site-header" data-select-label="Site header">
       <div className="preview-site-brand"><span><Icon size={19} aria-hidden="true" /></span><strong>{title}</strong></div>
-      <button type="button" data-website-jump={section.id} onClick={showContent}>{vehicles ? "Collection" : booking ? "Services" : "Overview"}<ArrowDown size={14} aria-hidden="true" /></button>
+      <Action {...actionProps}>{vehicles ? "Collection" : booking ? "Services" : "Overview"}<ArrowDown size={14} aria-hidden="true" /></Action>
     </header>
-    <section id="intro" className="preview-site-hero" data-select-label="Introduction section">
+    <section id={thumbnail ? undefined : "intro"} className="preview-site-hero" data-select-label="Introduction section">
       <div className="preview-site-hero-copy">
         <Heading className="preview-site-heading">{heading}</Heading>
         <p>{summary}</p>
-        <button type="button" data-website-jump={section.id} onClick={showContent}>{action}<ArrowRight size={17} aria-hidden="true" /></button>
+        <Action {...actionProps}>{action}<ArrowRight size={17} aria-hidden="true" /></Action>
       </div>
       {salon ? <div className="preview-site-photo">
-        <Image src={salonPhoto} alt="Caramel styling chairs in front of arched mirrors at the salon" fill sizes="(max-width: 760px) 92vw, 47vw" loading="eager" />
+        <Image src={salonPhoto} alt="Caramel styling chairs in front of arched mirrors at the salon" fill sizes={thumbnail ? "180px" : "(max-width: 760px) 92vw, 47vw"} loading={thumbnail ? "lazy" : "eager"} />
       </div> : !vehicles && <div className="preview-site-feature" aria-hidden="true">
         <Icon size={28} />
         <strong>{booking ? "Appointments" : "Project overview"}</strong>
-        {items.slice(0, 3).map((item) => <span key={item}>{item}</span>)}
+        {items.slice(0, 3).map((item, i) => <span key={i}>{item}</span>)}
       </div>}
     </section>
+  </>;
+
+  // Cards are already links. Keep the masthead and introduction inert and omit the rest.
+  if (thumbnail) return <div className="project-demo-site" data-demo={type} data-salon={salon}>{cover}</div>;
+
+  return <article id="website-top" ref={top} className="project-demo-site" data-demo={type} data-salon={salon} data-device={mobile ? "mobile" : "desktop"} aria-label="Interactive project preview" tabIndex={-1}>
+    {cover}
     <section id={section.id} ref={content} className="preview-site-content" data-select-label={`${section.name} section`} tabIndex={-1}>
       <SectionHeading className="preview-site-section-title">{vehicles ? "Collection" : booking ? "Services" : "Project outline"}</SectionHeading>
       {!legacyExample && (vehicles || booking) ? <p className="preview-site-empty">{vehicles ? "No listings yet." : "No services listed yet."}</p>

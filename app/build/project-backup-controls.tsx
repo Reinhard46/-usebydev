@@ -1,3 +1,4 @@
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Download, Upload } from "lucide-react";
@@ -8,11 +9,16 @@ import { useProjectStorage } from "./project-scope";
 import { legacyProjectKey } from "./project-storage";
 import type { Project } from "./project-data";
 
+const AccountCopies = dynamic(() => import("./account-copies"), {
+  loading: () => <p className="project-empty" role="status">Loading account backups…</p>,
+});
+
 export default function ProjectBackupControls({ projectCount, onProjectsRestored }: {
   projectCount: number;
   onProjectsRestored: (projects: Project[]) => void;
 }) {
   const store = useProjectStorage();
+  const [showAccount, setShowAccount] = useState(false);
   const backupFile = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const active = useRef(false);
@@ -110,7 +116,9 @@ export default function ProjectBackupControls({ projectCount, onProjectsRestored
       <button type="button" className="secondary" disabled={busy} onClick={() => void run(() => downloadRecoveryCopy(store))}>Download recovery copy</button>
       {" "}For manual recovery only. Keep this file private.
     </p>}
-    <details className="project-backup-controls">
+    <details className="project-backup-controls" onToggle={event => {
+      if (event.currentTarget.open && store.userId) setShowAccount(true);
+    }}>
       <summary className="secondary">Project backups</summary>
       <p className="project-empty">{store.userId ? "Backups include this account’s projects on this browser."
         : "Guest projects are shared with other guests on this browser."} Keep backup files private.</p>
@@ -120,6 +128,7 @@ export default function ProjectBackupControls({ projectCount, onProjectsRestored
         <button type="button" className="secondary" disabled={blocked} onClick={() => backupFile.current?.click()}>
           <Upload size={16} aria-hidden="true" />Restore backup</button>
       </div>
+      {showAccount && store.userId && <AccountCopies user={store.userId} onProjectsRestored={onProjectsRestored} />}
     </details>
     {hasOlder && !store.userId && <p className="project-empty">Sign in to review your older projects on this browser.</p>}
     {hasOlder && store.userId && <div className="project-empty">

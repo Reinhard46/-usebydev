@@ -33,6 +33,7 @@ import { conversationReply } from "./project-smart-assistant";
 import { useProjectChatPreferences } from "../settings/chat-preferences";
 import ControlTooltips from "./control-tooltips";
 import ProfileMenu from "./profile-menu";
+import ProjectThumbnail from "./project-thumbnail";
 import ProjectBackupControls from "./project-backup-controls";
 import { activeKnowledgeNotes } from "./knowledge";
 import { useProjectStorage } from "./project-scope";
@@ -46,7 +47,7 @@ import { workspaceNoticeDetail, workspaceNoticeLink } from "../settings/notifica
 import WorkspaceNavigation from "./workspace-navigation";
 import {
   Activity, ArrowLeft, ArrowRight, ArrowUp, Bell, BookOpen, Bot, Camera, Check, ChevronRight, CircleHelp, CodeXml, CreditCard,
-  Folder, GitBranch, Globe2, Grid2X2, Hand, Headphones, ImageIcon, Info,
+  GitBranch, Globe2, Grid2X2, Hand, Headphones, ImageIcon, Info,
   ListChecks, MessageSquare, Monitor, Palette, Paperclip, Plus, Rocket, ScrollText, Settings, ShieldCheck, Sparkles, Square, Undo2, UserRound, Users, X, Zap,
 } from "lucide-react";
 
@@ -1003,7 +1004,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               {projects.map((project) => {
                 const platforms = projectPlatforms(project).map(({ name }) => name).join(", ");
                 return <Link key={project.id} href={`/projects/${encodeURIComponent(project.id)}`} className="project-card">
-                  <span className="thumbnail"><Folder size={31} aria-hidden="true" /></span>
+                  <ProjectThumbnail project={project} />
                   <span className="project-meta">
                     <span className="kind">{project.workspace ? "Project" : "Draft"}{platforms && ` · ${platforms}`}</span>
                     <strong>{project.name}</strong><span className="description">{project.prompt}</span>

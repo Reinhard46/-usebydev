@@ -1,12 +1,10 @@
 import { useEffect, useState, useRef } from "react";
-import Link from "next/link";
 import { useProjectStorage } from "../build/project-scope";
-import { downloadProjectBackup } from "../build/project-backup";
 import { backupNow, draftFor, option, restoreBackup } from "./cloud-backup";
 import { call, failure } from "./client";
 import type { BackupInfo, Design, Lead, Member } from "./model";
 
-export function Backups({user,items,refresh}:{user:string;items:BackupInfo[];refresh:()=>void}) {
+export function Backups({user,items,refresh,onRestore}:{user:string;items:BackupInfo[];refresh:()=>void;onRestore:()=>void}) {
   const store=useProjectStorage();
   const key=store.projectStorageKey!;
   const [automatic,setAutomatic]=useState(false);
@@ -35,6 +33,12 @@ export function Backups({user,items,refresh}:{user:string;items:BackupInfo[];ref
     };
   },[key,store,user,refresh]);
 
+  async function restore(copy: BackupInfo) {
+    const message = await restoreBackup(store,copy);
+    onRestore();
+    return message;
+  }
+
   async function run(task:()=>Promise<string>,reload=true){
     if(locked.current)return;
     locked.current=true;setBusy(true);
@@ -43,11 +47,10 @@ export function Backups({user,items,refresh}:{user:string;items:BackupInfo[];ref
     finally {setBusy(false);locked.current=false;}
   }
   return <>
-    <h2>Project backups</h2>
+    <h3>Account backups</h3>
     <p>Save your signed-in Build projects, files, plans and editor drafts to your account. Guest projects stay on this browser. Only back up projects you own. Remove any private credentials first.</p>
     <div className="st-actions">
       <button disabled={busy} className="st-primary" onClick={()=>run(async()=>{const n=await backupNow(user,key);return n? n+" projects checked. Backups are up to date.":"No projects to back up on this device.";})}>Back up now</button>
-      <button disabled={busy} onClick={()=>run(async()=>{const {count}=downloadProjectBackup(store);return count+" projects exported.";},false)}>Export local projects</button>
       <label className="st-check"><input type="checkbox" checked={automatic} disabled={busy} onChange={e=>{
         const next=e.target.checked;
         try{
@@ -67,18 +70,18 @@ export function Backups({user,items,refresh}:{user:string;items:BackupInfo[];ref
         return "Your original draft remains on this device.";
       },false)}>Copy draft · {p.name}</button>)}</details>}
     <h3>Account copies</h3>
-    <p>Up to 20 versions per project. Restoring keeps your existing work. A different version is restored as a separate copy in <Link href="/build#build-projects">My projects</Link>.</p>
+    <p>Up to 20 versions per project. Restoring keeps your existing work. A different version is restored as a separate copy in My projects.</p>
     {!items.length && <p>No account backups yet.</p>}
     {items.map(item=><div key={item.id} className="st-box">
       <div className="st-row"><div><strong>{item.name}</strong><small>v{item.version} · {new Date(item.updated).toLocaleString()}</small></div>
         <div className="st-actions">
           <button disabled={busy} onClick={()=>run(async()=>{setVersions(await call(user,"backupHistory",{id:item.id}));return "Choose a version below.";},false)}>Versions</button>
-          <button disabled={busy} onClick={()=>run(()=>restoreBackup(store,item))}>Restore</button>
+          <button disabled={busy} onClick={()=>run(()=>restore(item))}>Restore</button>
         </div>
       </div>
       {versions.filter(v=>v.id===item.id).map(v=><div className="st-row" key={v.version}>
         <small>{new Date(v.updated).toLocaleString()}</small>
-        <button disabled={busy} onClick={()=>run(()=>restoreBackup(store,v))}>Restore v{v.version}</button>
+        <button disabled={busy} onClick={()=>run(()=>restore(v))}>Restore v{v.version}</button>
       </div>)}
     </div>)}
   </>;
@@ -116,7 +119,7 @@ export function Management({user,site,inbox}:{user:string;site:Design;inbox:bool
 
   return <>
     {!inbox && <>
-      <p>Share the Studio design with a verified UseByDev member. Editors can change the draft and restore versions. Only the owner can publish or see enquiries.</p>
+      <p>Share this design with a verified UseByDev member. Editors can change the draft and restore versions. Only the owner can publish or see enquiries.</p>
       <form className="st-actions" onSubmit={e=>{e.preventDefault();void run({email,access:role});}}>
         <label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/></label>
         <label>Access<select disabled={busy} value={role} onChange={e=>setRole(e.target.value)}><option value="viewer">View</option><option value="editor">Edit</option></select></label>

@@ -34,7 +34,7 @@ function hasValidPreferences(value: Record<string, unknown>) {
     && (stackPreferences === undefined || isStackPreferences(stackPreferences));
 }
 
-function isPlan(value: unknown) {
+export function isPlan(value: unknown) {
   return isRecord(value) && isString(value.question) && isString(value.brief) && typeof value.revision === "number"
     && (value.createdAt === undefined || isString(value.createdAt)) && hasValidPreferences(value)
     && isList(value.sections, (section) => isRecord(section) && isString(section.title) && isList(section.items, isString)

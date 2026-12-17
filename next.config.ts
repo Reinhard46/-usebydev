@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const deploymentId = process.env.NEXT_DEPLOYMENT_ID;
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [{ source: "/studio", destination: "/build#build-projects", permanent: false }];
+  },
   env: {
     NEXT_PUBLIC_APP_VERSION: process.env.npm_package_version || "Local",
     NEXT_PUBLIC_APP_BUILD: deploymentId?.match(/(?:^|^preview-)([a-f0-9]{7,40})$/i)?.[1].slice(0, 7) || "Local",

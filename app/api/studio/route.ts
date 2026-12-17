@@ -32,13 +32,13 @@ export async function POST(request: Request) {
     const config = accountConfig();
     if (!config) throw new Issue("Accounts are unavailable.",503);
     if (request.headers.get("origin") !== config.baseURL || request.headers.get("content-type")?.split(";")[0] !== "application/json")
-      throw new Issue("Open Studio from UseByDev.",403);
+      throw new Issue("Open Build from UseByDev.",403);
     const auth = await usebydevAuth();
     const session = await auth?.api.getSession({ headers: request.headers });
     if (!session) throw new Issue("Sign in again to continue.",401);
     const actor = session.user.id;
     if (request.headers.get("X-Workspace-Account") !== encodeURIComponent(actor))
-      throw new Issue("This account has changed. Reopen Studio.",403);
+      throw new Issue("This account has changed. Reopen Build.",403);
     const store = await workspaceDatabase();
     if (!store) throw new Issue("Storage is unavailable.",503);
     const db = initialize(store);
@@ -46,6 +46,8 @@ export async function POST(request: Request) {
     const data = await read(request);
     const admin = session.user.platformRole === platformOwnerRole;
     switch (data.action) {
+      case "accountCopies":
+        return response({ designs:listSites(db,actor), backups:listBackups(db,actor) });
       case "overview":
         return response({ designs:listSites(db,actor), backups:listBackups(db,actor), usage:usage(db,actor), gallery:gallery(db,actor), admin });
       case "admin": case "followup":
@@ -70,6 +72,6 @@ export async function POST(request: Request) {
     }
   } catch (e) {
     return e instanceof Issue ? response({error:e.message},e.status)
-      : response({error:"Studio is temporarily unavailable. Please retry."},503);
+      : response({error:"Account storage is temporarily unavailable. Please retry."},503);
   }
 }

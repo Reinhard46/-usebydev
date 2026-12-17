@@ -18,7 +18,7 @@ async function exportSite(format: string, site: Site, url: string) {
   const [{zipSync,strToU8},{ios,android}]=await Promise.all([import("fflate"),import("./native")]);
   const source=format==="iOS" ? ios(site,url) : android(site,url);
   const files=Object.fromEntries(Object.entries(source).map(([path,text])=>[path,strToU8(text)]));
-  download(new Blob([new Uint8Array(zipSync(files))],{type:"application/zip"}),"Studio-"+format+".zip");
+  download(new Blob([new Uint8Array(zipSync(files))],{type:"application/zip"}),"UseByDev-"+format+".zip");
 }
 
 function Preview({site,mobile}:{site:Site;mobile:boolean}) {
@@ -158,7 +158,7 @@ export default function Editor({initial,user,onClose,onSaved}:Props) {
   return <>
     <div className="st-editor-bar">
     <header className="st-head">
-      <button onClick={goBack} disabled={!!busy}><ArrowLeft/>{confirm==="leave"?"Discard and leave":"My sites"}</button>
+      <button onClick={goBack} disabled={!!busy}><ArrowLeft/>{confirm==="leave"?"Discard and leave":"Saved websites"}</button>
       <span>Version {saved.version} · {saved.live?"Live v"+saved.live:"Private draft"}</span>
       <div className="st-actions">
         {!view && <button type="button" disabled={!undo.length || !!busy} onClick={()=>{const last=undo.at(-1);if(last){update(last);setUndo(undo.slice(0,-1));}}}><Undo2/>Undo</button>}

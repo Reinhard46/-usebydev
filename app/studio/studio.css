@@ -1,14 +1,12 @@
 .st-shell {
-  height: 100dvh;
+  margin-top: 20px;
   width: 100%;
-  overflow: auto;
-  scrollbar-gutter: stable;
-  background: var(--bg);
+  container-type: inline-size;
   color: var(--text);
   font: 15px/1.55 var(--font-geist-sans, system-ui),sans-serif;
   overflow-wrap: anywhere;
 }
-.st-content { width: min(1160px, 94%); margin: 0 auto; padding: clamp(12px, 3vw, 42px) 0 72px; }
+.st-content { min-width: 0; }
 .st-shell :is(h1,h2,h3,p) {margin: 0 0 .7rem; letter-spacing: -.015em; text-align: start; line-height: 1.4;}
 .st-shell h1 {font-size: clamp(22px, 3vw, 32px);margin:0}
 .st-shell h2 {font-size: 22px;}
@@ -21,17 +19,11 @@
 .st-shell button.st-primary,.st-shell button.st-primary:enabled:hover {background:var(--accent);color:var(--on-accent)}
 .st-shell button:disabled {opacity:.6;cursor:default}
 .st-shell :focus-visible {outline:2px solid var(--text);outline-offset:2px}
-.st-head,.st-row,.st-actions,.st-shell nav {display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;}
-.st-shell nav {justify-content:flex-start;gap:5px;padding:22px 0 10px;border-bottom:1px solid var(--line)}
-.st-shell nav button {border-color:transparent;}
+.st-head,.st-row,.st-actions {display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;}
 .st-actions {justify-content:flex-start;align-items:flex-end;}
 .st-row {min-height:52px;padding:8px 0}
 .st-notice {min-height:48px; padding:9px 0; font-size:14px;}
 .st-box,.st-shell details,.st-options fieldset {padding:clamp(16px,2.2vw,26px);border:1px solid var(--line);border-radius:16px;background:var(--surface);margin:0 0 18px;min-width:0}
-.st-intro,.st-grid,.st-editor {display:grid;gap:clamp(16px,2.6vw,36px);grid-template-columns:1.2fr 1fr;align-items:center}
-.st-intro {margin-bottom:32px}
-.st-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;align-items:stretch}
-.st-grid .st-box {margin:0}
 .st-shell :is(label,legend,summary) {display:block;font-weight:600;font-size:14px}
 .st-shell summary {cursor:pointer;display:list-item}
 .st-shell details[open] summary {margin-bottom:14px;}
@@ -44,14 +36,7 @@
 .st-shell .st-row select {width:auto}
 .st-shell .st-check {display:flex;align-items:center;gap:10px;min-height:38px}
 .st-shell input[type=checkbox] {width:18px;height:18px;margin:0;min-height:0}
-.st-sample {border-radius:12px;display:grid;gap:32px;padding:28px;margin-bottom:10px}
-.st-sample strong {font: 500 clamp(28px,3vw,46px)/1.06 Georgia,serif;letter-spacing:-.03em}
-.st-grid .st-sample strong {font-size:29px}
-.st-sample span {font-size:14px;font-weight:600;}
-.st-sample.st-salon {border-radius:80px 80px 8px 8px;text-align:center}
-.st-sample.st-studio strong,.st-sample.st-trades strong {font-family:system-ui,sans-serif;font-weight:700}
-.st-sample.st-trades {border-radius:2px}
-.st-editor {align-items:start;grid-template-columns:minmax(0,1fr) minmax(320px,350px);gap:20px}
+.st-editor {display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(320px,350px);gap:20px}
 .st-preview {position:sticky;top:14px;min-width:0}
 .st-preview .st-actions {margin-bottom:10px;min-height:40px;}
 .st-preview iframe {display:block;width:100%;height:clamp(320px,calc(100dvh - 225px),990px);border:1px solid var(--line);border-radius:14px;margin:auto;background:white}
@@ -59,10 +44,9 @@
 .st-options fieldset {padding:16px;}
 .st-options form {padding-top:14px;border-top:1px solid var(--line)}
 .st-options legend {padding:0 6px;font-size:16px}
-.st-content :is(.st-actions,.st-intro,.st-head,.st-row,.st-grid,.st-editor)>* {min-width:0}
-@media(max-width:760px) {
-  .st-content {width:92%}
-  .st-editor,.st-intro {grid-template-columns:100%;gap:16px;}
+.st-content :is(.st-actions,.st-head,.st-row,.st-editor)>* {min-width:0}
+@container (max-width:760px) {
+  .st-editor {grid-template-columns:100%;gap:16px;}
   .st-preview {position:static}
   .st-preview iframe {height:46dvh;min-height:260px}
   .st-shell :is(a,button){font-size:13px;min-height:40px;padding:8px}
@@ -78,8 +62,7 @@
 .st-preview {top:110px}
 .st-editor-bar .st-head {display:grid;grid-template-columns:auto 1fr auto;}
 .st-editor-bar .st-head span {text-align:center;font-size:14px;color:var(--muted)}
-.st-grid .st-box h3 {text-transform:none}
-@media(max-width:760px) {
+@container (max-width:760px) {
   .st-editor-bar .st-head {grid-template-columns:auto 1fr}
   .st-editor-bar .st-head span {text-align:end;font-size:13px}
   .st-editor-bar .st-actions {grid-column:1/-1;justify-content:space-between}

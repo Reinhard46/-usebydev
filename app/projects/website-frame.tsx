@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { loadWebsiteAssets } from "./website-frame-assets";
 import type { WebsiteFile } from "./website-code-data";
 import { maxRichTextLength, readPreviewJump, readPreviewSelection } from "./website-selection";
 import type { PreviewCaret, PreviewSelection, SelectionEvent, TextControl, TextEditorEvent } from "./website-selection";
@@ -27,18 +28,6 @@ type Props = {
 };
 
 type FrameDocument = { id: number; files: WebsiteFile[]; revision: number; document: string };
-
-async function loadAsset(asset: string, signal: AbortSignal) {
-  const response = await fetch(asset, { signal });
-  if (!response.ok) throw new Error("Website image unavailable.");
-  const blob = await response.blob();
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
 
 export default function WebsiteFrame({ files, refreshRevision = 0, section, sectionRevision, mobile, preventOverscroll, selecting, canUndoSelection, selectedPath, restoreScroll, onSelection, onNavigate, onPreviewReady, onPreviewError, editPath, editCaret, textCommand, onTextEditor }: Props) {
   const [result, setResult] = useState<FrameDocument>();
@@ -100,13 +89,11 @@ export default function WebsiteFrame({ files, refreshRevision = 0, section, sect
   useEffect(() => {
     const controller = new AbortController();
     async function prepare() {
-      const [{ websiteFrameDocument }, entries] = await Promise.all([
+      const [{ websiteFrameDocument }, assets] = await Promise.all([
         import("./website-frame-document"),
-        Promise.allSettled(files.flatMap((file) => "asset" in file
-          ? [loadAsset(file.asset, controller.signal).then((url) => [file.path, url] as const)] : [])),
+        loadWebsiteAssets(files, controller.signal),
       ]);
       if (!controller.signal.aborted) {
-        const assets = new Map(entries.flatMap((entry) => entry.status === "fulfilled" ? [entry.value] : []));
         const document = websiteFrameDocument(files, assets, { selectable, preventOverscroll });
         setResult({ id: ++frameNumber.current, files, revision: refreshRevision, document });
         setError(false);

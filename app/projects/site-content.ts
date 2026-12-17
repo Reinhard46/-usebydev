@@ -8,7 +8,7 @@ export type SiteContent = {
   outline?: string[];
 };
 
-export function siteContent(name: string, plan: DemoTurn): SiteContent {
+export function siteContent(name: string, plan: Pick<DemoTurn, "brief" | "sections">): SiteContent {
   const type = getBriefType(plan.brief);
   return {
     template: type === "booking" && /\b(salon|barber|hair)\b/i.test(plan.brief) ? "salon" : type,

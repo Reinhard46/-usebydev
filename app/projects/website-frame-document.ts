@@ -59,9 +59,18 @@ function replaceCssAssets(css: string, source: string, assets: Map<string, strin
   });
 }
 
-export function websiteFrameDocument(files: WebsiteFile[], assets: Map<string, string>, { selectable, preventOverscroll }: {
+function hasCoverContent(node: DefaultTreeAdapterTypes.ParentNode): boolean {
+  return node.childNodes.some(child => {
+    if ("value" in child) return Boolean(child.value.trim());
+    if (!("tagName" in child) || child.tagName === "style" || child.attrs.some(attr => attr.name === "hidden")) return false;
+    return child.tagName === "img" || child.tagName === "svg" || hasCoverContent(child);
+  });
+}
+
+export function websiteFrameDocument(files: WebsiteFile[], assets: Map<string, string>, { selectable, preventOverscroll, thumbnail }: {
   selectable: boolean;
   preventOverscroll?: boolean;
+  thumbnail?: boolean;
 }) {
   const sources = new Map(files.flatMap((file) => "text" in file ? [[file.path, file.text] as const] : []));
   const document = parse(sources.get("index.html") ?? "");
@@ -76,8 +85,12 @@ export function websiteFrameDocument(files: WebsiteFile[], assets: Map<string, s
       if (!("tagName" in child)) return true;
       if (child.tagName === "base" || child.tagName === "meta" && child.attrs.some(({ name }) => name === "http-equiv")) return false;
 
+      if (thumbnail) {
+        if (["script", "iframe", "embed", "object", "audio", "video", "portal", "template", "noscript"].includes(child.tagName)) return false;
+        child.attrs = child.attrs.filter(({ name }) => name !== "autofocus" && !name.startsWith("on"));
+      }
       const source = child.attrs.find(({ name }) => name === "src" || (name === "href" && child.tagName === "link"));
-      if (source && child.tagName === "img" && child.attrs.some(({ name }) => name === "data-website-template-image")) {
+      if (!thumbnail && source && child.tagName === "img" && child.attrs.some(({ name }) => name === "data-website-template-image")) {
         const origin = templateAddress(source.value, "image")?.origin;
         if (origin && /^https:\/\/(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::\d+)?$/i.test(origin)) templateImageOrigins.add(origin);
       }
@@ -96,6 +109,7 @@ export function websiteFrameDocument(files: WebsiteFile[], assets: Map<string, s
         }
       }
 
+      if (thumbnail && child.tagName === "link" && !source?.value.startsWith("data:text/css;")) return false;
       const style = child.attrs.find(({ name }) => name === "style");
       if (style) style.value = replaceCssAssets(style.value, "index.html", assets);
       if (child.tagName === "style") {
@@ -109,6 +123,15 @@ export function websiteFrameDocument(files: WebsiteFile[], assets: Map<string, s
   }
 
   update(document);
+  if (thumbnail) {
+    // A card must never run project code or contact third-party image and font hosts.
+    const policy = "default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
+    const guard = parseFragment(`<meta http-equiv="Content-Security-Policy" content="${policy}"><style>html,body{overflow:hidden!important}*,*::before,*::after{animation:none!important;transition:none!important}</style>`);
+    head.childNodes.unshift(...guard.childNodes);
+    const body = documentBody(document);
+    if (!body || !hasCoverContent(body)) return "";
+    return serialize(document);
+  }
   const scrollStyle = preventOverscroll ? "<style>html, body { overscroll-behavior: none !important; }</style>" : "";
   const selector = selectable ? `<style>${selectionStyles}</style>${selectionScript}` : "";
   const images = ["data:", ...templateImageOrigins].join(" ");
