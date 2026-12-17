@@ -83,7 +83,7 @@ function workspaceSettingsEntry(projectId: string): { page: WorkspaceSettingsToo
 }
 
 export default function ProjectPage() {
-  const { loadProjects, saveProject, saveBuildSettings, saveSkillChange, projectStorageKey } = useProjectStorage();
+  const { loadProjects, saveProject, saveBuildSettings, saveSkillChange, projectStorageKey, userId: draftOwner } = useProjectStorage();
   const { id } = useParams<{ id: string }>();
   const [project, setProject] = useState<Project>();
   const [loadedId, setLoadedId] = useState("");
@@ -145,7 +145,8 @@ export default function ProjectPage() {
   const checklist = useRef<HTMLDetailsElement>(null);
   const selectionRequest = useRef<AbortController | null>(null);
   const actionAfterEdit = useRef<ElementAction | undefined>(undefined);
-  const draftKey = `usebydev.project-composer.${id}`;
+  const legacyDraft = `usebydev.project-composer.${id}`;
+  const draftKey = draftOwner && projectStorageKey ? projectStorageKey+".draft."+id : legacyDraft;
   const visibleMessage = [message, speech].filter(Boolean).join("\n\n").slice(0, 4000);
   const platforms = project ? projectPlatforms(project) : [];
   const platformNames = platforms.map(({ name }) => name);
@@ -302,6 +303,7 @@ export default function ProjectPage() {
     try {
       if (visibleMessage) localStorage.setItem(draftKey, visibleMessage);
       else localStorage.removeItem(draftKey);
+      window.dispatchEvent(new Event("usebydev:backup-request"));
     } catch {
       // Keep the message editable if browser storage is unavailable.
     }

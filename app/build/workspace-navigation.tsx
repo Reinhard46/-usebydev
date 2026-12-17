@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Box, Plus, Settings } from "lucide-react";
+import { Box, PanelsTopLeft, Plus, Settings } from "lucide-react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import SidebarProjects from "./sidebar-projects";
 
@@ -25,6 +25,9 @@ export default function WorkspaceNavigation({
       <nav aria-label="Main">
         <Link className="nav-item current" href="/build" aria-current={activeProjectId ? undefined : "page"} onNavigate={onBuildNavigate}>
           <Box size={18} aria-hidden="true" />Build
+        </Link>
+        <Link className="nav-item" href={activeProjectId ? "/studio?project=" + encodeURIComponent(activeProjectId) : "/studio"} onNavigate={activeProjectId ? onBuildNavigate : undefined}>
+          <PanelsTopLeft size={18} aria-hidden="true" />Studio
         </Link>
       </nav>
       {children}

@@ -222,6 +222,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
   function persistProjects(projects: Project[]) {
     if (!projectStorageKey) throw new Error("Project storage unavailable.");
     localStorage.setItem(projectStorageKey, JSON.stringify(projects));
+    if (userId) window.dispatchEvent(new Event("usebydev:backup-request"));
   }
 
   function restoreProjects(backup: Project[]) {

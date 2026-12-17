@@ -189,6 +189,10 @@ function accountServices() {
   return ready;
 }
 
+export async function workspaceDatabase() {
+  return (await accountServices())?.database;
+}
+
 export async function usebydevAuth() {
   return (await accountServices())?.auth;
 }

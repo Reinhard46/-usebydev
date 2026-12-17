@@ -1,0 +1,119 @@
+"use client";
+
+import { useEffect } from "react";
+import { inspectProjects } from "../build/project-backup";
+import type { ProjectStore, Project } from "../build/project-data";
+import { call, failure } from "./client";
+import type { BackupInfo } from "./model";
+import { Issue } from "./model";
+
+export const option = (key: string) => key+".cloud.enabled";
+const marker = (key: string,id: string) => key+".cloud.version."+id;
+export const draftFor = (key: string,id: string) => key+".draft."+id;
+type Snapshot = { project: Project; draft: string };
+
+async function checksum(data: Snapshot) {
+  const bytes = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(data)));
+  return [...new Uint8Array(bytes)].map(n=>n.toString(16).padStart(2,"0")).join("");
+}
+
+function locked<T>(key: string, run: () => Promise<T>) {
+  return navigator.locks ? navigator.locks.request("backup."+key,run) : run();
+}
+
+// Only this account's explicitly selected project store is read. Guest and legacy keys are never scanned.
+export function backupNow(account: string, key: string, signal?: AbortSignal) {
+  return locked(key,async () => {
+    signal?.throwIfAborted();
+    const rows = JSON.parse(localStorage.getItem(key) ?? "[]");
+    if (!Array.isArray(rows)) throw new Issue("The project list couldn’t be read.");
+    const { projects, damaged } = inspectProjects(rows);
+    let warning = damaged ? "Some projects need repair. Keep a local recovery copy." : "";
+    for (const project of projects) {
+      signal?.throwIfAborted();
+      if (signal && localStorage.getItem(option(key)) !== "yes") return;
+      const mark = marker(key,project.id);
+      const saved = JSON.parse(localStorage.getItem(mark) ?? "null") as BackupInfo | null;
+      const data = { project, draft: localStorage.getItem(draftFor(key,project.id)) || "" };
+      if (signal && saved && await checksum(data) === saved.digest) continue;
+      try {
+        const result = await call<BackupInfo>(account,"backup",{data,version:saved?.version || 0},signal);
+        localStorage.setItem(mark, JSON.stringify(result));
+      } catch(error) {
+        if (!(error instanceof Issue) || ![400,409,413].includes(error.status)) throw error;
+        warning = error.status===409 ? "A newer backup exists. Restore it as a separate copy to review the differences." : error.message;
+      }
+    }
+    if (warning) throw new Issue(warning);
+    return projects.length;
+  });
+}
+
+export async function restoreBackup(store: ProjectStore, info: BackupInfo) {
+  const key = store.projectStorageKey, account = store.userId;
+  if (!key || !account) throw new Issue("Sign in to restore your projects.");
+  return locked(key,async ()=>{
+    const data = await call<Snapshot>(account,"download",{id:info.id,version:info.version});
+    if (info.digest !== await checksum(data) || inspectProjects([data.project]).damaged || data.project.id !== info.id)
+      throw new Issue("This backup failed validation. Local projects were left untouched.");
+    const {projects,persisted}=store.loadProjects();
+    if (!persisted) throw new Issue("Check local storage before restoring.");
+    const existing=projects.find(item=>item.id===info.id);
+    if (existing && info.digest===await checksum({project:existing,draft:localStorage.getItem(draftFor(key,info.id)) || ""}))
+      return "This version is already on this device.";
+    const id = existing ? "copy-"+info.digest : info.id;
+    if (projects.some(item=>item.id===id)) return "A copy of this version is already on this device.";
+    const project = existing ? { ...data.project, id, name:data.project.name+" (restored)", publishedSite:undefined, shareWebsiteUrl:undefined } : data.project;
+    const draftKey=draftFor(key,id);
+    const before=localStorage.getItem(draftKey);
+    if (before && before!==data.draft) throw new Issue("An unsaved draft already exists for this project.");
+    if (data.draft) localStorage.setItem(draftKey,data.draft);
+    try {
+      if (!store.restoreProjects([project]).count) throw new Issue("This project already exists.");
+    } catch(error) {
+      if (before===null) localStorage.removeItem(draftKey);
+      throw error;
+    }
+    if (!existing) localStorage.setItem(marker(key,id),JSON.stringify(info));
+    return existing ? "A separate copy is now in My projects." : "Restored to My projects.";
+  });
+}
+
+export default function CloudBackup({account,storageKey}:{account:string;storageKey:string}) {
+  useEffect(()=>{
+    const lifetime=new AbortController();
+    let timer=0;
+    const notify=(text:string)=>window.dispatchEvent(new CustomEvent("usebydev:backup-status",{detail:{account,text}}));
+    let retry = 0;
+    function schedule(delay: Event | number = 1200){
+      clearTimeout(timer);
+      timer=window.setTimeout(async ()=>{
+        try {
+          if (localStorage.getItem(option(storageKey))!=="yes") return;
+          if(!navigator.onLine) { notify("Offline. Changes stay on this device until you reconnect.");return; }
+          const count=await backupNow(account,storageKey,lifetime.signal);
+          retry=0;
+          if(!lifetime.signal.aborted && count!==undefined && localStorage.getItem(option(storageKey))==="yes") {
+            notify("Automatic backup is up to date on this device.");
+            window.dispatchEvent(new CustomEvent("usebydev:backup-complete",{detail:account}));
+          }
+        } catch(error) {
+          if(lifetime.signal.aborted)return;
+          if(!(error instanceof Issue) || error.status===429 || error.status>=500){
+            notify("Backup pending. Your changes are on this device. Retrying automatically.");
+            schedule(Math.min(60000,5000*2**Math.min(4,retry++)));
+          }else notify(failure(error));
+        }
+      },typeof delay==="number"?delay:1200);
+    }
+    schedule();
+    const events=["online","focus","usebydev:backup-request"];
+    for(const event of events) window.addEventListener(event,schedule);
+    return ()=>{
+      lifetime.abort();
+      clearTimeout(timer);
+      for(const event of events) window.removeEventListener(event,schedule);
+    };
+  },[account,storageKey]);
+  return null;
+}
