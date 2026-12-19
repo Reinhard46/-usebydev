@@ -30,7 +30,7 @@ export default async function PublishedWebsite({ params }: PublishedPageProps) {
   const { id } = await params;
   const publication = await loadPublishedSite(id);
   if (!publication) notFound();
-  return <main className="standalone-project-preview">
+  return <main data-publication={id} className="standalone-project-preview">
     {publication.files ? <WebsiteFrame files={publication.files} /> : <ProjectPreview site={publication.site} standalone />}
   </main>;
 }

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>DB</title>
+  <style>
+    path { fill: #2254db; }
+    @media (prefers-color-scheme: dark) { path { fill: #8db9ff; } }
+  </style>
+  <path fill-rule="evenodd" d="
+    M1 5 H7 C13 5 15 9 15 16 S13 27 7 27 H1 Z
+    M5.5 9 V23 H7 C9.7 23 10.5 20.9 10.5 16 S9.7 9 7 9 Z
+    M17 5 H24 C28.7 5 30.6 7.4 30.6 10.9 C30.6 13.3 29.6 14.9 27.8 15.7
+    C30 16.3 31.3 18.2 31.3 21 C31.3 24.8 29 27 24.4 27 H17 Z
+    M21.5 9 V14 H23.7 C25.4 14 26.1 13.1 26.1 11.5 S25.4 9 23.7 9 Z
+    M21.5 17.8 V23 H24.1 C25.9 23 26.7 22.1 26.7 20.4 S25.9 17.8 24.1 17.8 Z"/>
+</svg>

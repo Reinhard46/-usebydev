@@ -1,3 +1,9 @@
+import { after } from "next/server";
+import { retryWrite } from "../../admin/deployments/retry";
+import { restoreRelease } from "../../admin/deployments/health";
+import { monitor } from "../../admin/deployments/monitor";
+import { isPlatformOwner } from "../../auth/platform-owner";
+import { recordStudioFailure } from "../../admin/deployments/records";
 import { usebydevAuth, workspaceDatabase } from "../../auth/server";
 import { accountConfig } from "../../auth/config";
 import { platformOwnerRole } from "../../auth/platform-role";
@@ -46,6 +52,14 @@ export async function POST(request: Request) {
     const data = await read(request);
     const admin = session.user.platformRole === platformOwnerRole;
     switch (data.action) {
+      case "restoreRelease": {
+        if (!session.user.emailVerified || !isPlatformOwner(db,actor)) throw new Issue("Owner access required.",403);
+        if (typeof data.source !== "number" || !Number.isSafeInteger(data.source) ||
+            typeof data.current !== "number" || !Number.isSafeInteger(data.current)) throw new Issue("Invalid release.");
+        const release = restoreRelease(db, actor, data.source, data.current);
+        after(() => monitor(release));
+        return response({ restored: true });
+      }
       case "accountCopies":
         return response({ designs:listSites(db,actor), backups:listBackups(db,actor) });
       case "overview":
@@ -67,7 +81,34 @@ export async function POST(request: Request) {
       case "publish": case "list": case "unpublish": case "save": case "restore": case "create":
         if ((data.action==="publish" || data.action==="list") && !session.user.emailVerified)
           throw new Issue("Verify your email before publishing.",403);
-        return response(updateSite(db,actor,data));
+        try {
+          if (data.action !== "publish") return response(updateSite(db,actor,data));
+          if (data.retryOf !== undefined && !isPlatformOwner(db,actor)) throw new Issue("Owner access required.",403);
+          const id = identifier(data.id);
+          let snapshot: { live: number | null; seq: number } | undefined;
+          const result = await retryWrite(attempts => {
+            if (!snapshot) {
+              const row = db.prepare(`SELECT live, (SELECT MAX(seq) FROM deployment_events WHERE studio=s.id) seq
+                FROM studio_sites s WHERE id=? AND owner=?`).get(id, actor);
+              if (row) snapshot = { live: row.live === null ? null : Number(row.live), seq: Number(row.seq ?? 0) };
+            }
+            if (!snapshot) throw new Issue("Site unavailable.",404);
+            const attempt: NonNullable<Parameters<typeof updateSite>[3]> = { ...snapshot, attempts };
+            const design = updateSite(db, actor, data, attempt);
+            return { design, release: attempt.release };
+          });
+          const release = result.value.release;
+          if (release !== undefined) after(() => monitor(release));
+          return response(result.value.design);
+        } catch (error) {
+          if (data.action === "publish" && typeof data.id === "string"
+            && !(data.retryOf !== undefined && error instanceof Issue && error.status === 409)
+            && (!(error instanceof Issue) || error.status === 409 || error.status >= 500)) {
+            try { recordStudioFailure(db, actor, data.id, error instanceof Issue && error.status === 409, data.version); }
+            catch { /* Preserve the original response if storage is unavailable. */ }
+          }
+          throw error;
+        }
       default: throw new Issue("Unknown action.");
     }
   } catch (e) {

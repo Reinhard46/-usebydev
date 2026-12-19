@@ -1,7 +1,8 @@
 "use client";
 
 import { BookOpen, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AdminBack } from "../admin-shell";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { providers, type Provider, type Snapshot, type Result } from "../../connections/types";
 import { Brand, details, Indicator } from "./brand";
 import ProviderPanel from "./provider-panel";
@@ -39,7 +40,7 @@ export default function ApiKeys({ account, twoFactor, initialProvider }: {
   const pending = useRef<AbortController | null>(null);
   const reading = useRef<AbortController | null>(null);
   const page = useRef<HTMLElement>(null);
-  const back = useRef<HTMLButtonElement>(null);
+  const back = useContext(AdminBack)!;
   const last = useRef<Provider | null>(null);
   const scroll = useRef(0);
   const modelSave = useRef<"pending" | "close" | null>(null);

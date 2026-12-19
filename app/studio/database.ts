@@ -12,6 +12,60 @@ export function initialize(db: DatabaseSync) {
       version INTEGER NOT NULL, site TEXT NOT NULL, live INTEGER, published TEXT, listed INTEGER DEFAULT 0,
       updated INTEGER NOT NULL, request TEXT NOT NULL, UNIQUE(owner,request)
     );
+    CREATE TABLE IF NOT EXISTS deployment_events (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      studio TEXT REFERENCES studio_sites(id) ON DELETE CASCADE,
+      website TEXT,
+      name TEXT NOT NULL,
+      version INTEGER,
+      outcome TEXT NOT NULL CHECK(outcome IN ('success', 'storage', 'conflict')),
+      at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS deployments_by_studio ON deployment_events(studio, seq);
+    CREATE TABLE IF NOT EXISTS deployment_checks (
+      release INTEGER PRIMARY KEY REFERENCES deployment_events(seq) ON DELETE CASCADE,
+      kind TEXT NOT NULL DEFAULT 'publish',
+      source INTEGER, prior INTEGER, invalid INTEGER NOT NULL DEFAULT 0,
+      due INTEGER, checked INTEGER, verified INTEGER,
+      failures INTEGER NOT NULL DEFAULT 0,
+      problem TEXT, alerted INTEGER, lease INTEGER NOT NULL DEFAULT 0,
+      retries INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS deployment_schedule ON deployment_checks(due) WHERE due IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS deployments_by_website ON deployment_events(website, seq);
+    CREATE TRIGGER IF NOT EXISTS deployment_published AFTER INSERT ON deployment_events
+    WHEN NEW.outcome = 'success' BEGIN
+      -- Remember only the actual live predecessor. Never revive a site across an unpublish.
+      INSERT INTO deployment_checks(release, due, prior)
+        VALUES(NEW.seq, NEW.at, (SELECT c.release FROM deployment_checks c
+          JOIN deployment_events e ON e.seq=c.release
+          WHERE e.studio=NEW.studio AND c.due IS NOT NULL AND c.verified IS NOT NULL AND c.failures=0
+          ORDER BY c.release DESC LIMIT 1));
+      UPDATE deployment_checks SET due = NULL, alerted = NULL WHERE release IN (
+        SELECT seq FROM deployment_events WHERE studio = NEW.studio OR website = NEW.website
+      ) AND due IS NOT NULL AND release<>NEW.seq;
+    END;
+    CREATE TRIGGER IF NOT EXISTS deployment_offline AFTER UPDATE OF live ON studio_sites
+    WHEN NEW.live IS NULL BEGIN
+      UPDATE deployment_checks SET due = NULL, alerted = NULL
+        WHERE release IN (SELECT seq FROM deployment_events WHERE studio = NEW.id);
+    END;
+    CREATE VIEW IF NOT EXISTS deployment_alerts AS
+      SELECT 'health-' || e.seq || '-' || c.alerted AS id, c.alerted AS at, 'health' AS reason
+      FROM deployment_checks c JOIN deployment_events e ON e.seq=c.release
+      WHERE c.alerted IS NOT NULL AND c.due IS NOT NULL
+      UNION ALL
+      SELECT 'publish-' || MIN(e.seq), MIN(e.at), 'publish' FROM deployment_events e
+      WHERE e.outcome <> 'success' AND NOT EXISTS (
+        SELECT 1 FROM deployment_events newer WHERE newer.seq > e.seq AND newer.outcome='success'
+        AND (newer.studio=e.studio OR newer.website=e.website))
+      GROUP BY e.studio,e.website,CASE WHEN e.studio IS NULL AND e.website IS NULL THEN e.seq END;
+    -- Schedule the newest previously logged release for each still-live target once.
+    INSERT OR IGNORE INTO deployment_checks(release, due, kind)
+      SELECT MAX(e.seq), 0, 'existing' FROM deployment_events e
+      LEFT JOIN studio_sites s ON s.id = e.studio
+      WHERE e.outcome = 'success' AND (e.website IS NOT NULL OR e.version = s.live)
+      GROUP BY e.studio, e.website;
     CREATE TABLE IF NOT EXISTS studio_history(
       id TEXT NOT NULL REFERENCES studio_sites(id) ON DELETE CASCADE, version INTEGER NOT NULL,
       site TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(id,version)
@@ -114,10 +168,12 @@ export function adminReport(db: DatabaseSync, filter = "", change?: Record<strin
   };
 }
 export function publicSite(db: DatabaseSync, id: string) {
-  const row = db.prepare("SELECT id,published FROM studio_sites WHERE live IS NOT NULL AND id=?").get(id);
-  return row ? { id: String(row.id), site: readSite(JSON.parse(String(row.published))) } : null;
+  const row = db.prepare("SELECT id,published,live FROM studio_sites WHERE live IS NOT NULL AND id=?").get(id);
+  return row ? { id: String(row.id), version: Number(row.live), site: readSite(JSON.parse(String(row.published))) } : null;
 }
-export function updateSite(db: DatabaseSync, user: string, data: Record<string,unknown>) {
+export function updateSite(db: DatabaseSync, user: string, data: Record<string,unknown>, retry?: {
+  live: number | null; seq: number; attempts: number; release?: number;
+}) {
   return atomic(db, () => {
     const { action } = data;
     const now = Date.now();
@@ -150,7 +206,25 @@ export function updateSite(db: DatabaseSync, user: string, data: Record<string,u
       db.prepare("UPDATE studio_sites SET site=?,version=version+1,updated=? WHERE id=?").run(site,now,id);
       db.prepare("INSERT INTO studio_history VALUES(?,?,?,?)").run(id,row.version+1,site,now);
     } else if (action === "publish") {
+      if (retry) {
+        const latest = db.prepare("SELECT MAX(seq) AS seq FROM deployment_events WHERE studio=?").get(id);
+        if (row.live !== retry.live || Number(latest?.seq ?? 0) !== retry.seq) throw conflict();
+      }
+      // Recheck the selected attempt inside the same transaction as publishing.
+      if (data.retryOf !== undefined) {
+        const latest = db.prepare(`SELECT seq, outcome FROM deployment_events
+          WHERE studio = ? ORDER BY seq DESC LIMIT 1`).get(id);
+        if (!latest || latest.outcome === "success" || "release-" + latest.seq !== data.retryOf
+          || row.live === row.version) throw conflict();
+      }
       db.prepare("UPDATE studio_sites SET published=site, live=version, updated=? WHERE id=?").run(now,id);
+      const event = db.prepare(`INSERT INTO deployment_events (studio, name, version, outcome, at)
+        SELECT id, json_extract(site, '$.name'), version, 'success', ? FROM studio_sites WHERE id = ?`)
+        .run(now, id);
+      if (retry) {
+        retry.release = Number(event.lastInsertRowid);
+        if (retry.attempts) db.prepare("UPDATE deployment_checks SET retries=? WHERE release=?").run(retry.attempts, retry.release);
+      }
     } else if (action === "unpublish") {
       db.prepare("UPDATE studio_sites SET published=NULL,live=NULL,listed=0,updated=? WHERE id=?").run(now,id);
     } else if (action === "list") {

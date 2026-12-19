@@ -6,8 +6,10 @@ import { projectsPath } from "../destinations";
 
 type Access = "open" | "checking" | "unavailable" | "expired";
 
-export default function DirectoryAccess({ account, children }: {
+export default function DirectoryAccess({ account, children, destination = projectsPath, label = "Project directory" }: {
   account: string;
+  destination?: string;
+  label?: string;
   children: (expire: () => void, visible: boolean) => ReactNode;
 }) {
   const [access, setAccess] = useState<Access>("open");
@@ -108,10 +110,10 @@ export default function DirectoryAccess({ account, children }: {
     previousFocus.current = null;
   }, [access]);
 
-  if (expired) return <section className="pj" aria-label="Project directory">
+  if (expired) return <section className="pj" aria-label={label}>
     <div className="pj-empty" role="status">
       <h2>Owner sign-in required</h2>
-      <a href={projectsPath}>Sign in again</a>
+      <a href={destination}>Sign in again</a>
     </div>
   </section>;
 

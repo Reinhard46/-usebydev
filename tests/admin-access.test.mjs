@@ -31,3 +31,18 @@ test("admin sign-in restores only known local provider destinations", () => {
     assert.equal(isAdminDestination(path), false);
   }
 });
+
+test("All grouped owner navigation destinations survive sign-in", () => {
+  for (const page of [
+    "users-teams", "projects", "deployments", "support", "database", "api-keys", "backups",
+    "system-health", "billing-usage", "plans-credits", "roles-access", "sessions", "audit-log",
+  ]) {
+    assert.equal(isAdminDestination("/admin/" + page), true, page);
+  }
+  for (const path of [
+    "/admin/__proto__", "/admin/toString", "/admin/database/extra", "/admin/unknown",
+    "/admin/../settings", "/admin//support", "/admin/support?next=/settings", "//admin/support",
+  ]) {
+    assert.equal(isAdminDestination(path), false, path);
+  }
+});

@@ -23,9 +23,15 @@ export function parsePublishedSite(input: unknown): PublishedSite | undefined {
 
 const directory = () => process.env.USEBYDEV_PUBLISHED_DIRECTORY || join(process.cwd(), ".usebydev", "published");
 
-export async function publishSite(publication: PublishedSite) {
+// A failed write and a later successful write of the same revision share an ID.
+export function publicationRevision(publication: PublishedSite) {
   const json = JSON.stringify(publication.files || publication.favicon ? publication : publication.site);
   const id = createHash("sha256").update(json).digest("hex").slice(0, 32);
+  return { id, json };
+}
+
+export async function publishSite(publication: PublishedSite) {
+  const { id, json } = publicationRevision(publication);
   const folder = directory();
   const temporary = join(folder, `${randomUUID()}.tmp`);
   await mkdir(folder, { recursive: true });

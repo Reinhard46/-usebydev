@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { ArrowRight, FolderOpen, KeyRound, MonitorSmartphone, Users } from "lucide-react";
+import { ArrowRight, FolderOpen, Rocket, KeyRound, MonitorSmartphone, Users } from "lucide-react";
 import { requireOwner } from "./access";
 import AdminShell from "./admin-shell";
-import { keysPath, overviewPath, projectsPath } from "./destinations";
+import { deploymentsPath, keysPath, overviewPath, projectsPath } from "./destinations";
 
 export const metadata = { title: "Overview · UseByDev Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -33,6 +33,11 @@ export default async function AdminOverview() {
       <Link href={projectsPath} prefetch={false} className="owner-keys-link">
         <FolderOpen size={20} aria-hidden />
         <span><strong>Projects</strong><span>Search projects and check deployment status.</span></span>
+        <ArrowRight size={18} aria-hidden />
+      </Link>
+      <Link href={deploymentsPath} prefetch={false} className="owner-keys-link">
+        <Rocket size={20} aria-hidden />
+        <span><strong>Deployments</strong><span>Review published sites and failed releases.</span></span>
         <ArrowRight size={18} aria-hidden />
       </Link>
       <Link href={keysPath} prefetch={false} className="owner-keys-link">

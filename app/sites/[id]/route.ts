@@ -8,10 +8,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };
 
-function page(body: string,status = 200) {
+function page(body: string,status = 200, version?: number) {
   return new Response(body,{ status, headers: {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
+    ...(version ? { "X-UseByDev-Version": String(version) } : {}),
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options":"nosniff",
     "Referrer-Policy":"no-referrer",
@@ -39,7 +40,7 @@ async function handle(request: Request, context: Context) {
         return page(renderSite(live.site,{request:key,retry:fields}),error instanceof Issue ? error.status : 503);
       }
     }
-    return page(renderSite(live.site,{request:randomUUID(),received}));
+    return page(renderSite(live.site,{request:randomUUID(),received}),200,live.version);
   } catch(e) {
     if (e instanceof Issue) return page("Please check your details or try again later.",e.status);
     return page("This page is temporarily unavailable.",503);

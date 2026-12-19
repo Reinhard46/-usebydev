@@ -25,46 +25,188 @@ html[data-theme="light"] .owner-console {
   --highlight: #194b97;
   --active: #dfebff;
 }
-.owner-console > aside {
-  position: sticky;
-  top: 0;
+.owner-console > aside, .owner-drawer {
   height: 100dvh;
+  color: var(--copy);
   background: var(--sidebar);
   border-right: 1px solid var(--divider);
 }
-.owner-brand, .owner-content > header, .owner-badge, .owner-console nav a,
-.owner-keys-link, .owner-overview dt {
+.owner-console > aside {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.owner-console a { text-decoration: none; color: inherit; }
+.owner-console :is(a, button, input):focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
+.owner-console svg { flex-shrink: 0; }
+.owner-console :is(.owner-brand, .owner-content > header) button {
+  padding: 4px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.owner-console :is(.owner-brand, .owner-content > header) button:hover { background: var(--divider); }
+.owner-brand, .owner-content > header, .owner-brand a, .owner-badge, .owner-console nav a,
+.owner-keys-link, .owner-overview dt, .owner-crumb, .owner-tools, .owner-tools a, .owner-search-box,
+.owner-console .owner-brand button, .owner-console .owner-content > header button {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 .owner-brand, .owner-content > header {
+  flex: none;
   height: 66px;
   padding-inline: 20px;
   border-bottom: 1px solid var(--divider);
 }
-.owner-brand { font-size: 23px; font-weight: 700; letter-spacing: -.06em; }
+.owner-brand { justify-content: space-between; font-size: 22px; font-weight: 700; letter-spacing: -.06em; }
+.owner-brand a { gap: 8px; }
 .owner-brand span span { font-weight: 450; }
-.owner-brand b {
-  color: transparent;
-  background: linear-gradient(110deg,#67a7ff,#37dfe3);
-  background-clip: text;
+.owner-brand b { color: transparent; background: linear-gradient(110deg,#67a7ff,#37dfe3); background-clip: text; }
+.owner-brand small {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border: 1px solid color-mix(in srgb, var(--highlight) 30%,transparent);
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: var(--active);
+  color: var(--highlight);
 }
-.owner-content { min-width: 0; }
-.owner-content > header { color: var(--subtle); padding-inline: clamp(16px,3vw,36px); }
-.owner-content > header strong { color: var(--copy); }
-.owner-badge { margin-left: auto; gap: 6px; font-size: 12px; }
-.owner-console nav { display: grid; padding: 18px 10px; gap: 4px; }
+.owner-console nav {
+  padding: 16px 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.owner-group + .owner-group { margin-top: 21px; }
+.owner-group h2 {
+  color: var(--subtle);
+  opacity: .84;
+  margin: 0 0 8px;
+  padding-left: 14px;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
 .owner-console nav a {
   border-radius: 8px;
-  min-height: 40px;
-  padding: 8px 14px;
-  font-weight: 550;
+  min-height: 38px;
+  padding: 8px 12px;
   color: var(--subtle);
+  font-weight: 500;
+  white-space: nowrap;
 }
-.owner-console nav a:hover { background: var(--divider); }
-.owner-console nav a[aria-current] { background: var(--active); color: var(--highlight); }
-.owner-console a:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
+.owner-console nav a + a { margin-top: 2px; }
+.owner-console nav a:hover, .owner-crumb a:hover, .owner-tools a:hover { color: var(--copy); background: var(--divider); }
+.owner-console nav a[aria-current] { background: var(--active); color: var(--highlight); font-weight: 600; }
+.owner-content { min-width: 0; }
+.owner-content > header {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: 1fr minmax(180px,34%) 1fr;
+  gap: 16px;
+  color: var(--subtle);
+  background: var(--sidebar);
+  padding-inline: clamp(15px,2vw,28px);
+}
+.owner-crumb { font-size: 13px; white-space: nowrap; }
+.owner-crumb strong { color: var(--copy); font-weight: 600; }
+.owner-crumb a { padding: 4px 0 4px 14px; border-left: 1px solid var(--divider); }
+.owner-tools { justify-self: end; gap: 7px; }
+.owner-tools a { border-radius: 7px; min-height: 33px; min-width: 33px; justify-content: center; }
+.owner-tools .owner-profile { border-radius: 50%; background: var(--active); color: var(--highlight); font-size: 12px; font-weight: 650; }
+.owner-badge { gap: 6px; padding-right: 15px; margin-right: 7px; border-right: 1px solid var(--divider); font-size: 12px; white-space: nowrap; }
+.owner-search { position: relative; min-width: 0; }
+.owner-search-box {
+  padding: 0 9px 0 12px;
+  background: var(--canvas);
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  height: 38px;
+}
+.owner-search-box:focus-within { border-color: var(--highlight); }
+.owner-console .owner-search-box input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  color: var(--copy);
+  border: 0;
+  padding: 0;
+  outline: none;
+  font-size: 13px;
+}
+.owner-search input::placeholder { color: var(--subtle); }
+.owner-search input::-webkit-search-cancel-button { display: none; }
+.owner-search-box kbd { font: inherit; font-size: 11px; border: 1px solid var(--divider); padding: 1px 4px; border-radius: 4px; white-space: nowrap; }
+.owner-results {
+  position: absolute;
+  inset: calc(100% + 7px) 0 auto;
+  max-height: min(60dvh,390px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--panel);
+  border: 1px solid var(--divider);
+  color: var(--copy);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 12px 24px #0003;
+}
+.owner-results a, .owner-results p { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-radius: 7px; }
+.owner-results a[aria-selected=true], .owner-results a:hover { background: var(--active); color: var(--highlight); }
+.owner-drawer {
+  margin: 0;
+  padding: 0;
+  width: min(300px,95vw);
+  max-height: none;
+  max-width: none;
+  border: 0;
+}
+.owner-drawer[open] { display: flex; flex-direction: column; }
+.owner-drawer::backdrop { background: #0008; }
+body:has(.owner-drawer[open]) { overflow: hidden; }
+.owner-console .owner-content > header .owner-mobile { display: none; }
+.owner-description { margin: 8px 0 18px; color: var(--subtle); }
+@media (min-width: 901px) {
+  .owner-console[data-collapsed=true] { grid-template-columns: 72px minmax(0, 1fr); }
+  .owner-console[data-collapsed=true] aside :is(.owner-brand span, .owner-brand small, nav h2, nav a span) { display: none; }
+  .owner-console[data-collapsed=true] aside nav a { justify-content: center; }
+}
+@media (max-width: 1160px) {
+  .owner-badge { display: none; }
+  .owner-content > header { grid-template-columns: auto minmax(0,1fr) auto; }
+}
+@media (max-width: 900px) {
+  .owner-console { display: block; }
+  .owner-console > aside, .owner-console .owner-content > header .owner-desktop { display: none; }
+  .owner-console .owner-content > header .owner-mobile { display: flex; }
+  .owner-search .owner-mobile { margin-left: auto; }
+  .owner-search:not([data-open=true]) .owner-search-box { display: none; }
+  .owner-search[data-open=true] { position: absolute; inset: 13px 12px auto; z-index: 1; }
+  .owner-console .owner-content > header .owner-search[data-open=true] .owner-mobile { display: none; }
+  .owner-console .owner-search-box input { font-size: 16px; }
+  .owner-search-box { height: 40px; }
+  .owner-console nav a { min-height: 44px; }
+  .owner-drawer nav { padding-block: 8px; }
+  .owner-drawer .owner-group + .owner-group { margin-top: 10px; }
+  .owner-drawer .owner-group h2 { margin-bottom: 3px; line-height: 15px; }
+  .owner-drawer nav a + a { margin-top: 0; }
+}
+@media (max-width: 620px) {
+  .owner-content > header { gap: 6px; padding-inline: 10px; }
+  .owner-crumb { gap: 7px; }
+  .owner-crumb a, .owner-crumb > svg { display: none; }
+  .owner-tools { gap: 2px; }
+  .owner-tools a:first-of-type { display: none; }
+}
 .owner-overview { margin: auto; width: min(100%,956px); padding: 26px clamp(16px,3vw,36px) 48px; }
 .owner-overview h1 { font-size: 20px; font-weight: 680; letter-spacing: -.02em; }
 .owner-overview dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 24px 0; }
@@ -81,15 +223,6 @@ html[data-theme="light"] .owner-console {
 .owner-keys-link svg, .owner-overview dt svg { flex-shrink: 0; color: var(--highlight); }
 .owner-keys-link svg:last-child { margin-left: auto; }
 .owner-keys-link:hover { border-color: var(--highlight); }
-@media (max-width: 900px) {
-  .owner-console { display: block; }
-  .owner-console > aside { position: static; height: auto; border: 0; }
-  .owner-brand { font-size: 20px; height: 54px; border-bottom: none; padding-inline: 16px; }
-  .owner-console nav { display: flex; padding: 0 12px 12px; border-bottom: 1px solid var(--divider); }
-  .owner-console nav a { flex: 1; justify-content: center; }
-  .owner-content > header { height: 46px; gap: 5px; font-size: 13px; }
-  .owner-badge { font-size: 11px; }
-}
 @media (max-width: 620px) {
   .owner-overview dl { grid-template-columns: 1fr; gap: 8px; margin-block: 16px; }
   .owner-overview dl > div { display: flex; justify-content: space-between; padding: 14px; }
@@ -97,7 +230,3 @@ html[data-theme="light"] .owner-console {
 }
 
 .owner-keys-link + .owner-keys-link { margin-top: 12px; }
-@media (max-width: 520px) {
-  .owner-console nav a { padding-inline: 4px; gap: 5px; font-size: 13px; white-space: nowrap; }
-  .owner-console nav { flex-wrap: wrap; }
-}
