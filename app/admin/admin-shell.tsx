@@ -1,11 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronRight, KeyRound, LayoutGrid, ShieldCheck } from "lucide-react";
-import { keysPath, overviewPath } from "./destinations";
+import { ChevronRight, FolderOpen, KeyRound, LayoutGrid, ShieldCheck } from "lucide-react";
+import { keysPath, overviewPath, projectsPath } from "./destinations";
 import "./admin.css";
 
 const sections = [
   { label: "Overview", path: overviewPath, icon: LayoutGrid },
+  { label: "Projects", path: projectsPath, icon: FolderOpen },
   { label: "API Keys", path: keysPath, icon: KeyRound },
 ] as const;
 

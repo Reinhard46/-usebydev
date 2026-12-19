@@ -95,3 +95,9 @@ html[data-theme="light"] .owner-console {
   .owner-overview dl > div { display: flex; justify-content: space-between; padding: 14px; }
   .owner-overview dd { margin: 0; font-size: 18px; }
 }
+
+.owner-keys-link + .owner-keys-link { margin-top: 12px; }
+@media (max-width: 520px) {
+  .owner-console nav a { padding-inline: 4px; gap: 5px; font-size: 13px; white-space: nowrap; }
+  .owner-console nav { flex-wrap: wrap; }
+}

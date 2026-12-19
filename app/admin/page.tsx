@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { ArrowRight, KeyRound, MonitorSmartphone, Users } from "lucide-react";
+import { ArrowRight, FolderOpen, KeyRound, MonitorSmartphone, Users } from "lucide-react";
 import { requireOwner } from "./access";
 import AdminShell from "./admin-shell";
-import { keysPath, overviewPath } from "./destinations";
+import { keysPath, overviewPath, projectsPath } from "./destinations";
 
 export const metadata = { title: "Overview · UseByDev Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -30,6 +30,11 @@ export default async function AdminOverview() {
           <dd>{Number(value).toLocaleString("en-GB")}</dd>
         </div>)}
       </dl>
+      <Link href={projectsPath} prefetch={false} className="owner-keys-link">
+        <FolderOpen size={20} aria-hidden />
+        <span><strong>Projects</strong><span>Search projects and check deployment status.</span></span>
+        <ArrowRight size={18} aria-hidden />
+      </Link>
       <Link href={keysPath} prefetch={false} className="owner-keys-link">
         <KeyRound size={20} aria-hidden />
         <span><strong>API Keys</strong><span>Manage Senditto, OpenAI and Stripe connections.</span></span>

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseSiteContent } from "./site-content";
 import type { SiteContent } from "./site-content";
@@ -36,6 +36,19 @@ export async function publishSite(publication: PublishedSite) {
     await rm(temporary, { force: true });
   }
   return id;
+}
+
+// The admin directory needs publication state, never the contents of a site.
+export async function publishedSiteIds() {
+  const ids = new Set<string>();
+  try {
+    for (const entry of await readdir(directory(), { withFileTypes: true })) {
+      if (entry.isFile() && /^[a-f0-9]{32}\.json$/.test(entry.name)) ids.add(entry.name.slice(0, 32));
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return ids;
 }
 
 export async function loadPublishedSite(id: string) {
