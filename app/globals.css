@@ -127,6 +127,13 @@ nav { display: grid; gap: 3px; }
 .nav-item:hover, .icon-button:hover, .secondary:hover { background: color-mix(in srgb, var(--surface), var(--text) 7%); color: var(--text); }
 .nav-item.current { background: var(--selected); border-color: var(--line); color: var(--text); font-weight: 650; }
 .nav-item svg, .target svg { flex-shrink: 0; }
+.shell[data-settings] .sidebar-main .nav-item { white-space: nowrap; }
+html[data-font-size="Large"] .shell[data-settings] {
+  --sidebar-width: min(250px, calc(100vw - 2 * var(--panel-gap)));
+}
+html[data-font="Mono"] .shell[data-settings] {
+  --sidebar-width: min(calc(94px + 17ch), calc(100vw - 2 * var(--panel-gap)));
+}
 .sidebar-projects { margin-top: 22px; }
 .sidebar-projects p { color: var(--muted); font-size: .8125rem; padding: 6px 10px; }
 .sidebar-projects-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; padding-inline: 6px 8px; }
