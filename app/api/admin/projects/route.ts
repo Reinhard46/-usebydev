@@ -20,6 +20,11 @@ export async function GET(request: Request) {
     if (!session) return reply({}, 401);
     if (!isPlatformOwner(db, session.user.id)) return reply({}, 403);
 
+    // A returning tab can verify its owner without loading any project records.
+    if (new URL(request.url).searchParams.get("access") === "1") {
+      return reply({ account: session.user.id });
+    }
+
     const published = await publishedSiteIds();
     const projects = directoryRows(initialize(db), published);
     return reply({ projects, account: session.user.id, owner: session.user.email });

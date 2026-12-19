@@ -10,6 +10,7 @@ export type DirectoryRow = {
 };
 export type Project = Omit<DirectoryRow, "source"> & {
   source: DirectoryRow["source"] | "This browser" | "Backup file";
+  alternateName?: string;
   created: number;
   preview: string;
   history: { status: ProjectStatus; at: number }[];
@@ -56,7 +57,7 @@ function parseProject(item: unknown, source: "This browser" | "Backup file"): Pr
     id, name, platform, source, history,
     owner: label(row.ownerName) || label(record(row.owner).name) || label(row.owner) || label(record(row.team).name) || label(row.team),
     created: time(row.createdAt),
-    updated: time(row.updatedAt) || latest || time(row.createdAt),
+    updated: Math.max(time(row.updatedAt), latest) || time(row.createdAt),
     status: current == null && draft ? "Draft" : status(current),
     preview: typeof image === "string" && image.length <= 500000 && /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(image) ? image : "",
   };
@@ -76,13 +77,24 @@ export function mergeProjects(rows: DirectoryRow[], owner: string, local: unknow
       if (!project) { damaged = true; continue; }
       project.owner = owner;
       const saved = projects.get(key(project));
-      // The database is authoritative for a synced project's status and update time.
-      if (saved) {
-        saved.preview ||= project.preview;
-        saved.created ||= project.created;
-      } else {
+      if (!saved) {
         projects.set(key(project), project);
+        continue;
       }
+      // Browser edits can precede the next backup. Keep the server's owner and
+      // deployment status, and make both names searchable when the copies differ.
+      const newer = project.updated > saved.updated;
+      if (project.name !== saved.name) {
+        saved.alternateName = newer ? saved.name : project.name;
+      }
+      if (newer) {
+        saved.name = project.name;
+        saved.platform = project.platform || saved.platform;
+        saved.updated = project.updated;
+        saved.source = "This browser";
+      }
+      saved.preview ||= project.preview;
+      saved.created ||= project.created;
     }
   }
   return { projects: Array.from(projects.values()), damaged };

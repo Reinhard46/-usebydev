@@ -73,3 +73,39 @@ test("backup viewing accepts builder exports and rejects malformed or duplicate 
   await assert.rejects(readProjectFile(file({ projects: [row, row] })));
   await assert.rejects(readProjectFile(file({ project: {} })));
 });
+
+test("a more recent local edit wins without losing deployment state or merging accounts", () => {
+  const saved = { id: "shared", name: "Cloud title", platform: "ios", source: "Backup",
+    owner: "first", updated: Date.parse("2026-05-01"), status: "Live" };
+  const studio = { ...saved, source: "Studio", name: "Studio title" };
+  const local = { id: "shared", name: "Browser title", target: "web", owner: "second",
+    updatedAt: "2026-04-01", checkpoints: [{ createdAt: "2026-06-01" }], status: "failed" };
+  const { projects } = mergeProjects([saved, studio, { ...saved, owner: "second" }], "first", [local]);
+  assert.equal(projects.length, 3);
+  const [merged, sameIdSite, otherOwner] = projects;
+  assert.equal(merged.name, "Browser title");
+  assert.equal(merged.alternateName, "Cloud title");
+  assert.equal(merged.source, "This browser");
+  assert.equal(merged.updated, Date.parse("2026-06-01"));
+  assert.equal(merged.status, "Live");
+  assert.equal(merged.owner, "first");
+  assert.equal(merged.platform, "web");
+  assert.equal(sameIdSite.name, "Studio title");
+  assert.equal(otherOwner.name, "Cloud title");
+  assert.equal(otherOwner.alternateName, undefined);
+  assert.equal(saved.name, "Cloud title");
+});
+
+test("dated browser edits win only when newer, and undated names remain available", () => {
+  const backup = { id: "id", name: "Remote", platform: "web", source: "Backup",
+    owner: "owner", updated: Date.parse("2026-06-01"), status: "Draft" };
+  for (const updatedAt of [undefined, "invalid", "2026-05-01", "2026-06-01", "2026-07-01"]) {
+    const local = { id: "id", name: "Local", updatedAt, status: "live" };
+    const [project] = mergeProjects([backup], "owner", [local]).projects;
+    const newer = updatedAt === "2026-07-01";
+    assert.equal(project.name, newer ? "Local" : "Remote");
+    assert.equal(project.alternateName, newer ? "Remote" : "Local");
+    assert.equal(project.status, "Draft");
+    assert.equal(project.platform, "web");
+  }
+});

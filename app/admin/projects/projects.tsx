@@ -6,7 +6,7 @@ import './projects.css';
 import { readProjectFile, type Project } from './project-directory';
 
 import { projectKeyFor } from "../../build/project-storage";
-import { projectsPath } from "../destinations";
+import DirectoryAccess from "./directory-access";
 import { mergeProjects } from "./project-directory";
 
 const pageSize = 10;
@@ -52,6 +52,10 @@ function Details({ project, close }: { project: Project; close: () => void }) {
         <div><dt>Last updated</dt><dd>{project.updated ? time.format(project.updated) : 'Not recorded'}</dd></div>
         {!!project.created && <div><dt>Created</dt><dd>{time.format(project.created)}</dd></div>}
         <div><dt>Source</dt><dd>{project.source}</dd></div>
+        {project.alternateName && <div>
+          <dt>{project.source === "Backup" ? "Browser name" : "Backup name"}</dt>
+          <dd>{project.alternateName}</dd>
+        </div>}
         {project.platform && <div><dt>Platform</dt><dd>{project.platform}</dd></div>}
         {project.id && <div><dt>Project ID</dt><dd className="pj-id"><code>{project.id}</code><button onClick={copyId} aria-label="Copy project ID">{copy === 'Copied' ? <Check size={15}/> : <Copy size={15}/>}</button></dd></div>}
       </dl>
@@ -65,6 +69,16 @@ type View = "directory" | "file";
 const identity = (p: Project) => JSON.stringify([p.source === "Studio", p.owner, p.id]);
 
 export default function Projects({ account }: { account: string }) {
+  return <DirectoryAccess account={account}>
+    {(expire, visible) => <Directory account={account} expire={expire} visible={visible} />}
+  </DirectoryAccess>;
+}
+
+function Directory({ account, expire, visible }: {
+  account: string;
+  expire: () => void;
+  visible: boolean;
+}) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(true);
@@ -74,7 +88,6 @@ export default function Projects({ account }: { account: string }) {
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Project | null>(null);
   const [message, setMessage] = useState("");
-  const [expired, setExpired] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -97,21 +110,13 @@ export default function Projects({ account }: { account: string }) {
       if (!response.ok && !denied) throw new Error();
       const data = denied ? null : await response.json();
       if (version !== request.current) return;
-      if (denied || data?.account !== account) {
-        setExpired(true);
-        setView(null);
-        setProjects([]);
-        setSelected(null);
-        setMessage("Sign in with the platform owner account to continue.");
-        return;
-      }
+      if (denied || data?.account !== account) return expire();
       if (!Array.isArray(data.projects) || typeof data.owner !== "string") throw new Error();
       let local: unknown;
       try { local = JSON.parse(localStorage.getItem(storageKey) ?? "[]"); }
       catch { local = null; }
       const result = mergeProjects(data.projects, data.owner, local);
       setProjects(result.projects);
-      setExpired(false);
       setView("directory");
       setSelected(previous => previous ? result.projects.find(p => identity(p) === identity(previous)) ?? null : null);
       if (result.damaged) setMessage("Some projects saved in this browser could not be read. Your files are unchanged.");
@@ -121,7 +126,7 @@ export default function Projects({ account }: { account: string }) {
       window.clearTimeout(timeout);
       if (version === request.current) setBusy(false);
     }
-  }, [account, storageKey]);
+  }, [account, storageKey, expire]);
 
   useEffect(() => {
     void sync();
@@ -133,15 +138,8 @@ export default function Projects({ account }: { account: string }) {
     function changed(event: StorageEvent) {
       if (event.key === storageKey || event.key === null) void sync();
     }
-    function restored(event: PageTransitionEvent) {
-      if (event.persisted) void sync();
-    }
     window.addEventListener("storage", changed);
-    window.addEventListener("pageshow", restored);
-    return () => {
-      window.removeEventListener("storage", changed);
-      window.removeEventListener("pageshow", restored);
-    };
+    return () => window.removeEventListener("storage", changed);
   }, [view, storageKey, sync]);
 
   async function load(file: File) {
@@ -167,7 +165,7 @@ export default function Projects({ account }: { account: string }) {
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     return projects.filter(p => (filter === "All statuses" || p.status === (filter === "Needs attention" ? "Failed" : filter))
-      && [p.name, p.owner, p.id].some(value => value.toLowerCase().includes(term)))
+      && [p.name, p.alternateName ?? "", p.owner, p.id].some(value => value.toLowerCase().includes(term)))
       .sort((a,b) => {
         if (!a.updated || !b.updated) return Number(Boolean(b.updated)) - Number(Boolean(a.updated));
         return (descending ? -1 : 1) * (a.updated - b.updated);
@@ -214,10 +212,7 @@ export default function Projects({ account }: { account: string }) {
       </button>)}</div>
     {!rows.length && <div className="pj-empty">
       <FolderOpen size={32} aria-hidden />
-      {!view ? <>
-        <h2>{busy ? "Loading projects…" : expired ? "Owner sign-in required" : "Projects unavailable"}</h2>
-        {expired && <a href={projectsPath}>Sign in again</a>}
-      </> : !projects.length ? <>
+      {!view ? <h2>{busy ? "Loading projects…" : "Projects unavailable"}</h2> : !projects.length ? <>
         <h2>{view === "file" ? "No projects in this backup" : "No projects yet"}</h2>
         <p>{view === "file" ? "Try a different backup or return to the directory." :
           "Projects saved only on another device or site stay there. Open an exported backup to view them here."}</p>
@@ -242,6 +237,6 @@ export default function Projects({ account }: { account: string }) {
     <div className="pj-message" role="status">{message || (busy ? "Refreshing projects…" :
       view === "file" ? "Viewing a backup file in this tab. Nothing was uploaded." :
         "Read only. Includes account backups, Studio sites and your projects saved in this browser.")}</div>
-    {selected && <Details key={identity(selected)} project={selected} close={close}/>}
+    {visible && selected && <Details key={identity(selected)} project={selected} close={close}/>}
   </section>;
 }

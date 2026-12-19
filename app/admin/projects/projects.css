@@ -107,3 +107,24 @@
   .pj .pj-footer > span { flex: 1 1 auto; }
   .pj .pj-footer > button { flex: 1 1 44%; padding-inline: 4px; }
 }
+
+.pj-access { position: relative; }
+.pj-concealed { visibility: hidden; }
+.pj-access-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+}
+.pj-access-message button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--active);
+  color: var(--highlight);
+}
