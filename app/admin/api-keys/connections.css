@@ -232,3 +232,34 @@ html[data-theme="light"] .ak-page {
   .ak-mono { font-size: 10px; }
   .ak-tag { font-size: 9.5px; }
 }
+
+/* Keep owner verification separate from the provider key and admin search. */
+.ak-owner-check { align-items: flex-end; }
+.ak-owner-check .ak-caption { flex: 1; min-width: 0; margin: 0; }
+.ak-owner-check .ak-otp { flex: 0 1 105px; }
+.ak-owner-check .ak-btn { min-height: 36px; white-space: nowrap; }
+.ak-owner-check .ak-plain { min-width: 9.5em; }
+.ak-owner-check .ak-plain[aria-disabled=true] { cursor: wait; }
+.ak-owner-check .ak-plain:enabled {
+  background: #2254c7;
+  border-color: #3469d9;
+  color: white;
+}
+.ak-owner-check .ak-plain:enabled:hover { background: #1946ae; }
+/* Keep the usual footer space when the status is shown at the form. */
+.ak-panel[data-provider=openai] .ak-body > section:last-child { padding-bottom: 36px; }
+.ak-connection-feedback { min-height: 54px; padding-top: 6px; }
+.ak-connection-feedback .ak-feedback { position: static; margin: 0; line-height: 1.4; }
+@media (max-width: 700px) {
+  .ak-owner-check { flex-direction: column; align-items: stretch; }
+  .ak-owner-check .ak-otp { flex: auto; }
+  .ak-owner-check .ak-plain { min-width: 9em; }
+  .ak-owner-check .ak-btn { min-height: 40px; }
+  .ak-connection-feedback { min-height: 70px; }
+}
+@media (max-width: 560px) {
+  .ak-panel[data-provider=openai] .ak-body > section:first-child > .ak-note { min-height: 56px; }
+}
+@media (max-width: 360px) {
+  .ak-panel[data-provider=openai] .ak-body > section:first-child > .ak-note { min-height: 74px; }
+}

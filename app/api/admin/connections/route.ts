@@ -1,3 +1,4 @@
+import { openAIKeyError } from "../../../connections/openai-key";
 import { accountConfig } from "../../../auth/config";
 import { usebydevAuth, workspaceDatabase } from "../../../auth/server";
 import { isPlatformOwner } from "../../../auth/platform-owner";
@@ -55,6 +56,10 @@ export async function POST(request: Request) {
     throttle(db, "actions:" + actor, 40);
     if (["connect","disconnect","signing","accountMail"].includes(String(action))) {
       const password = field("password",128);
+      if (id === "openai" && action === "connect") {
+        const issue = openAIKeyError(field("key",1024),password);
+        if (issue) throw new Problem(issue,422);
+      }
       throttle(db,"verify:" + actor,10);
       try {
         await auth.api.verifyPassword({ headers: request.headers, body: { password } });

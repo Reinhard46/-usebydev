@@ -1,3 +1,4 @@
+import { openAIKeyError } from "../../connections/openai-key";
 import { Check, Copy, Eye, EyeOff, Lock, Power, RefreshCw, Send, Unplug, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { Brand, details, Indicator } from "./brand";
@@ -15,7 +16,8 @@ function NewKey({ field, stripe, configured, locked }: {
 }) {
   const [visible,setVisible] = useState(false);
   return <div className="ak-key">
-    <input id="ak-provider-key" ref={field} aria-label={stripe ? "Secret key" : "API key"} autoComplete="off" spellCheck={false}
+    <input id="ak-provider-key" ref={field} data-1p-ignore="true" data-lpignore="true" data-bwignore="true"
+      autoCapitalize="none" autoCorrect="off" aria-label={stripe ? "Secret key" : "API key"} autoComplete="off" spellCheck={false}
       type={visible ? "text" : "password"} readOnly={locked} maxLength={1024}
       onBlur={() => setVisible(false)}
       placeholder={stripe ? "sk_test_…" : configured ? "New API key" : "Paste your API key"} />
@@ -152,15 +154,26 @@ export default function ProviderPanel({ id, state, origin, twoFactor, busy, erro
   const [localError,setLocalError] = useState("");
   const stripe = id === "stripe";
   const mail = id === "senditto";
+  const openAI = id === "openai";
+  const [connectionFeedback,setConnectionFeedback] = useState(true);
   const locked = !!busy || !state;
   const configured = state?.configured;
   const endpoint = origin ? origin + "/api/webhooks/" + id : "";
 
   const perform: Run = async (action,data) => {
+    if (openAI) setConnectionFeedback(action === "connect" || action === "disconnect");
     setLocalError("");
     setMessage("");
     const protectedAction = ["connect","signing","disconnect","accountMail"].includes(action);
     if (action === "connect") {
+      if (openAI) {
+        const issue = openAIKeyError(key.current?.value ?? "",password.current?.value);
+        if (issue) {
+          setLocalError(issue);
+          key.current?.focus();
+          return;
+        }
+      }
       if (!key.current?.value.trim()) {
         setLocalError("Enter your new key.");
         key.current?.focus();
@@ -172,6 +185,7 @@ export default function ProviderPanel({ id, state, origin, twoFactor, busy, erro
     if (protectedAction) {
       if (!password.current?.value || twoFactor && !code.current?.value) {
         setLocalError("Confirm this change with your owner credentials.");
+        if (openAI) setLocalError(!password.current?.value ? "Enter your UseByDev owner password." : "Enter your authentication code.");
         (!password.current?.value ? password : code).current?.focus();
         return;
       }
@@ -204,11 +218,18 @@ export default function ProviderPanel({ id, state, origin, twoFactor, busy, erro
     </div>
   </div>;
 
+  const keyField = <NewKey field={key} stripe={stripe} configured={!!configured} locked={locked}/>;
+  const feedback = <div role="status" className="ak-feedback" data-error={!!(localError || error)}>
+    {localError || error || (busy ? "Working…" : message)}
+  </div>;
   const controls = <div className="ak-row ak-wrap">
-    <button className="ak-btn ak-plain" disabled={locked} onClick={() => perform("connect")}><Lock/>
+    <button className="ak-btn ak-plain" disabled={openAI ? !state : locked}
+      aria-disabled={openAI && locked ? true : undefined} type={openAI ? "submit" : "button"}
+      onClick={openAI ? undefined : () => perform("connect")}><Lock/>
       {busy === "connect" ? "Checking…" : configured && stripe ? "Replace keys" : "Connect"}</button>
-    {!mail && <button className="ak-btn" disabled={locked || !configured} onClick={() => perform("test")}><Power/>Test</button>}
-    {configured && <button className="ak-btn" ref={disconnect} disabled={locked} aria-label="Disconnect"
+    {!mail && <button type="button" className="ak-btn" disabled={locked || !configured}
+      title={openAI && !configured ? "Connect OpenAI first to test the saved key" : undefined} onClick={() => perform("test")}><Power/>Test</button>}
+    {configured && <button className="ak-btn" ref={disconnect} type="button" disabled={locked} aria-label="Disconnect"
       title="Disconnect" onClick={() => setConfirm(true)}><Unplug/>{stripe && "Disconnect"}</button>}
   </div>;
 
@@ -227,23 +248,47 @@ export default function ProviderPanel({ id, state, origin, twoFactor, busy, erro
             {mail && state.delivering && " · Account email enabled"}
             {" · "}Credentials are encrypted on the server. Saved keys stay private.
             {(state.signed || state.delivering) && <span className="ak-caution">Replacing the key resets the webhook{state.delivering && " and pauses account mail"}.</span>}
-          </> : "No key configured. Connect to verify your credentials and save them encrypted on the server."}
+          </> : openAI ? "Connect verifies your key and loads models. Test checks the saved key." :
+            "No key configured. Connect to verify your credentials and save them encrypted on the server."}
         </div>
         {mail && <label>Sender address<input type="email" ref={sender} autoComplete="off" maxLength={254} readOnly={locked}
           placeholder={configured ? "Keep current sender" : "Registered sender"} /></label>}
         {stripe && <label>Publishable key<input autoComplete="off" ref={publishable} type="password" maxLength={512} readOnly={locked} placeholder="pk_test_…" /></label>}
         {stripe && <label className="ak-caption" htmlFor="ak-provider-key">Secret key</label>}
-        <NewKey field={key} stripe={stripe} configured={!!configured} locked={locked}/>
+        {openAI ? <form className="ak-openai-key" method="post" autoComplete="off"
+            onInput={() => setLocalError("")}
+            onSubmit={event => { event.preventDefault(); password.current?.focus(); }}>
+            <label className="ak-caption" htmlFor="ak-provider-key">OpenAI API key</label>
+            {keyField}
+          </form> : keyField}
         {stripe && <>
           {secret}
           <p className="ak-hint">Use the signing secret from Stripe for this endpoint. You can update it separately with your owner password.</p>
           <Endpoint url={endpoint}/>
         </>}
-        <div className="ak-row ak-stack ak-auth">
+        {openAI ? <>
+          <form className="ak-row ak-stack ak-auth ak-owner-check" method="post"
+            onInput={() => setLocalError("")}
+            onSubmit={event => {
+              event.preventDefault();
+              if (!locked && !confirm) void perform("connect");
+            }}>
+            <label className="ak-caption">UseByDev owner password
+              <input type="password" ref={password} aria-label="Owner password" autoComplete="current-password"
+                placeholder="Enter your UseByDev password" maxLength={128} readOnly={locked}/>
+            </label>
+            {twoFactor && <label className="ak-caption ak-otp">2FA code
+              <input ref={code} type="password" inputMode="numeric" maxLength={6} autoComplete="one-time-code"
+                placeholder="6 digits" aria-label="Authentication code" readOnly={locked}/>
+            </label>}
+            {controls}
+          </form>
+          <div className="ak-connection-feedback">{connectionFeedback && feedback}</div>
+        </> : <div className="ak-row ak-stack ak-auth">
           <input type="password" autoComplete="off" ref={password} aria-label="Owner password" placeholder="Owner password (to save)" maxLength={128} readOnly={locked} />
           {twoFactor && <input ref={code} type="password" inputMode="numeric" maxLength={6} autoComplete="off" className="ak-code" placeholder="2FA code" aria-label="Authentication code" readOnly={locked}/>}
           {!stripe && controls}
-        </div>
+        </div>}
         {stripe && controls}
         {confirm && <div className="ak-confirm ak-row ak-wrap" role="group" aria-label="Confirm disconnect" onKeyDown={e => {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setConfirm(false); disconnect.current?.focus(); }
@@ -264,9 +309,7 @@ export default function ProviderPanel({ id, state, origin, twoFactor, busy, erro
         <MailTest state={state} busy={busy} perform={perform}/>
       </>}
       {id === "openai" && <Models state={state} busy={busy} perform={perform} onModelSave={onModelSave}/>}
-      <div role="status" className="ak-feedback" data-error={!!(localError || error)}>
-        {localError || error || (busy ? "Working…" : message)}
-      </div>
+      {(!openAI || !connectionFeedback) && feedback}
     </div>
   </article>;
 }

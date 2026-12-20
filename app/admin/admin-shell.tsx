@@ -134,14 +134,25 @@ function AdminSearch() {
     }}>
     <button type="button" ref={trigger} className="owner-mobile" aria-label="Open admin search"
       onClick={() => setOpen(true)}><Search size={19}/></button>
-    <div className="owner-search-box">
+    <form className="owner-search-box" role="search" autoComplete="off" onSubmit={event => event.preventDefault()}>
       <Search size={16} aria-hidden/>
-      <input type="search" role="combobox" aria-label="Search admin" placeholder="Search admin…"
+      <input id="admin-page-search" type="search" role="combobox" data-1p-ignore="true" data-lpignore="true" aria-label="Search admin" placeholder="Search admin…"
         ref={field} autoComplete="off" value={query} aria-autocomplete="list" aria-expanded={open}
         aria-controls={open ? "owner-results" : undefined}
         aria-activedescendant={open && results[index] ? "owner-option-" + index : undefined}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
-        onChange={event => { setQuery(event.target.value); setIndex(0); setOpen(true); }}
+        onChange={event => {
+          const input = event.currentTarget;
+          // This searches page titles only. Ignore account autofill, including on restore.
+          if (input.value.includes("@") || (CSS.supports("selector(:autofill)") && input.matches(":autofill"))) {
+            input.value = "";
+            close();
+            return;
+          }
+          setQuery(input.value);
+          setIndex(0);
+          setOpen(true);
+        }}
         onKeyDown={event => {
           if (event.key === "Enter" && open) {
             event.preventDefault();
@@ -153,7 +164,7 @@ function AdminSearch() {
           }
         }}/>
       {open ? <button type="button" aria-label="Close search" onClick={() => { close(); trigger.current?.focus(); }}><X size={16}/></button> : <kbd>⌘ K</kbd>}
-    </div>
+    </form>
     {open && <div className="owner-results" id="owner-results" role="listbox" aria-label="Admin pages">
       {results.map(({path,label},i) =>
         <a key={path} role="option" id={"owner-option-" + i} href={path} tabIndex={-1} aria-selected={i === index}
