@@ -4,6 +4,8 @@ import { startInitialBuild, useInitialBuild } from "../../build/initial-build";
 import { BuildBrief, BuildProgress } from "./initial-build";
 
 import { buildPlan, generatedSource, recentChat, websiteVersion } from "../../build/ai";
+import { elapsed } from "../../build/build-time";
+import { ChatWork, BuildTimer } from "../../build/chat-work";
 import { useBuilder } from "../../build/use-builder";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -106,6 +108,7 @@ export default function ProjectPage() {
   const [storageWarning, setStorageWarning] = useState("");
   const [mobile, setMobile] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [wideChat, setWideChat] = useState(false);
   const [pane, setPane] = useState<"chat" | "preview">("preview");
   const [workspaceView, setWorkspaceView] = useState<"activity" | "chat">("activity");
   const [codeOpen, setCodeOpen] = useState(false);
@@ -265,7 +268,9 @@ export default function ProjectPage() {
     setPreviewReview(undefined);
     setImportingFiles(false);
     const openChat = new URLSearchParams(window.location.search).get("view") === "chat";
-    setWorkspaceView(openChat ? "chat" : "activity");
+    setWideChat(false);
+    setWorkspaceView(openChat || openedProject?.awaitingBuild || openedProject?.workspace?.generatedVersion
+      ? "chat" : "activity");
     if (openedProject?.awaitingBuild) setPane("preview");
     else if (openChat) setPane("chat");
     setCodeOpen(false);
@@ -363,13 +368,19 @@ export default function ProjectPage() {
   }
 
   const workspace = project.workspace;
+  const firstJob = awaitingBuild && initial.job ? {
+    mode: "build" as const, startedAt: initial.job.startedAt, elapsedMs: initial.job.elapsedMs,
+    saving: "saving" in initial.job && initial.job.saving,
+  } : undefined;
+  const working = builder.pending ? builder.activity : firstJob;
   const previewFiles = awaitingBuild ? undefined : project.websiteCode ?? generatedPreview?.files;
   function retryBuild(selected?: DemoTurn) {
     if (initial.running || !awaitingBuild) return;
     const draft = currentProject();
     if (draft.awaitingBuild && !draft.websiteCode) {
+      setWideChat(false);
       setPane("preview");
-      setWorkspaceView("activity");
+      setWorkspaceView("chat");
       if (selected && JSON.stringify(selected) !== JSON.stringify(draft.workspace.plan)) {
         const revised = { ...draft, prompt: selected.brief, workspace: { ...draft.workspace, plan: selected } };
         updateProject(revised);
@@ -521,8 +532,9 @@ export default function ProjectPage() {
     )) return;
     if (mode === "build") {
       setCodeOpen(false);
+      setWideChat(false);
       setPane("preview");
-      setWorkspaceView("activity");
+      setWorkspaceView("chat");
     }
     const plan = base ?? current.workspace.plan;
     await builder.send({
@@ -530,7 +542,7 @@ export default function ProjectPage() {
       prompt: question.slice(0,4000), brief: plan.brief.slice(0,4000),
       history: recentChat(current.workspace.turns),
       platforms: current.targets ?? [current.target], detail: current.planMode, previous,
-    }, async (result, valid) => {
+    }, async (result, valid, timing) => {
       const version = result.files && await websiteVersion(result.files);
       if (!valid()) return;
       if (!unchanged() || selectionRequest.current) {
@@ -545,7 +557,7 @@ export default function ProjectPage() {
         const before = { ...createCheckpoint(next, "before-build"), websiteCode: next.websiteCode ?? null };
         const updated: ProjectWorkspace = {
           ...next.workspace, plan: revised, generatedVersion: version,
-          turns: [...turns, { ...reply, previewChanged: true, generatedSite: true, previewSteps: result.steps }],
+          turns: [...turns, { ...reply, buildMs: elapsed(timing), previewChanged: true, generatedSite: true, previewSteps: result.steps }],
         };
         const steps = workspaceSteps(updated);
         updated.completedSteps = updated.completedSteps?.filter(step => steps.includes(step));
@@ -565,7 +577,6 @@ export default function ProjectPage() {
         }), { kind: "chat" });
         if (custom && result.kind === "plan") builder.setNote("Review the plan and choose Build to replace this preview.");
       }
-      setWorkspaceView("chat");
       if (mode === "project") {
         setMessage("");
         if (field.current?.form?.contains(document.activeElement)) field.current.focus({ preventScroll: true });
@@ -1076,6 +1087,7 @@ export default function ProjectPage() {
   }
 
   function showPlatformPreview() {
+    setWideChat(false);
     setCodeOpen(false);
     setPane("preview");
     requestAnimationFrame(() => viewport.current?.focus());
@@ -1263,7 +1275,8 @@ export default function ProjectPage() {
     onChecklist: openChecklist,
   } satisfies Omit<ComponentProps<typeof ProjectToolsPanel>, "tool" | "dialog" | "onClose">;
 
-  return <div className="project-editor" data-pane={pane} data-preview-expanded={expanded} data-reviewing-preview={Boolean(previewReview)}
+  return <div className="project-editor" data-pane={pane} data-preview-expanded={expanded}
+    data-wide-chat={wideChat && workspaceView === "chat" && !expanded && !codeOpen && !templatesOpen && !previewReviewMode && !selecting} data-reviewing-preview={Boolean(previewReview)}
     data-page-reload-pending={(!previewReady && !previewLoadFailed) || undefined}>
     <header className="project-editor-header" data-code-active={codeActive} ref={editorHeader}>
       <div className="project-editor-title">
@@ -1353,11 +1366,18 @@ export default function ProjectPage() {
         <div className="project-workspace-views" role="group" aria-label="Project workspace view">
           <button type="button" aria-pressed={workspaceView === "activity"} onClick={() => setWorkspaceView("activity")}><Activity size={16} aria-hidden="true" />Build activity</button>
           <button type="button" aria-pressed={workspaceView === "chat"} aria-label={pendingPlan ? "Chat, new plan" : undefined} onClick={() => setWorkspaceView("chat")}><MessageSquare size={16} aria-hidden="true" />Chat{pendingPlan && <span aria-hidden="true" className="project-pending-plan" />}</button>
+          {workspaceView === "chat" && !codeOpen && !previewReviewMode && !selecting &&
+            <button type="button" className="talk-expand" onClick={() => setWideChat(open => !open)}
+              aria-label={wideChat ? "Show split view" : "Expand chat"} title={wideChat ? "Show split view" : "Expand chat"}>
+              {wideChat ? <Minimize2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
+            </button>}
         </div>
         {workspaceView === "activity" && awaitingBuild
-          ? <BuildBrief plan={workspace.plan} running={initial.running} preview={showPlatformPreview} />
+          ? <BuildBrief timing={firstJob} plan={workspace.plan} running={initial.running} preview={showPlatformPreview} />
           : workspaceView === "activity" ? <BuildActivity plan={workspace.plan} generatedBrief={workspace.generatedVersion ? workspace.plan.brief : undefined} saved={!storageWarning} nextStep={nextStep} pendingPlan={pendingPlan}
-          previewUpdate={latestPreviewChange && !isPlanTurn(latestPreviewChange) ? latestPreviewChange.reply : undefined} onReview={() => setWorkspaceView("chat")} /> : <DemoChat inProject turns={workspace.turns} canCreate={!initial.running && !dictating && !previewReview && !builder.pending}
+          previewUpdate={latestPreviewChange && !isPlanTurn(latestPreviewChange) ? latestPreviewChange.reply : undefined} onReview={() => setWorkspaceView("chat")} /> : <DemoChat inProject turns={workspace.turns} activity={working} awaiting={awaitingBuild}
+          retry={awaitingBuild && !initial.running && !builder.pending ? retryBuild : undefined}
+          pausedReason={initial.error} canCreate={!initial.running && !dictating && !previewReview && !builder.pending}
           autoScroll={preferences.autoScroll} showChecks={preferences.showChecks} showTimestamps={preferences.showTimestamps}
           onImprove={draftOwner ? turn => void askProject("Improve this plan, keeping the same goal.", "plan", turn) : improvePlan}
           onIssueAnswer={answerProjectIssue}
@@ -1393,15 +1413,17 @@ export default function ProjectPage() {
             <button type="button" className="icon-button" aria-label="Close preview review" onClick={closePreviewReview}><X size={16} aria-hidden="true" /></button>
           </div>}
           <label className="sr-only" htmlFor="project-message">{previewReviewMode ? "Describe the preview problem" : smartOpen ? "Ask about your project" : "Describe what to build or change"}</label>
-          <textarea ref={field} id="project-message" placeholder={previewReviewMode ? "Describe the problem…" : smartOpen ? "Ask about your project…" : "Describe what to build or change…"}
-            aria-describedby={previewReviewMode ? "project-preview-review-hint" : undefined} value={visibleMessage} maxLength={4000} readOnly={dictating}
+          <textarea ref={field} id="project-message" placeholder={workspaceView === "chat" && !previewReviewMode && !smartOpen ? "Ask for a change…" : previewReviewMode ? "Describe the problem…" : smartOpen ? "Ask about your project…" : "Describe what to build or change…"}
+            aria-describedby={previewReviewMode ? "project-preview-review-hint" : undefined} value={builder.pending && builder.activity?.mode === "project" && visibleMessage.trim() === builder.activity.prompt ? "" : visibleMessage} maxLength={4000} readOnly={dictating}
             onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => {
               if (!preferences.enterToSend || dictating || event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
               event.preventDefault();
               if (!event.repeat) event.currentTarget.form?.requestSubmit();
             }} />
-          <p className="project-update-status" style={{ minHeight: "2.8em", lineHeight: 1.4 }} role="status">{storageWarning || builder.note || status || (draftOwner && !smartOpen && !previewReviewMode
-                    ? "AI Build · Messages and generated pages go to OpenAI." : "")}</p>
+          <p className="project-update-status" style={{ minHeight: "2.8em", lineHeight: 1.4 }} role="status">{storageWarning || (builder.pending && builder.activity
+            ? (workspaceView === "activity" ? <ChatWork activity={builder.activity} /> : null)
+            : builder.note || status || (draftOwner && !smartOpen && !previewReviewMode
+                    ? "AI Build · Messages and generated pages go to OpenAI." : ""))}</p>
           <div className="composer-footer" role="group" aria-label="Project composer tools" onKeyDown={(event) => {
             if (event.key !== "Escape" || !(event.target instanceof Element)) return;
             const menu = event.target.closest<HTMLDetailsElement>("details[open]");
@@ -1475,7 +1497,9 @@ export default function ProjectPage() {
               <MicrophoneControls onTranscript={appendMessage} onPreviewChange={setSpeech} onDictationChange={setDictating} />
               <button type="button" className="icon-button chat-toggle" aria-label="Project chat" aria-pressed={workspaceView === "chat"}
                 onClick={() => setWorkspaceView(workspaceView === "chat" ? "activity" : "chat")}><MessageSquareCode size={18} aria-hidden="true" /></button>
-              {builder.pending ? <button type="button" className="create project-preview-review-stop"
+              {initial.running ? <button type="button" className="create project-preview-review-stop"
+                  aria-label="Stop generating" title="Stop generating" onClick={initial.stop}><Square size={14} fill="currentColor" /></button>
+                : builder.pending ? <button type="button" className="create project-preview-review-stop"
                       aria-label="Stop generating" title="Stop generating" onClick={event => { event.preventDefault(); builder.cancel(); }}><Square size={14} fill="currentColor" /></button>
                     : previewReview ? <button type="button" className="create project-preview-review-stop" aria-label="Stop preview review"
                 onClick={() => previewReviewRequest.current?.abort()}><Square size={14} fill="currentColor" aria-hidden="true" /></button>
@@ -1525,7 +1549,7 @@ export default function ProjectPage() {
               <ProjectPreview key={previewRevision} site={site} mobile={mobile} onNavigate={setSection} />
             </div>
             {awaitingBuild
-              ? <BuildProgress running={initial.running} error={initial.error} retry={retryBuild} stop={initial.stop} />
+              ? <BuildProgress timing={firstJob} running={initial.running} error={initial.error} retry={retryBuild} stop={initial.stop} />
               : previewFiles ? <div className="project-preview-layer project-preview-frame" inert={Boolean(templateDraft)}>
               <WebsiteFrame files={previewFiles} refreshRevision={hasSavedWebsite ? previewRevision : 0} section={section} sectionRevision={sectionRevision} mobile={mobile} preventOverscroll
                 selecting={selecting} canUndoSelection={canUndoSelection} selectedPath={selection?.path} restoreScroll={selectionScroll}
@@ -1536,7 +1560,8 @@ export default function ProjectPage() {
               ? <p className="project-selection-notice" data-visible="true" role="alert">The editing preview couldn’t load. Use Refresh page to try again.</p>
               : <p className="project-code-empty" role="status">Loading website preview…</p>}
             {builder.building && builder.note && !awaitingBuild && <div className="rebuild-status">
-              <span role="status">{builder.note}</span>
+              {builder.activity && builder.pending ? <ChatWork activity={builder.activity} /> :
+                <span role="status">{builder.note} {builder.activity && <BuildTimer timing={builder.activity} />}</span>}
               <button type="button" onClick={builder.pending ? builder.cancel : builder.dismiss}>
                 {builder.pending ? "Stop build" : "Dismiss"}
               </button>

@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 
 const resolver = registerHooks({
   resolve(name, context, next) {
-    return next(["./ai", "./use-builder"].includes(name) ? name + ".ts" : name, context);
+    return next(["./ai", "./use-builder", "./build-time"].includes(name) ? name + ".ts" : name, context);
   },
 });
 const { startInitialBuild } = await import("../app/build/initial-build.ts");
@@ -52,6 +52,9 @@ test("start at click time, submit the selected plan once and update the same pro
   assert.ok(!current().awaitingBuild);
   assert.deepEqual(current().websiteCode, result.files);
   assert.ok(current().workspace.generatedVersion);
+  assert.ok(Number.isFinite(current().workspace.plan.buildMs));
+  assert.equal(current().workspace.turns[0].buildMs, current().workspace.plan.buildMs);
+  assert.equal(current().checkpoints[0].workspace.plan.buildMs, current().workspace.plan.buildMs);
   assert.equal(current().workspace.turns.length, 1);
   assert.deepEqual(current().checkpoints[0].websiteCode, result.files);
   startInitialBuild(store, current());

@@ -1,0 +1,87 @@
+"use client";
+
+import Image from "next/image";
+import { useEffect, useState } from "react";
+import { duration, elapsed, type BuildTiming } from "./build-time";
+import type { Mode } from "./ai";
+import "./conversation.css";
+
+export type ConversationWork = BuildTiming & {
+  mode: Mode;
+  prompt?: string;
+  saving?: boolean;
+};
+
+const labels: Record<Mode, string> = {
+  chat: "Working on your message",
+  plan: "Updating your plan",
+  project: "Working on your request",
+  build: "Building your project",
+};
+
+export function Brand({ active = false }: { active?: boolean }) {
+  return <span className="talk-mark" data-working={active} aria-hidden="true">
+    <Image src="/favicon.svg" alt="" width={21} height={21} unoptimized />
+  </span>;
+}
+
+export function BuildTimer({ timing }: { timing: BuildTiming }) {
+  const { startedAt, elapsedMs } = timing;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (elapsedMs !== undefined) return;
+    // Align updates with this request, even after a background tab throttles timers.
+    let timer: number;
+    function schedule() {
+      timer = window.setTimeout(() => {
+        tick(value => value + 1);
+        schedule();
+      }, 1000 - elapsed({ startedAt }) % 1000);
+    }
+    function resume() {
+      window.clearTimeout(timer);
+      tick(value => value + 1);
+      schedule();
+    }
+    schedule();
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [startedAt, elapsedMs]);
+  const value = duration(elapsed(timing));
+  return <span className="talk-time" role="timer" aria-live="off" aria-label={`Elapsed time ${value}`}>{value}</span>;
+}
+
+export function ChatWork({ activity }: { activity: ConversationWork }) {
+  const active = activity.elapsedMs === undefined;
+  const label = active ? (activity.saving ? "Preparing your preview" : labels[activity.mode]) : "Build paused";
+  return <span className="chat-work" data-running={active}>
+    <Brand active={active} />
+    <span className="talk-shine" role="status">{label}</span>
+    <BuildTimer timing={activity} />
+  </span>;
+}
+
+export function SavedDuration({ ms }: { ms: number }) {
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  return <span className="talk-duration">Built in {ms < 1000 ? "under a second" : duration(ms)}</span>;
+}
+
+// Only reveal the server-validated reply. Never render raw model HTML, partial JSON, or code as markup.
+export function ChatText({ text, reveal }: { text: string; reveal?: boolean }) {
+  let offset = 0;
+  function words(value: string) {
+    if (!reveal) return value;
+    return value.match(/\S+\s*|\s+/g)?.map((part,i) =>
+      <span className="talk-word" key={i} style={{ animationDelay: Math.min(1050, 19 * offset++) + "ms" }}>{part}</span>);
+  }
+  return <div className="talk-text">{text.split(/\n{2,}/).map((block, index) =>
+    <p key={index}>{block.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, i) =>
+      i % 2 === 0 ? words(part) : part.startsWith("**")
+        ? <strong key={i}>{words(part.slice(2, -2))}</strong>
+        : <code key={i}>{words(part.slice(1, -1))}</code>
+    )}</p>
+  )}</div>;
+}

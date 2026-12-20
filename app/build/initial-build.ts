@@ -1,9 +1,10 @@
+import { elapsed, type BuildTiming } from "./build-time";
 import { useSyncExternalStore } from "react";
 import { buildPlan, recentChat, websiteVersion } from "./ai";
 import { BuildProblem, requestBuild } from "./use-builder";
 import type { ProjectStore, WorkspaceProject } from "./project-data";
 
-type Job = { controller: AbortController } | { error: string };
+type Job = BuildTiming & ({ controller: AbortController; saving?: boolean } | { error: string });
 const jobs = new Map<string, Job>();
 const listeners = new Set<() => void>();
 const identify = (user: string | null, id: string) => JSON.stringify([user, id]);
@@ -22,7 +23,7 @@ export function useInitialBuild(user: string | null, id: string) {
     error: job && "error" in job ? job.error : "",
     stop() {
       if (job && "controller" in job && jobs.get(key) === job) {
-        jobs.set(key, { error: "Build stopped. Your project and plan are saved." });
+        jobs.set(key, { startedAt: job.startedAt, elapsedMs: elapsed(job), error: "Build stopped. Your project and plan are saved." });
         job.controller.abort();
         notify();
       }
@@ -37,7 +38,7 @@ export function startInitialBuild(store: ProjectStore, project: WorkspaceProject
   const key = identify(user, project.id);
   const previous = jobs.get(key);
   if (previous && "controller" in previous) return;
-  const job = { controller: new AbortController() };
+  let job: Job & { controller: AbortController } = { controller: new AbortController(), startedAt: performance.now() };
   const current = () => jobs.get(key) === job;
   jobs.set(key, job);
   notify();
@@ -51,6 +52,9 @@ export function startInitialBuild(store: ProjectStore, project: WorkspaceProject
     }, job.controller.signal);
     if (!current()) return;
     if (result.kind !== "site" || !result.files) throw new Error();
+    job = { ...job, saving: true };
+    jobs.set(key, job);
+    notify();
     const generatedVersion = await websiteVersion(result.files);
     if (!current()) return;
     const latest = store.loadProjects().projects.find(entry => entry.id === project.id);
@@ -60,7 +64,10 @@ export function startInitialBuild(store: ProjectStore, project: WorkspaceProject
         JSON.stringify(latest.workspace.plan) !== JSON.stringify(plan)) {
       throw new BuildProblem("The project changed during generation. Your changes are safe. Retry with the latest plan.");
     }
-    const built = buildPlan(result, plan.question, plan);
+    const intro = plan.sections[0];
+    const originalReply = intro?.title === "First version" ? intro.items[0] : undefined;
+    const built = { ...buildPlan(result, plan.question, plan), buildMs: elapsed(job),
+      originalReply: originalReply !== result.message ? originalReply : undefined };
     const messages = latest.workspace.turns;
     const index = messages.findLastIndex(turn => "sections" in turn && turn.question === plan.question && turn.brief === plan.brief);
     const workspace = { ...latest.workspace, plan: built, generatedVersion,
@@ -77,7 +84,7 @@ export function startInitialBuild(store: ProjectStore, project: WorkspaceProject
 
   return run(user).catch(error => {
     if (!current()) return;
-    jobs.set(key, { error: error instanceof BuildProblem ? error.message :
+    jobs.set(key, { startedAt: job.startedAt, elapsedMs: elapsed(job), error: error instanceof BuildProblem ? error.message :
       "The build was interrupted. Retry here with the same plan." });
     notify();
   });

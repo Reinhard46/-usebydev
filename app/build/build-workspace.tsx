@@ -2,6 +2,7 @@
 
 import { buildPlan, recentChat } from "./ai";
 import { startInitialBuild } from "./initial-build";
+import { ChatWork } from "./chat-work";
 import { useBuilder } from "./use-builder";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -685,6 +686,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
         return;
       }
       const turn = plan ?? { question, reply: result.message, createdAt: new Date().toISOString() };
+      if (!chatOpen) setReplyStage("revealing");
       setChatTurns(turns => [...turns, turn]);
       setChatOpen(true);
       setDraftContext(undefined);
@@ -875,7 +877,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               }}>
               {smart.panel && <div className="smart-edge" aria-hidden="true" />}
               {(chatOpen || reviewing) && <div className="smart-space">
-                {chatOpen && <DemoChat
+                {chatOpen && <DemoChat activity={builder.pending ? builder.activity : undefined}
                   turns={chatTurns}
                   showTimestamps={preferences.showTimestamps}
                   autoScroll={preferences.autoScroll}
@@ -914,11 +916,12 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               </div>}
               <label className="sr-only" htmlFor="brief">Project description</label>
               <div role="status" aria-live="polite" style={{ minHeight: "2.8em", lineHeight: 1.4, fontSize: ".75rem", color: "var(--muted)" }}>
-                {navigating ? "Opening your project…" : builder.note || (userId
+                {builder.pending && builder.activity ? (chatOpen ? null : <ChatWork activity={builder.activity} />)
+                : navigating ? "Opening your project…" : builder.note || (userId
                   ? "AI Build · Messages and generated pages go to OpenAI. Keep secrets out of chat."
                   : "Local draft · Sign in and verify your email to use AI Build.")}
               </div>
-              <textarea ref={composer} id="brief" value={visibleBrief} readOnly={dictating || Boolean(spokenPreview)}
+              <textarea ref={composer} id="brief" value={chatOpen && builder.pending && builder.activity?.mode === "chat" && visibleBrief.trim() === builder.activity.prompt ? "" : visibleBrief} readOnly={dictating || Boolean(spokenPreview)}
                 onChange={(event) => setPrompt(event.target.value)} maxLength={4000}
                 aria-describedby={smart.panel === "hint" ? "brief-hint" : undefined}
                 placeholder={smart.panel === "hint" ? "Start with a rough idea, like “a booking website for my barbershop”…"
