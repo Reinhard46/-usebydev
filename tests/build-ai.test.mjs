@@ -5,7 +5,7 @@ import { registerHooks } from "node:module";
 
 const resolver = registerHooks({
   resolve(name, context, next) {
-    const local = ["../auth/config", "../../connections/store", "./website", "../../projects/website-code-data"];
+    const local = ["../auth/config", "../../connections/store", "./website", "./edits", "../../projects/website-code-data"];
     return next(local.includes(name) ? name + ".ts" : name, context);
   },
 });
@@ -78,4 +78,63 @@ test("Custom project files stay out of generation context after a manual edit", 
   files[0].text += "Local change";
   assert.equal(await generatedSource(files,version), undefined);
   assert.equal(await generatedSource(files), undefined);
+});
+
+const drawing = (label, color) =>
+  '<svg class="art" viewBox="0 0 120 80" aria-label="' + label + '"><circle cx="64" cy="40" r="32" fill="' + color + '"></circle></svg>';
+const hero = drawing("Speaker", "#111");
+const products = ["Headphones", "Lamp", "Bag", "Camera"].map(name => drawing(name, "#111")).join("");
+const store = websiteFiles("Store", '<main><h1>Everyday goods</h1>' + hero + '<section>' + products + '</section></main>', css);
+const previous = { html: store[0].text, css: store[1].text };
+const change = edits => readOutput(JSON.stringify({ ...page, title: "Store", html: "", css: "", edits }), "project", previous);
+const photo = { target: "svg1", find: "", replacement: drawing("Speaker", "#2c6958") };
+
+test("a project photo request asks for edits, with each illustration addressable once", () => {
+  const input = readInput({ prompt: "can oyu fix the photo please", mode: "project", previous, history: [] });
+  const config = options(input);
+  const props = config.text.format.schema.properties;
+  assert.deepEqual(props.edits.items.properties.target.enum, ["html", "css", "svg1", "svg2", "svg3", "svg4", "svg5"]);
+  assert.equal(props.html, undefined);
+  assert.equal(props.css, undefined);
+  assert.ok(JSON.parse(config.input).previous.html.includes("<!--svg1-->" + hero));
+  assert.ok(options({ ...input, mode: "build" }).text.format.schema.properties.html);
+  assert.ok(options({ ...input, previous: undefined }).text.format.schema.properties.html);
+});
+
+test("changing only the speaker preserves every product, the CSS and the next editable version", async () => {
+  const { files } = change([photo]);
+  assert.equal(files[0].text, previous.html.replace(hero, photo.replacement));
+  assert.equal(files[1].text, previous.css);
+  const next = await generatedSource(files, await websiteVersion(files));
+  assert.deepEqual(next, { html: files[0].text, css: previous.css });
+  assert.equal(change([{ target: "svg4", find: "#111", replacement: "#abc" }]).files[0].text,
+    previous.html.replace(drawing("Bag", "#111"), drawing("Bag", "#abc")));
+});
+
+test("a follow-up can apply several precise edits together or answer without modifying the preview", () => {
+  const { files } = change([
+    { target: "html", find: "Everyday goods", replacement: "Goods for home" },
+    { target: "css", find: "", replacement: ".art{max-width:100%}" },
+    photo,
+  ]);
+  assert.ok(files[0].text.includes("Goods for home") && files[0].text.includes(products));
+  assert.equal(files[1].text, previous.css + ".art{max-width:100%}");
+  for (const kind of ["reply", "plan"]) {
+    assert.equal(readOutput(JSON.stringify({ ...page, kind, edits: [] }), "project", previous).files, undefined);
+  }
+});
+
+test("missing, ambiguous, overlapping, empty and unsafe edits cannot overwrite the original", () => {
+  for (const edits of [
+    [], [null], [photo, photo], [{ ...photo, target: "svg9" }],
+    [{ ...photo, target: "html", find: "#111" }],
+    [{ ...photo, find: "missing" }], [{ ...photo, replacement: hero }],
+    [{ ...photo, replacement: "<svg></svg>" }], [{ ...photo, find: "</svg>", replacement: "" }],
+    [{ ...photo, replacement: "<img>" }], [{ ...photo, replacement: "<svg><script>1</script></svg>" }],
+    [{ ...photo, replacement: '<svg onload="foo()"></svg>' }],
+    [{ target: "css", find: "", replacement: "body{background:url(https://example.invalid)}" }],
+    [photo, {target: "html", find: "Speaker", replacement: "Other"}],
+    [photo, {target: "css", find: "does-not-exist", replacement: "red"}],
+  ]) assert.throws(() => change(edits));
+  assert.ok(previous.html.includes(hero) && previous.html.includes(products));
 });

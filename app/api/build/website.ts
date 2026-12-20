@@ -25,12 +25,15 @@ function clean(parent: DefaultTreeAdapterTypes.ParentNode) {
 }
 
 // The model supplies content, never executable code, remote resources or a document head.
-export function websiteFiles(title: string, html: string, css: string) {
-  if (!html.trim() || !css.trim() || html.length > 26000 || css.length > 18000) return;
+export function websiteFiles(title: string, html: string, css: string, editing = false) {
+  if (!html.trim() || !css.trim() || html.length > (editing ? 32000 : 26000) || css.length > 18000) return;
   try {
     const fragment = parseFragment(html);
+    const before = editing ? serialize(fragment) : undefined;
     clean(fragment);
     const body = serialize(fragment);
+    // A stripped replacement could erase existing artwork while claiming success.
+    if (editing && body !== before) return;
     if (!body.replace(/<[^>]+>/g, "").trim() || !/<(?:h1|main|section)\b/i.test(body)) return;
     const rules = parse(css, { from: undefined });
     rules.walkComments(comment => { comment.remove(); });
@@ -42,6 +45,7 @@ export function websiteFiles(title: string, html: string, css: string) {
     const safeTitle = title.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
     const document = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'
       + safeTitle + '</title><link rel="stylesheet" href="styles.css"></head><body>' + body + '</body></html>';
+    if (document.length > 32000) return;
     return parseWebsiteFiles([{ path: "index.html", text: document }, { path: "styles.css", text: styles }]);
   } catch {
     return;

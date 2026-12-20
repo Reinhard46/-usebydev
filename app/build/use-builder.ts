@@ -3,14 +3,17 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { BuildInput, BuildResult } from "./ai";
 
 // A new project outlives the composer that started it. The caller owns cancellation.
+const editTimeout = "The edit timed out. Your preview is unchanged. Send again to retry.";
 export class BuildProblem extends Error {}
 export async function requestBuild(user: string, input: BuildInput, signal: AbortSignal): Promise<BuildResult> {
+  const editing = input.mode === "project" && input.previous;
   const response = await fetch("/api/build", {
     method: "POST", cache: "no-store", redirect: "error",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(110_000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(editing ? 50_000 : 110_000)]),
     headers: { "Content-Type": "application/json", "X-Build-Account": encodeURIComponent(user) },
     body: JSON.stringify(input),
   });
+  if (editing && [504,524].includes(response.status)) throw new BuildProblem(editTimeout);
   if ([504,524].includes(response.status)) throw new BuildProblem("The build timed out. Try again with a shorter brief.");
   const result = await response.json();
   if (!response.ok) {
@@ -84,7 +87,8 @@ export function useBuilder(user: string | null, scope: string, context: unknown[
       await apply(result, valid, timing);
       if (active() && !stale) setBuilding(false);
     } catch (error) {
-      if (active()) setNote(error instanceof BuildProblem ? error.message : "Could not finish. Your draft is here. Try again.");
+      if (active()) setNote(input.mode === "project" && input.previous && error instanceof DOMException && error.name === "TimeoutError"
+        ? editTimeout : error instanceof BuildProblem ? error.message : "Could not finish. Your draft is here. Try again.");
     } finally {
       if (active()) {
         if (stale) setNote("The draft changed. Send again when ready.");

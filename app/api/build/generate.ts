@@ -1,5 +1,6 @@
 import type { BuildInput, BuildResult, Mode } from "../../build/ai";
 import { Problem } from "../../connections/store";
+import { applyEdits, editGuide, editSource } from "./edits";
 import { websiteFiles } from "./website";
 
 const kinds = {
@@ -45,21 +46,32 @@ Never claim to have deployed, processed payments, sent messages or implemented b
 For non-site responses leave html and css empty. For a reply leave title and brief empty and steps empty.`;
 
 export function options(input: BuildInput) {
-  const properties = {
+  const page = input.mode === "project" && input.previous ? editSource(input.previous) : undefined;
+  const fields = {
     kind: { type: "string", enum: kinds[input.mode] },
     message: { type: "string" }, title: { type: "string" }, brief: { type: "string" },
     steps: { type: "array", items: { type: "string" } },
-    html: { type: "string" }, css: { type: "string" },
+  };
+  const edit = {
+    target: { type: "string", enum: ["html", "css", ...Array.from(page?.ranges.keys() ?? [])] },
+    find: { type: "string" }, replacement: { type: "string" },
+  };
+  const properties = page ? {
+    ...fields,
+    edits: { type: "array", items: { type: "object", properties: edit, required: Object.keys(edit), additionalProperties: false } },
+  } : {
+    ...fields, html: { type: "string" }, css: { type: "string" },
   };
   return {
-    instructions: guide, input: JSON.stringify(input),
-    max_output_tokens: input.mode === "build" || input.mode === "project" ? 6500 : 2400,
+    instructions: page ? editGuide : guide,
+    input: JSON.stringify(page ? { ...input, previous: { html: page.annotated, css: page.css } } : input),
+    max_output_tokens: page ? 3200 : input.mode === "build" || input.mode === "project" ? 6500 : 2400,
     text: { format: { type: "json_schema", name: "site_builder", strict: true,
       schema: { type: "object", properties, required: Object.keys(properties), additionalProperties: false } } },
   };
 }
 
-export function readOutput(text: string, mode: Mode): Omit<BuildResult, "remaining"> {
+export function readOutput(text: string, mode: Mode, previous?: BuildInput["previous"]): Omit<BuildResult, "remaining"> {
   const failed = new Problem("The response was incomplete. Try a smaller change. Your project is unchanged.", 502);
   let value;
   try { value = JSON.parse(text); } catch { throw failed; }
@@ -69,6 +81,18 @@ export function readOutput(text: string, mode: Mode): Omit<BuildResult, "remaini
   if (kind === "reply") return { kind, message, title: "", brief: "", steps: [] };
   if (!valid(title, 160) || !valid(brief, 4000) || !Array.isArray(steps) || !steps.length ||
       steps.length > 10 || !steps.every((step: unknown) => valid(step, 600))) throw failed;
+  if (mode === "project" && previous && kind === "site") {
+    try {
+      const changes = applyEdits(previous, value.edits);
+      const files = websiteFiles(title, changes.html, changes.css, true);
+      if (!files || !("text" in files[0]) || !("text" in files[1]) ||
+        (files[0].text.slice(files[0].text.indexOf("<body>")) === previous.html.slice(previous.html.indexOf("<body>")) &&
+          files[1].text === previous.css)) throw failed;
+      return { kind, message, title, brief, steps, files };
+    } catch {
+      throw new Problem("I couldn't apply that edit safely. Your preview is unchanged. Try naming the section or image.", 502);
+    }
+  }
   const files = kind === "site" && typeof html === "string" && typeof css === "string"
     ? websiteFiles(title, html, css) : undefined;
   if (kind === "site" && !files) throw failed;

@@ -48,7 +48,9 @@ export async function POST(request: Request) {
     if (remaining === null) return json({ error: "Daily Build limit reached. Try again after midnight UTC." },429);
     let result;
     try {
-      result = await buildResponse(value, options(input), request.signal);
+      const editing = input.mode === "project" && input.previous;
+      const signal = editing ? AbortSignal.any([request.signal, AbortSignal.timeout(45_000)]) : request.signal;
+      result = await buildResponse(value, options(input), signal);
     } catch (error) {
       if (error instanceof BuildProviderProblem) return json({ error: error.message },error.status);
       if (error instanceof Problem && error.status === 429)
@@ -61,7 +63,7 @@ export async function POST(request: Request) {
     if (!current?.emailVerified || current.id !== user.id) return json({ error: "Sign in again to continue." },401);
     if (connection(db,"openai").state.revision !== state.revision)
       return json({ error: "The OpenAI connection changed. Try again." },409);
-    return json({ ...readOutput(result,input.mode), remaining });
+    return json({ ...readOutput(result, input.mode, input.previous), remaining });
   } catch (error) {
     if (error instanceof Problem && error.status === 413)
       return json({ error: "This request is too large. Try a shorter message." },413);

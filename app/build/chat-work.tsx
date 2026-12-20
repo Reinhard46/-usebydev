@@ -56,7 +56,15 @@ export function BuildTimer({ timing }: { timing: BuildTiming }) {
 
 export function ChatWork({ activity }: { activity: ConversationWork }) {
   const active = activity.elapsedMs === undefined;
-  const label = active ? (activity.saving ? "Preparing your preview" : labels[activity.mode]) : "Build paused";
+  const [delayed, setDelayed] = useState<number>();
+  const { startedAt, mode, saving } = activity;
+  useEffect(() => {
+    if (!active || mode !== "project" || saving) return;
+    const timer = window.setTimeout(() => setDelayed(startedAt), Math.max(0, 10_000 - elapsed({ startedAt })));
+    return () => window.clearTimeout(timer);
+  }, [active, mode, saving, startedAt]);
+  const waiting = mode === "project" && delayed === startedAt;
+  const label = active ? (activity.saving ? "Preparing your preview" : waiting ? "Waiting for AI response…" : labels[activity.mode]) : "Build paused";
   return <span className="chat-work" data-running={active}>
     <Brand active={active} />
     <span className="talk-shine" role="status">{label}</span>
