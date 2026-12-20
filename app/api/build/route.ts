@@ -2,7 +2,7 @@ import { accountConfig } from "../../auth/config";
 import { usebydevAuth, workspaceDatabase } from "../../auth/server";
 import { readBytes } from "../../connections/body";
 import { connection, Problem, throttle } from "../../connections/store";
-import { buildResponse } from "../../connections/providers";
+import { buildResponse, BuildProviderProblem } from "../../connections/providers";
 import { options, readInput, readOutput } from "./generate";
 import { takeBuild } from "./limits";
 
@@ -50,6 +50,7 @@ export async function POST(request: Request) {
     try {
       result = await buildResponse(value, options(input), request.signal);
     } catch (error) {
+      if (error instanceof BuildProviderProblem) return json({ error: error.message },error.status);
       if (error instanceof Problem && error.status === 429)
         return json({ error: "OpenAI reached its quota or rate limit. Try again later." },429);
       if (error instanceof Problem && error.status === 422)

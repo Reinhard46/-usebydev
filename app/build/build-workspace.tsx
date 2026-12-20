@@ -1,6 +1,7 @@
 "use client";
 
-import { buildPlan, recentChat, websiteVersion, type BuildResult } from "./ai";
+import { buildPlan, recentChat } from "./ai";
+import { startInitialBuild } from "./initial-build";
 import { useBuilder } from "./use-builder";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -113,7 +114,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   addKnowledge?: boolean;
   addSkill?: boolean;
 }) {
-  const { loadProjects, saveProject, projectStorageKey, userId } = useProjectStorage();
+  const store = useProjectStorage();
+  const { loadProjects, saveProject, projectStorageKey, userId } = store;
+  const opening = useRef(false);
+  const [navigating, setNavigating] = useState(false);
   // Plan text can contain private workspace notes, including in closed drafts.
   const demoChatKey = projectStorageKey && "usebydev.demo-chat.v2." + projectStorageKey;
   const unsavedBriefKey = projectStorageKey && "usebydev.unsaved-brief.v2." + projectStorageKey;
@@ -459,14 +463,16 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     changePlanOptions(toggleTargetSelection(selectedTargets, id), planMode);
   }
 
-  function createProject(description: string, plan?: DemoTurn, generated?: BuildResult, version?: string, selectedPlan?: DemoTurn) {
+  function createProject(description: string, plan?: DemoTurn) {
     const brief = description.trim();
-    if (!brief || composerBusy) return;
+    if (!brief || composerBusy || opening.current) return;
+    opening.current = true;
+    setNavigating(true);
     const platforms: Target[] = selectedTargets.length ? selectedTargets : ["web"];
     const words = (plan?.brief ?? brief).split(/\s+/).slice(0, 7).join(" ");
     const project: Project = {
       id: crypto.randomUUID(),
-      name: generated?.title.slice(0, 54) || (words.length > 54 ? words.slice(0, 51) + "…" : words),
+      name: (words.length > 54 ? words.slice(0, 51) + "…" : words),
       prompt: brief,
       target: platforms[0],
       targets: platforms,
@@ -476,12 +482,15 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       ...(briefImages.length && { images: briefImages }),
       ...(planMode && { planMode }),
     };
-    const turns = generated && plan
-      ? selectedPlan ? chatTurns.map(turn => turn === selectedPlan ? plan : turn) : [...chatTurns, plan]
-      : plan ? chatTurns : undefined;
-    const prepared = ensureProjectWorkspace({ ...project, websiteCode: generated?.files }, plan, turns, projectStorageKey);
-    if (version) prepared.workspace.generatedVersion = version;
+    const initialPlan = plan ?? (userId ? {
+      question: brief, brief, revision: 0, createdAt: new Date().toISOString(),
+      sections: [{ title: "Project brief", items: [brief] }],
+      deploymentTarget: project.deploymentTarget, stackPreferences: project.stackPreferences,
+    } : undefined);
+    const prepared = ensureProjectWorkspace(project, initialPlan, plan ? chatTurns : undefined, projectStorageKey);
+    if (userId) prepared.awaitingBuild = true;
     const saved = saveProject(prepared, { create: true });
+    if (userId) startInitialBuild(store, prepared);
     setError(saved.persisted ? "" : "Browser storage is unavailable. This project will last until you reload.");
     if (saved.persisted) {
       setPrompt("");
@@ -560,7 +569,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     prompt, chatOpen, chatTurns.length, latestTurn?.createdAt, draftContext, selectedTargets,
     planMode, briefImages.length, inSettings, dictating, smartRunning,
   ]);
-  const composerBusy = builder.pending || addingImages || dictating || Boolean(spokenPreview) || smartRunning || replying;
+  const composerBusy = navigating || builder.pending || addingImages || dictating || Boolean(spokenPreview) || smartRunning || replying;
 
   // Block a second submit even if both events arrive before React commits.
   useLayoutEffect(() => {
@@ -663,19 +672,14 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     composer.current?.focus();
   }
 
-  async function askBuilder(question: string, mode: "chat" | "plan" | "build", base?: DemoTurn) {
+  async function askBuilder(question: string, mode: "chat" | "plan", base?: DemoTurn) {
     if (composerBusy) return;
     const platforms = selectedTargets.length ? selectedTargets : ["web"];
     await builder.send({
       mode, prompt: question.slice(0,4000), brief: base?.brief.slice(0,4000),
       platforms, detail: planMode ?? undefined, history: recentChat(chatTurns),
-    }, async (result, valid) => {
+    }, (result) => {
       const plan = result.kind === "reply" ? undefined : buildPlan(result, base && mode !== "chat" ? base.question : question, base);
-      if (result.kind === "site" && result.files && plan) {
-        const version = await websiteVersion(result.files);
-        if (valid()) createProject(result.brief, plan, result, version, base);
-        return;
-      }
       if (mode === "plan" && base && plan) {
         setChatTurns(turns => turns.map(turn => turn === base ? plan : turn));
         return;
@@ -694,7 +698,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     if (!question || composerBusy || submitLock.current) return;
     if (userId) {
       const base = draftContext ? chatTurns[draftContext.index] : chatTurns.findLast(isPlanTurn);
-      void askBuilder(question, sendToChat ? "chat" : "build",
+      if (!sendToChat) return createProject(question);
+      void askBuilder(question, "chat",
         base && isPlanTurn(base) && draftContext?.kind !== "restore" ? base : undefined);
       return;
     }
@@ -888,7 +893,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                     setChatOpen(false);
                   }}
                   onBuild={(turn) => userId
-                    ? void askBuilder(turn.brief, "build", turn)
+                    ? createProject(turn.brief, turn)
                     : createProject(`${turn.brief}\n\n${formatPlan(turn)}`, turn)}
                 />}
                 {reviewing && <SmartReview review={smart} onClose={dismissSmart} />}
@@ -909,7 +914,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               </div>}
               <label className="sr-only" htmlFor="brief">Project description</label>
               <div role="status" aria-live="polite" style={{ minHeight: "2.8em", lineHeight: 1.4, fontSize: ".75rem", color: "var(--muted)" }}>
-                {builder.note || (userId
+                {navigating ? "Opening your project…" : builder.note || (userId
                   ? "AI Build · Messages and generated pages go to OpenAI. Keep secrets out of chat."
                   : "Local draft · Sign in and verify your email to use AI Build.")}
               </div>

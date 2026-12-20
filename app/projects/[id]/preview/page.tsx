@@ -35,6 +35,12 @@ export default function WebsitePreviewPage() {
     </main>;
   }
 
+  if (project.awaitingBuild && !project.websiteCode) {
+    return <main>
+      <h1>Preview pending</h1>
+      <Link href={"/projects/" + encodeURIComponent(id)}>View build status</Link>
+    </main>;
+  }
   const favicon = websiteFavicon(project.favicon);
   return <>
     {favicon && <link rel="icon" type="image/png" href={favicon} />}

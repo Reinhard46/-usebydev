@@ -10,6 +10,9 @@ const origins = {
 };
 
 // Never forward authorization through redirects or relay provider errors to clients.
+// Only fixed messages from this class can pass through the builder API.
+export class BuildProviderProblem extends Problem {}
+
 async function call(provider: Provider, key: string, path: string, data?: object, requestId?: string, signal?: AbortSignal) {
   try {
     const response = await fetch(origins[provider] + path, {
@@ -21,6 +24,12 @@ async function call(provider: Provider, key: string, path: string, data?: object
     });
     if (!response.ok) {
       await response.body?.cancel();
+      if (signal && (response.status === 400 || response.status === 404)) {
+        throw new BuildProviderProblem("OpenAI rejected this build request. Check the selected model and try a shorter brief.",502);
+      }
+      if (signal && response.status >= 500) {
+        throw new BuildProviderProblem("OpenAI is temporarily unavailable. Retry this project in a moment.",502);
+      }
       if (response.status === 401 || response.status === 403)
         throw new Problem("The provider rejected access. Check the key and its permissions.",422);
       if (response.status === 429) throw new Problem("Provider limit reached. Check your quota or retry later.",429);
@@ -31,6 +40,7 @@ async function call(provider: Provider, key: string, path: string, data?: object
     return { result, status: response.status };
   } catch (error) {
     if (error instanceof Problem) throw error;
+    if (signal?.aborted) throw new BuildProviderProblem("The build timed out. Retry with a smaller first version.",504);
     throw new Problem("Couldn’t confirm the provider response. Check its dashboard before retrying.",502);
   }
 }
@@ -110,7 +120,10 @@ export async function buildResponse(value: Credentials, options: object, signal:
     ...options, model: value.model, store: false,
   },undefined,AbortSignal.any([signal, AbortSignal.timeout(100_000)]));
   if (result.status && result.status !== "completed") {
-    throw new Problem("The model ran out of room. Try one change at a time.",502);
+    if (result.incomplete_details?.reason === "max_output_tokens") {
+      throw new BuildProviderProblem("The model reached its output limit. Try building a smaller first version.",502);
+    }
+    throw new BuildProviderProblem("OpenAI returned an incomplete build. Retry with a shorter brief.",502);
   }
   return assistantText(result, value.key);
 }

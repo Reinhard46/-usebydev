@@ -1,8 +1,28 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { BuildInput, BuildResult } from "./ai";
 
+// A new project outlives the composer that started it. The caller owns cancellation.
+export class BuildProblem extends Error {}
+export async function requestBuild(user: string, input: BuildInput, signal: AbortSignal): Promise<BuildResult> {
+  const response = await fetch("/api/build", {
+    method: "POST", cache: "no-store", redirect: "error",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(110_000)]),
+    headers: { "Content-Type": "application/json", "X-Build-Account": encodeURIComponent(user) },
+    body: JSON.stringify(input),
+  });
+  if ([504,524].includes(response.status)) throw new BuildProblem("The build timed out. Try again with a shorter brief.");
+  const result = await response.json();
+  if (!response.ok) {
+    throw new BuildProblem(typeof result?.error === "string" ? result.error : "Could not finish. Try again.");
+  }
+  if (!result || !["reply", "site", "plan"].includes(result.kind) || typeof result.message !== "string" ||
+      (result.kind === "site" && !result.files?.length)) throw new Error();
+  return result;
+}
+
 export function useBuilder(user: string | null, scope: string, context: unknown[]) {
   const request = useRef<AbortController | null>(null);
+  const [building, setBuilding] = useState(false);
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState("");
   const signature = JSON.stringify(context);
@@ -11,6 +31,7 @@ export function useBuilder(user: string | null, scope: string, context: unknown[
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
+    setBuilding(false);
     setPending(false);
     setNote("");
     return () => {
@@ -34,27 +55,17 @@ export function useBuilder(user: string | null, scope: string, context: unknown[
     request.current = controller;
     const active = () => request.current === controller;
     const valid = () => active() && current.current === signature;
+    setBuilding(input.mode === "build");
     setPending(true);
     setNote(input.mode === "build" ? "Building your preview…" : "Working on your message…");
     try {
-      const response = await fetch("/api/build", {
-        method: "POST", cache: "no-store", redirect: "error",
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(110_000)]),
-        headers: { "Content-Type": "application/json", "X-Build-Account": encodeURIComponent(user) },
-        body: JSON.stringify(input),
-      });
-      const result = await response.json();
+      const result = await requestBuild(user, input, controller.signal);
       if (!valid()) return;
-      if (!response.ok) {
-        setNote(typeof result?.error === "string" ? result.error : "Could not finish. Try again.");
-        return;
-      }
-      if (!result || !["reply", "site", "plan"].includes(result.kind) || typeof result.message !== "string" ||
-          (result.kind === "site" && !result.files?.length)) throw new Error();
       setNote(result.remaining <= 3 ? `${result.remaining} requests left today.` : "");
       await apply(result, valid);
-    } catch {
-      if (active()) setNote("Could not finish. Your draft is here. Try again.");
+      if (valid()) setBuilding(false);
+    } catch (error) {
+      if (active()) setNote(error instanceof BuildProblem ? error.message : "Could not finish. Your draft is here. Try again.");
     } finally {
       if (active()) {
         if (!valid()) setNote("The draft changed. Send again when ready.");
@@ -64,5 +75,5 @@ export function useBuilder(user: string | null, scope: string, context: unknown[
     }
   }
 
-  return { pending, note, send, cancel, setNote };
+  return { pending, building, note, send, cancel, setNote, dismiss: () => setBuilding(false) };
 }
