@@ -1,5 +1,8 @@
 "use client";
 
+import { buildPlan, generatedSource, recentChat, websiteVersion } from "../../build/ai";
+import { useBuilder } from "../../build/use-builder";
+
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ComponentProps, MouseEvent } from "react";
 import Link from "next/link";
@@ -150,6 +153,11 @@ export default function ProjectPage() {
   const visibleMessage = [message, speech].filter(Boolean).join("\n\n").slice(0, 4000);
   const platforms = project ? projectPlatforms(project) : [];
   const platformNames = platforms.map(({ name }) => name);
+  const builder = useBuilder(draftOwner, id, [
+    message, speech, codeDirty, Boolean(textEditor), selectionPending, templatesOpen,
+    previewReviewMode, smartOpen, dictating, importingFiles, project?.planMode,
+    project?.target, project?.targets, project?.workspace?.turns.length,
+  ]);
   const activeWorkspace = loadedId === id ? project?.workspace : undefined;
   const steps = activeWorkspace ? workspaceSteps(activeWorkspace) : [];
   const completed = activeWorkspace?.completedSteps ?? [];
@@ -348,7 +356,8 @@ export default function ProjectPage() {
   const composerSettingsOpen = tool === "settings" && settingsAnchor?.dataset.settingsPlacement === "composer";
   const restoreCount = project.checkpoints?.length ?? 0;
   const nextStep = steps.find((step) => !completed.includes(step));
-  const latest = workspace.turns.findLast(isPlanTurn);
+  const lastDraft = workspace.turns.findLast(turn => isPlanTurn(turn) || turn.generatedSite);
+  const latest = lastDraft && isPlanTurn(lastDraft) ? lastDraft : undefined;
   const pendingPlan = Boolean(latest && (latest.brief !== workspace.plan.brief || latest.question !== workspace.plan.question || latest.revision !== workspace.plan.revision));
   const latestPreviewChange = workspace.turns.findLast((turn) => !isPlanTurn(turn) && turn.previewChanged);
 
@@ -448,11 +457,90 @@ export default function ProjectPage() {
     field.current?.focus({ preventScroll: true });
   }
 
+  async function askProject(question: string, mode: "project" | "plan" | "build", base?: DemoTurn) {
+    if (builder.pending || previewReviewRequest.current || !draftOwner) return;
+    if (codeDirty || textEditor || selectionRequest.current || templatesOpen) {
+      builder.setNote("Save or close the open edit before asking AI to change your project.");
+      return;
+    }
+    const current = currentProject();
+    const unchanged = () => {
+      const stored = loadProjects().projects.find(item => item.id === current.id);
+      return stored && sameWebsiteFiles(stored.websiteCode, current.websiteCode) &&
+        JSON.stringify(stored.workspace ?? workspace) === JSON.stringify(current.workspace) &&
+        stored.prompt === current.prompt && stored.target === current.target;
+    };
+    if (!unchanged() || !sameWebsiteFiles(project?.websiteCode, current.websiteCode)
+        || JSON.stringify(workspace) !== JSON.stringify(current.workspace)) {
+      builder.setNote("This project changed. Reload it before sending.");
+      return;
+    }
+    const previous = await generatedSource(current.websiteCode, current.workspace.generatedVersion);
+    const custom = current.websiteCode && !previous;
+    if (custom && mode === "build" && !window.confirm(
+      "Replace the current preview with a new AI build? Your existing files will be kept in Restore points. Only the brief and recent messages go to OpenAI."
+    )) return;
+    const plan = base ?? current.workspace.plan;
+    await builder.send({
+      mode: custom && mode === "project" ? "chat" : mode,
+      prompt: question.slice(0,4000), brief: plan.brief.slice(0,4000),
+      history: recentChat(current.workspace.turns),
+      platforms: current.targets ?? [current.target], detail: current.planMode, previous,
+    }, async (result, valid) => {
+      const version = result.files && await websiteVersion(result.files);
+      if (!valid()) return;
+      if (!unchanged() || selectionRequest.current) {
+        builder.setNote("The project changed while AI was working. Send again to use the latest version.");
+        return;
+      }
+      const next = currentProject();
+      const reply: ChatReply = { question, reply: result.message, createdAt: new Date().toISOString() };
+      const turns = next.workspace.turns;
+      const revised = buildPlan(result, base?.question ?? question, plan);
+      if (result.files && version) {
+        const before = { ...createCheckpoint(next, "before-build"), websiteCode: next.websiteCode ?? null };
+        const updated: ProjectWorkspace = {
+          ...next.workspace, plan: revised, generatedVersion: version,
+          turns: [...turns, { ...reply, previewChanged: true, generatedSite: true, previewSteps: result.steps }],
+        };
+        const steps = workspaceSteps(updated);
+        updated.completedSteps = updated.completedSteps?.filter(step => steps.includes(step));
+        updateProject({ ...next, prompt: result.brief, websiteCode: result.files, workspace: updated,
+          checkpoints: [before, ...(next.checkpoints ?? [])] });
+        setSelectionUndo(undefined);
+        stopSelecting();
+        setPreviewLoadFailed(false);
+        setCodeOpen(false);
+        if (mode === "build") setPane("preview");
+      } else {
+        const turn = result.kind === "reply" ? reply : revised;
+        updateWorkspace(({ workspace: w }) => ({ ...w,
+          turns: mode === "plan" && base
+            ? w.turns.map((item,index) => index === workspace.turns.indexOf(base) ? turn : item)
+            : [...w.turns, turn],
+        }), { kind: "chat" });
+        if (custom && result.kind === "plan") builder.setNote("Review the plan and choose Build to replace this preview.");
+      }
+      setWorkspaceView("chat");
+      if (mode === "project") {
+        setMessage("");
+        if (field.current?.form?.contains(document.activeElement)) field.current.focus({ preventScroll: true });
+      }
+      setStatus("");
+      playReplySound();
+    });
+  }
+
   function sendMessage() {
     const question = message.trim();
-    if (!question || dictating || importingFiles || previewReviewRequest.current) return;
+    if (!question || builder.pending || dictating || importingFiles || previewReviewRequest.current) return;
     if (previewReviewMode) {
       void reviewWebsitePreview(question);
+      return;
+    }
+    if (draftOwner && !smartOpen) {
+      setWorkspaceView("chat");
+      void askProject(question, "project");
       return;
     }
     if (smartOpen) {
@@ -1221,14 +1309,14 @@ export default function ProjectPage() {
           <button type="button" aria-pressed={workspaceView === "activity"} onClick={() => setWorkspaceView("activity")}><Activity size={16} aria-hidden="true" />Build activity</button>
           <button type="button" aria-pressed={workspaceView === "chat"} aria-label={pendingPlan ? "Chat, new plan" : undefined} onClick={() => setWorkspaceView("chat")}><MessageSquare size={16} aria-hidden="true" />Chat{pendingPlan && <span aria-hidden="true" className="project-pending-plan" />}</button>
         </div>
-        {workspaceView === "activity" ? <BuildActivity plan={workspace.plan} saved={!storageWarning} nextStep={nextStep} pendingPlan={pendingPlan}
-          previewUpdate={latestPreviewChange && !isPlanTurn(latestPreviewChange) ? latestPreviewChange.reply : undefined} onReview={() => setWorkspaceView("chat")} /> : <DemoChat inProject turns={workspace.turns} canCreate={!dictating && !previewReview}
+        {workspaceView === "activity" ? <BuildActivity plan={workspace.plan} generatedBrief={workspace.generatedVersion ? workspace.plan.brief : undefined} saved={!storageWarning} nextStep={nextStep} pendingPlan={pendingPlan}
+          previewUpdate={latestPreviewChange && !isPlanTurn(latestPreviewChange) ? latestPreviewChange.reply : undefined} onReview={() => setWorkspaceView("chat")} /> : <DemoChat inProject turns={workspace.turns} canCreate={!dictating && !previewReview && !builder.pending}
           autoScroll={preferences.autoScroll} showChecks={preferences.showChecks} showTimestamps={preferences.showTimestamps}
-          onImprove={improvePlan}
+          onImprove={draftOwner ? turn => void askProject("Improve this plan, keeping the same goal.", "plan", turn) : improvePlan}
           onIssueAnswer={answerProjectIssue}
           previewReview={previewReview} onShowPreview={showPlatformPreview}
           readingTurn={readingTurn} assistantDraft={pending && { turn: pending, onDraft: draftAssistantRequest }}
-          onApply={appendMessage} onBuild={applyPlan} onFollowUp={() => field.current?.focus()} />}
+          onApply={appendMessage} onBuild={draftOwner ? turn => void askProject(turn.brief, "build", turn) : applyPlan} onFollowUp={() => field.current?.focus()} />}
         <form className="composer project-editor-composer" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.defaultPrevented || !(smartOpen || previewReviewMode)) return;
@@ -1265,7 +1353,8 @@ export default function ProjectPage() {
               event.preventDefault();
               if (!event.repeat) event.currentTarget.form?.requestSubmit();
             }} />
-          <p className="project-update-status" role="status">{storageWarning || status}</p>
+          <p className="project-update-status" style={{ minHeight: "2.8em", lineHeight: 1.4 }} role="status">{storageWarning || builder.note || status || (draftOwner && !smartOpen && !previewReviewMode
+                    ? "AI Build · Messages and generated pages go to OpenAI." : "")}</p>
           <div className="composer-footer" role="group" aria-label="Project composer tools" onKeyDown={(event) => {
             if (event.key !== "Escape" || !(event.target instanceof Element)) return;
             const menu = event.target.closest<HTMLDetailsElement>("details[open]");
@@ -1339,7 +1428,9 @@ export default function ProjectPage() {
               <MicrophoneControls onTranscript={appendMessage} onPreviewChange={setSpeech} onDictationChange={setDictating} />
               <button type="button" className="icon-button chat-toggle" aria-label="Project chat" aria-pressed={workspaceView === "chat"}
                 onClick={() => setWorkspaceView(workspaceView === "chat" ? "activity" : "chat")}><MessageSquareCode size={18} aria-hidden="true" /></button>
-              {previewReview ? <button type="button" className="create project-preview-review-stop" aria-label="Stop preview review"
+              {builder.pending ? <button type="button" className="create project-preview-review-stop"
+                      aria-label="Stop generating" title="Stop generating" onClick={event => { event.preventDefault(); builder.cancel(); }}><Square size={14} fill="currentColor" /></button>
+                    : previewReview ? <button type="button" className="create project-preview-review-stop" aria-label="Stop preview review"
                 onClick={() => previewReviewRequest.current?.abort()}><Square size={14} fill="currentColor" aria-hidden="true" /></button>
                 : <button type="submit" className="create project-composer-send" aria-label="Send project message" disabled={!message.trim() || dictating || importingFiles}><ArrowUp size={19} aria-hidden="true" /></button>}
             </div>

@@ -10,11 +10,11 @@ const origins = {
 };
 
 // Never forward authorization through redirects or relay provider errors to clients.
-async function call(provider: Provider, key: string, path: string, data?: object, requestId?: string) {
+async function call(provider: Provider, key: string, path: string, data?: object, requestId?: string, signal?: AbortSignal) {
   try {
     const response = await fetch(origins[provider] + path, {
       method: data ? "POST" : "GET", redirect: "error", cache: "no-store",
-      signal: AbortSignal.timeout(data ? 30000 : 10000),
+      signal: signal ?? AbortSignal.timeout(data ? 30000 : 10000),
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json",
         ...(requestId ? { "Idempotency-Key": requestId } : {}) },
       body: data && JSON.stringify(data),
@@ -79,12 +79,7 @@ export async function chat(value: Credentials, input: string) {
   const { result } = await call("openai",value.key,"/responses",{
     model: value.model, input, store: false, max_output_tokens: 1024,
   });
-  const reply = Array.isArray(result.output) && result.output.flatMap((item: { type: string; content?: unknown[] }) =>
-    item.type === "message" && Array.isArray(item.content) ? item.content : [])
-    .filter((part: { type: string; text: unknown }) => part.type === "output_text" && typeof part.text === "string")
-    .map((part: { text: string }) => part.text).join("\n").trim();
-  if (!reply || reply.includes(value.key)) throw new Problem("No usable text reply. Try a different model.",502);
-  return reply;
+  return assistantText(result, value.key);
 }
 
 export async function deliver(value: Credentials, to: string, subject: string, text: string, requestId: string = randomUUID()) {
@@ -98,4 +93,24 @@ export async function deliver(value: Credentials, to: string, subject: string, t
 export function accountSender(db: DatabaseSync) {
   const value = connection(db,"senditto").value;
   return value?.delivering ? value : undefined;
+}
+
+function assistantText(result: { output?: unknown }, key: string) {
+  const reply = Array.isArray(result.output) && result.output.flatMap((item: { type: string; content?: unknown[] }) =>
+    item.type === "message" && Array.isArray(item.content) ? item.content : [])
+    .filter((part: { type: string; text: unknown }) => part.type === "output_text" && typeof part.text === "string")
+    .map((part: { text: string }) => part.text).join("\n").trim();
+  if (!reply || reply.includes(key)) throw new Problem("No usable text reply. Try a different model.",502);
+  return reply;
+}
+
+// Reuse the provider's fixed endpoint and the model selected in Admin.
+export async function buildResponse(value: Credentials, options: object, signal: AbortSignal) {
+  const { result } = await call("openai",value.key,"/responses",{
+    ...options, model: value.model, store: false,
+  },undefined,AbortSignal.any([signal, AbortSignal.timeout(100_000)]));
+  if (result.status && result.status !== "completed") {
+    throw new Problem("The model ran out of room. Try one change at a time.",502);
+  }
+  return assistantText(result, value.key);
 }

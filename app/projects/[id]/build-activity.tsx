@@ -10,12 +10,13 @@ const previewFeatures = {
   general: ["A starter page with an introduction and the first version of your project outline."],
 };
 
-export default function BuildActivity({ plan, saved, nextStep, pendingPlan, previewUpdate, onReview }: {
+export default function BuildActivity({ plan, saved, nextStep, pendingPlan, previewUpdate, generatedBrief, onReview }: {
   plan: DemoTurn;
   saved: boolean;
   nextStep?: string;
   pendingPlan: boolean;
   previewUpdate?: string;
+  generatedBrief?: string;
   onReview: () => void;
 }) {
   return <div className="project-activity-scroll" tabIndex={0} aria-label="Build activity">
@@ -34,7 +35,7 @@ export default function BuildActivity({ plan, saved, nextStep, pendingPlan, prev
     </button>}
     <section className="project-build-details" aria-labelledby="project-preview-features-title">
       <h3 id="project-preview-features-title">What’s in the preview</h3>
-      <ul>{previewFeatures[getBriefType(plan.brief)].map((feature) => <li key={feature}>{feature}</li>)}</ul>
+      <ul>{(generatedBrief ? [generatedBrief] : previewFeatures[getBriefType(plan.brief)]).map((feature) => <li key={feature}>{feature}</li>)}</ul>
     </section>
     {nextStep && <section className="project-build-details" aria-labelledby="project-next-step-title">
       <h3 id="project-next-step-title">Next on your list</h3>

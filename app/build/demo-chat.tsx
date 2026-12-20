@@ -32,6 +32,7 @@ export type ChatReply = {
   issue?: ProjectIssue["id"];
   previewSteps?: string[];
   previewChanged?: boolean;
+  generatedSite?: boolean;
 };
 export type ChatTurn = DemoTurn | ChatReply;
 
@@ -204,7 +205,8 @@ export default function DemoChat({ turns, canCreate, onImprove, onApply, onBuild
   const thread = useRef<HTMLDivElement>(null);
   const visibleTurns = previewReview ? [...turns, previewReview] : turns;
   const latest = visibleTurns.at(-1);
-  const latestPlan = turns.findLast(isPlanTurn);
+  const lastDraft = turns.findLast(turn => isPlanTurn(turn) || turn.generatedSite);
+  const latestPlan = lastDraft && isPlanTurn(lastDraft) ? lastDraft : undefined;
   const latestIsReview = Boolean(latest && !isPlanTurn(latest) && (latest === previewReview || latest.previewSteps));
   const reviewRunning = Boolean(previewReview);
   const waiting = draft?.replyStage === "waiting";
