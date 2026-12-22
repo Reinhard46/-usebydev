@@ -9,6 +9,7 @@ export class Problem extends Error {
 }
 
 export type Credentials = {
+  github?: import("../github/registration").Registration;
   key: string;
   publishable?: string;
   sender?: string;
@@ -47,19 +48,19 @@ export function throttle(db: DatabaseSync, scope: string, max: number) {
 
 // Separate purpose and provider keys from the server's auth signing material.
 // A dedicated deployment secret can be set before the first connection.
-function encryptionKey(provider: Provider) {
+function encryptionKey(provider: Provider | "github") {
   const source = process.env.USEBYDEV_CONNECTIONS_SECRET ?? accountConfig()?.secret;
   if (!source || source.length < 32) throw new Problem("Server encryption is unavailable.",503);
   return Buffer.from(hkdfSync("sha256",source,"UseByDev/connections/v1",provider,32));
 }
-function seal(id: Provider, revision: number, value: Credentials) {
+export function seal(id: Provider | "github", revision: number, value: Credentials) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm",encryptionKey(id),iv);
   cipher.setAAD(Buffer.from(id + ":" + revision));
   const data = Buffer.concat([cipher.update(JSON.stringify(value),"utf8"),cipher.final()]);
   return Buffer.concat([iv,cipher.getAuthTag(),data]);
 }
-function open(id: Provider, revision: number, sealed: Uint8Array): Credentials {
+export function open(id: Provider | "github", revision: number, sealed: Uint8Array): Credentials {
   const cipher = createDecipheriv("aes-256-gcm",encryptionKey(id),sealed.subarray(0,12));
   cipher.setAAD(Buffer.from(id + ":" + revision));
   cipher.setAuthTag(sealed.subarray(12,28));

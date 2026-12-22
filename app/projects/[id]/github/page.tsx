@@ -1,8 +1,10 @@
+import { githubActor } from "../../../github/access";
+import { githubConfig } from "../../../github/configuration";
 import { ArrowRightLeft, ExternalLink } from "lucide-react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { githubConfig, githubConnectPath, githubSession, pickerPath, sessionCookieName, validProjectId } from "../../../github/connection";
+import { githubConnectPath, githubSession, pickerPath, sessionCookieName, validProjectId } from "../../../github/connection";
 import { GitHubMark } from "../../../github/mark";
 import { repositoriesForUser } from "../../../github/repositories";
 import "../../../settings/settings-detail.css";
@@ -20,9 +22,10 @@ export default async function GitHubPickerPage({ params, searchParams }: Props) 
   const { id } = await params;
   if (!validProjectId(id)) notFound();
   const query = await searchParams;
-  const config = githubConfig();
+  const config = await githubConfig();
   const store = config ? await cookies() : undefined;
-  const token = config ? githubSession(config, store?.get(sessionCookieName(config))?.value) : undefined;
+  const actor = config ? await githubActor(await headers()) : undefined;
+  const token = config ? githubSession(config, store?.get(sessionCookieName(config))?.value, actor?.session) : undefined;
   const pageNumber = typeof query.page === "string" && /^[1-9]\d{0,5}$/.test(query.page) ? Number(query.page) : 1;
   const list = token ? await repositoriesForUser(token, query.installation, pageNumber) : undefined;
   const path = pickerPath(id);

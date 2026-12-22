@@ -5,6 +5,7 @@ import { AdminBack } from "../admin-shell";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { providers, type Provider, type Snapshot, type Result } from "../../connections/types";
 import { Brand, details, Indicator } from "./brand";
+import { GitHubMark } from "../../github/mark";
 import ProviderPanel from "./provider-panel";
 import "./connections.css";
 
@@ -235,6 +236,12 @@ export default function ApiKeys({ account, twoFactor, initialProvider }: {
             </span></span>
           </button>;
         })}
+        <a className="ak-card" href="/admin/api-keys/github" style={{color:"inherit",textDecoration:"none"}}>
+          <span className="ak-row ak-top"><GitHubMark size={26} /><ChevronRight size={17} /></span>
+          <strong>GitHub</strong>
+          <span className="ak-muted">Connect selected repositories and push website files.</span>
+          <span>Manage GitHub</span>
+        </a>
       </div>
     </>}
   </main>;

@@ -25,6 +25,6 @@ export function isAdminSection(section: string): section is keyof typeof section
 
 export function isAdminDestination(path: string) {
   return (path.startsWith("/admin/") && isAdminSection(path.slice("/admin/".length))) ||
-    path === overviewPath || path === projectsPath || path === deploymentsPath || path === keysPath ||
+    path === overviewPath || path === projectsPath || path === deploymentsPath || path === keysPath || path === keysPath + "/github" ||
     providers.some(id => path === keysPath + "?provider=" + id);
 }

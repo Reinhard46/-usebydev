@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useProjectStorage } from "../build/project-scope";
 import type { Project } from "../build/project-data";
@@ -11,7 +11,7 @@ import "./repository-editor.css";
 type Problem = "unreadable" | "missing" | "conflict" | "failed" | "invalid";
 type LinkProject = Pick<Project, "id" | "name" | "repository">;
 
-export function useRepositoryEditor(project: LinkProject, onSaved?: (saved: Project) => void) {
+export function useRepositoryEditor(project: LinkProject, onSaved?: (saved: Project) => void, followPicker = false) {
   const { loadProjects, projectStorageKey, saveRepositoryLink } = useProjectStorage();
   const { scope } = useNotificationIdentity();
   const [base, setBase] = useState<LinkProject>(project);
@@ -58,10 +58,19 @@ export function useRepositoryEditor(project: LinkProject, onSaved?: (saved: Proj
     }
   }
 
+  // The project picker links in a second tab. Follow it only while this form is untouched.
+  const syncSelection = useEffectEvent(() => {
+    if (followPicker && !request.current && !confirm && !problem && url === (existing ?? "")) {
+      const saved = loadProjects().projects.find(item => item.id === project.id);
+      if (saved && saved.repository !== previous.current) return refresh("reload");
+    }
+    refresh();
+  });
+
   useLayoutEffect(() => {
     refresh("reload");
     function sync(event: StorageEvent) {
-      if (event.key === projectStorageKey || event.key === null) refresh();
+      if (event.key === projectStorageKey || event.key === null) syncSelection();
     }
     window.addEventListener("storage", sync);
     return () => {

@@ -1,5 +1,7 @@
+import { githubActor } from "../../../github/access";
+import { githubConfig } from "../../../github/configuration";
 import type { NextRequest } from "next/server";
-import { githubConfig, githubSession, sessionCookieName } from "../../../github/connection";
+import { githubSession, sessionCookieName } from "../../../github/connection";
 import { repositoriesForUser } from "../../../github/repositories";
 import type { GitHubRepositoryList } from "../../../github/repositories";
 
@@ -10,14 +12,15 @@ function repositoryResponse(data: GitHubRepositoryList, installationUrl?: string
 }
 
 export async function GET(request: NextRequest) {
-  const config = githubConfig();
+  const config = await githubConfig();
+  const actor = config ? await githubActor(request.headers) : undefined;
   if (!config) return repositoryResponse({ state: "unconfigured" });
   // The settings overview needs availability only. Do not fetch a repository list.
   if (request.nextUrl.searchParams.get("status") === "1") {
     return Response.json({ state: "configured" }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  const token = githubSession(config, request.cookies.get(sessionCookieName(config))?.value);
+  const token = githubSession(config, request.cookies.get(sessionCookieName(config))?.value, actor?.session);
   if (!token) return repositoryResponse({ state: "disconnected" });
 
   const query = request.nextUrl.searchParams;

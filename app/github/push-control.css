@@ -1,0 +1,7 @@
+.gh-push { display: grid; min-width: 0; gap: 8px; font-size: .82rem; }
+.gh-push-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.gh-push-row > .secondary { min-height: 34px; white-space: nowrap; flex: 1 0 auto; }
+.gh-push-review { display: grid; gap: 8px; min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-wrap: anywhere; }
+.gh-push-review ul { margin: 0; padding-left: 18px; max-height: 8em; overflow: auto; }
+.gh-push-notice { min-height: 2.8em; line-height: 1.4; color: var(--muted); }
+.gh-push-notice a { color: var(--text); text-decoration: underline; }

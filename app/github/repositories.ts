@@ -7,8 +7,10 @@ export type GitHubRepositoryList =
   | { state: "unconfigured" | "disconnected" };
 
 class GitHubRequestError extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+  constructor(status: number) {
     super("GitHub request failed.");
+    this.status = status;
   }
 }
 

@@ -1,22 +1,25 @@
+import { githubActor } from "../../../github/access";
+import { githubConfig } from "../../../github/configuration";
 import type { NextRequest } from "next/server";
 import {
-  attemptSeconds, authRedirect, createAttempt, githubConfig, githubCookieOptions, githubSession, pickerPath,
+  attemptSeconds, authRedirect, createAttempt, githubCookieOptions, githubSession, pickerPath,
   sessionCookieName, validProjectId,
 } from "../../../github/connection";
 
-export function GET(request: NextRequest) {
+export async function GET(request: NextRequest) {
   const projectId = request.nextUrl.searchParams.get("project");
-  const config = githubConfig();
+  const config = await githubConfig();
+  const actor = config ? await githubActor(request.headers) : undefined;
   if (!validProjectId(projectId)) return new Response("Open a project before connecting GitHub.", { status: 400 });
   const sourceControl = request.nextUrl.searchParams.get("source") === "source-control";
   const destination = pickerPath(projectId, sourceControl);
   if (!config) return authRedirect(destination);
 
   const session = request.cookies.get(sessionCookieName(config))?.value;
-  if (request.nextUrl.searchParams.get("choose") !== "1" && githubSession(config, session)) {
+  if (request.nextUrl.searchParams.get("choose") !== "1" && githubSession(config, session, actor?.session)) {
     return authRedirect(new URL(destination, config.origin));
   }
-  const attempt = createAttempt(config, projectId, sourceControl);
+  const attempt = createAttempt(config, projectId, sourceControl, actor?.session);
   const response = authRedirect(attempt.url);
   response.cookies.set(attempt.name, attempt.cookie, githubCookieOptions(config, attemptSeconds, "/api/github/callback"));
   return response;

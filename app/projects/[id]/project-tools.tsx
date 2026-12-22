@@ -16,7 +16,9 @@ import { setPublishNotification } from "../../build/publish-notifications";
 import WorkspaceNavigation from "../../build/workspace-navigation";
 import type { SiteContent } from "../site-content";
 import { siteDescription } from "../site-content";
-import { downloadWebsiteFiles, loadWebsiteFiles } from "../website-files";
+import PushControl from "../../github/push-control";
+import type { WebsiteFile } from "../website-code-data";
+import { insertFavicon, downloadWebsiteFiles, loadWebsiteFiles } from "../website-files";
 import { websiteFavicon } from "../website-favicon";
 import ProjectDomain from "./project-domain";
 import ProjectInfo from "./project-info";
@@ -92,8 +94,11 @@ type Props = {
   onChecklist: () => void;
 };
 
-function ProjectRepository({ project, downloadAction }: { project: Project; downloadAction: ReactNode }) {
-  const editor = useRepositoryEditor(project);
+function ProjectRepository({ project, downloadAction, files, blocked }: {
+  project: Project; downloadAction: ReactNode; blocked: boolean;
+  files: (signal: AbortSignal) => Promise<WebsiteFile[]>;
+}) {
+  const editor = useRepositoryEditor(project, undefined, true);
   const repositoryLink = !editor.blocked && <a className="secondary" href={editor.existing || "https://github.com/new"} rel="noreferrer">
     {editor.existing ? "Open repository" : "Create on GitHub"}<ExternalLink size={14} aria-hidden="true" />
   </a>;
@@ -103,6 +108,8 @@ function ProjectRepository({ project, downloadAction }: { project: Project; down
       <h3 id="project-github-status">{editor.blocked ? "Review repository link" : editor.existing ? "Repository link saved" : "Link a GitHub repository"}</h3>
       <p className="project-github-help">Project <strong>{editor.name}</strong> · Links stay in this browser</p>
     </div>
+    <PushControl project={project} repository={editor.existing} files={files}
+      blocked={blocked || editor.blocked || editor.dirty || editor.busy || editor.confirm || !!project.awaitingBuild}/>
     <div className="project-github-repository">
       <ProjectToolTabs label="Repository options" tabs={[
         { title: "Repository", content: <RepositoryForm panel editor={editor} extra={repositoryLink} /> },
@@ -228,6 +235,14 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
     setFeedback(await copyWebsiteLink(actionLink, shareField.current) ? "Link copied." : "Link selected. Use your copy shortcut.");
   }
 
+  async function filesForGitHub(signal: AbortSignal) {
+    const bundle = project.websiteCode ?? await loadWebsiteFiles(site, viewport.current?.querySelector("article") ?? null, signal);
+    const favicon = websiteFavicon(project.favicon);
+    if (!favicon) return bundle;
+    return Promise.all(bundle.map(async file => file.path === "index.html" && "text" in file
+      ? { path: file.path, text: await insertFavicon(file.text, favicon) } : file));
+  }
+
   async function downloadSite() {
     if (downloadRequest.current) return;
     downloadRequest.current = true;
@@ -343,7 +358,7 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
             setFeedback("");
             setShareQrOpen(true);
           }} />}
-        {tool === "repository" && <ProjectRepository key={project.id} project={project} downloadAction={downloadAction} />}
+        {tool === "repository" && <ProjectRepository files={filesForGitHub} blocked={!!navigationWarning} key={project.id} project={project} downloadAction={downloadAction} />}
         {(tool === "storage" || tool === "domains") && <>
           <dl className="project-panel-list">
             <div><dt><Folder size={16} aria-hidden="true" />Project</dt><dd className="wrap-anywhere">{project.name}</dd></div>

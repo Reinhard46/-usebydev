@@ -71,7 +71,7 @@ export async function loadWebsiteFiles(site: SiteContent, preview: HTMLElement |
   return files;
 }
 
-async function insertFavicon(text: string, favicon: string) {
+export async function insertFavicon(text: string, favicon: string) {
   const { defaultTreeAdapter, html, parse, serialize } = await import("parse5");
   const document = parse(text);
   const root = document.childNodes.find((node) => "tagName" in node && node.tagName === "html");
