@@ -45,6 +45,13 @@ No scripts, forms, buttons, images, external URLs, embedded resources, inline st
 Never claim to have deployed, processed payments, sent messages or implemented backend functionality.
 For non-site responses leave html and css empty. For a reply leave title and brief empty and steps empty.`;
 
+const projectWriting = `
+In the message field, write short paragraphs. For several points, use a short heading on its own line
+and one "- " bullet per point. Use regular text, without decorative emojis or bold numbered labels.
+For completed edits, use What changed, Checks and Needs attention only where relevant.
+Only describe checks actually performed. Never imply that an unverified result was tested.
+Keep simple answers conversational. Preserve formatting specifically requested by the user.`;
+
 export function options(input: BuildInput) {
   const page = input.mode === "project" && input.previous ? editSource(input.previous) : undefined;
   const fields = {
@@ -66,7 +73,8 @@ export function options(input: BuildInput) {
     instructions: (page ? editGuide + " Leave any ub-preserve-photo spans exactly as written and in place. They represent protected customer photos. If asked to replace these photos, explain how to select one and use Edit image." : guide) + (input.mode === "ask"
       ? "\nRead-only question. Answer in message. Use kind reply, leave all other fields empty, never claim to have changed files."
       : input.mode === "plan" ? "\nReturn a plan for approval. No code changes. Describe proposed steps in future tense."
-      : page ? "\nPreserve existing features and layout. Change only what the user requested. Keep user photos in place." : ""),
+      : page ? "\nPreserve existing features and layout. Change only what the user requested. Keep user photos in place." : "") +
+      (input.mode === "project" || (input.mode === "ask" && input.previous) ? projectWriting : ""),
     input: JSON.stringify(page ? { ...input, previous: { html: page.annotated, css: page.css } } : input),
     max_output_tokens: page ? 3200 : input.mode === "build" || input.mode === "project" ? 6500 : 2400,
     text: { format: { type: "json_schema", name: "site_builder", strict: true,

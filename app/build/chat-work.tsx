@@ -1,5 +1,6 @@
 "use client";
 
+import { replyBlocks } from "./reply-blocks";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { duration, elapsed, type BuildTiming } from "./build-time";
@@ -96,18 +97,53 @@ export function SavedDuration({ ms }: { ms: number }) {
 }
 
 // Only reveal the server-validated reply. Never render raw model HTML, partial JSON, or code as markup.
-export function ChatText({ text, reveal }: { text: string; reveal?: boolean }) {
+export function ChatText({ text, reveal, project }: { text: string; reveal?: boolean; project?: boolean }) {
   let offset = 0;
   function words(value: string) {
     if (!reveal) return value;
     return value.match(/\S+\s*|\s+/g)?.map((part,i) =>
       <span className="talk-word" key={i} style={{ animationDelay: Math.min(1050, 19 * offset++) + "ms" }}>{part}</span>);
   }
-  return <div className="talk-text">{text.split(/\n{2,}/).map((block, index) =>
-    <p key={index}>{block.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, i) =>
-      i % 2 === 0 ? words(part) : part.startsWith("**")
+  function prose(value: string) {
+    if (!project || !/[⚛🖥]/u.test(value)) return words(value);
+    // Keep an explicit platform symbol together with its label.
+    return value.split(/(⚛️? +native app\b|🖥️? +web\b)/iu).map((part, i) => {
+      if (i % 2 === 0) return words(part);
+      const native = part.startsWith("⚛");
+      return <span key={i} className="talk-platform">
+        {native ? <svg viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="currentColor" className="sidebar-project-react">
+          {[0, 60, 120].map(angle => <ellipse key={angle} cx="13" cy="13" rx="12" ry="4.6" transform={`rotate(${angle} 13 13)`} />)}
+          <circle cx="13" cy="13" r="2" fill="currentColor" />
+        </svg> : <svg viewBox="0 0 26 26" aria-hidden="true">
+          <path d="M1 2h24v18H1zM11 20h4v3h4v2H7v-2h4z" fill="#101113" />
+          <rect x="2" y="3" width="22" height="14" fill="#e72856" />
+          <text x="13" y="13" textAnchor="middle" fontSize="8" fontWeight="800" fill="white">WEB</text>
+        </svg>}
+        {words(part.slice(part.indexOf(" ")))}
+      </span>;
+    });
+  }
+
+  function inline(block: string) {
+    return block.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, i) =>
+      i % 2 === 0 ? prose(part) : part.startsWith("**")
         ? <strong key={i}>{words(part.slice(2, -2))}</strong>
-        : <code key={i}>{words(part.slice(1, -1))}</code>
-    )}</p>
-  )}</div>;
+        : <code key={i}>{words(part.slice(1, -1))}</code>);
+  }
+
+  if (!project) return <div className="talk-text">{text.split(/\n{2,}/).map((block, i) =>
+    <p key={i}>{inline(block)}</p>)}</div>;
+
+  return <div className="talk-text">{replyBlocks(text).map((block, i) => {
+    switch (block.type) {
+      case "heading": return <h3 key={i}>{inline(block.text)}</h3>;
+      case "paragraph": return <p key={i}>{inline(block.text)}</p>;
+      case "code": return <pre key={i}><code>{block.text}</code></pre>;
+      case "steps":
+      case "bullets": {
+        const items = block.items.map((item, j) => <li key={j}>{inline(item)}</li>);
+        return block.type === "steps" ? <ol key={i} start={block.start}>{items}</ol> : <ul key={i}>{items}</ul>;
+      }
+    }
+  })}</div>;
 }

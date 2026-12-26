@@ -84,11 +84,76 @@
 .talk-text p + p { margin-top: .85em; }
 .talk-text strong { font-weight: 650; }
 .talk-text code { font-size: .91em; background: var(--rail); border-radius: 4px; padding: 1px 4px; }
-.project-conversation .demo-chat :is(.talk-body, .demo-chat-question, .demo-chat-section h3, .demo-chat-section ul, .demo-chat-section ol) {
-  font-size: .875rem;
+.project-conversation .demo-chat {
+  --reply-size: .865rem;
+  --reply-color: color-mix(in srgb, var(--text) 94%, var(--surface));
 }
-.project-conversation .talk-text p + p { margin-top: .55em; }
-.project-conversation :is(.talk-text strong, .demo-chat-section h3) { font-weight: 600; }
+.project-conversation .demo-chat .demo-chat-question {
+  font-size: var(--reply-size);
+}
+/* Hang the mark in the gutter so the text gets the full reading width. */
+.project-conversation .talk-answer {
+  margin-inline-start: calc(3px - var(--project-gutter));
+  grid-template-columns: 26px minmax(0, 1fr);
+  column-gap: 4px;
+}
+.project-conversation .talk-answer > .talk-mark { width: 26px; }
+.project-conversation .talk-answer .talk-body {
+  color: var(--reply-color);
+  font-size: var(--reply-size);
+  font-weight: 400;
+  line-height: 1.613;
+  -webkit-font-smoothing: antialiased;
+}
+.talk-body .talk-text > * { margin: 0; }
+.talk-body .talk-text > * + *, .talk-body .talk-text p + p { margin-top: .65em; }
+.talk-body :is(.talk-text, .demo-chat-section) h3 {
+  color: inherit;
+  font-size: 1.03em;
+  font-weight: 600;
+  line-height: 1.565;
+  margin-bottom: 0;
+  letter-spacing: normal;
+}
+.talk-body .talk-text strong { font-weight: 600; }
+.talk-body .demo-chat-section { margin-bottom: .65em; }
+.talk-body :is(.talk-text, .demo-chat-section) :is(ul, ol) {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  padding-inline-start: 22px;
+}
+.talk-body :is(.talk-text, .demo-chat-section) ul { list-style-type: ""; }
+.talk-body :is(.talk-text, .demo-chat-section) ul > li { position: relative; }
+.talk-body :is(.talk-text, .demo-chat-section) ul > li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(-11px - .16em);
+  top: .645em;
+  width: .32em;
+  height: .32em;
+  background: var(--muted);
+  border-radius: 50%;
+}
+.talk-body .talk-text ol { list-style: decimal; }
+.talk-body :is(.talk-text, .demo-chat-section) h3 + :is(ul, ol) { margin-top: .75em; }
+.talk-body :is(.talk-text, .demo-chat-section) li + li { margin-top: .2em; }
+.talk-body :is(.talk-text, .demo-chat-section) li::marker { color: var(--muted); }
+.talk-body .talk-platform { white-space: nowrap; }
+.talk-body .talk-platform svg {
+  display: inline-block;
+  width: .84em;
+  height: .84em;
+  vertical-align: -.1em;
+}
+.talk-body .talk-text pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--rail);
+  border-radius: 6px;
+  padding: .75em;
+}
+.talk-body .talk-text pre code { padding: 0; }
 .talk-word { animation: talk-appear 185ms ease-out backwards; }
 .talk-details { color: var(--muted); margin-top: 10px; font-size: .875rem; }
 .talk-details summary { cursor: pointer; width: fit-content; font-weight: 500; }
@@ -158,7 +223,8 @@
     margin-inline: auto;
   }
   .project-editor[data-wide-chat="true"] .project-conversation .demo-chat-thread {
-    padding: 30px 10px 22px;
+    --project-gutter: 10px;
+    padding: 30px var(--project-gutter) 22px;
   }
   .project-editor[data-wide-chat="true"] .demo-chat-question { max-width: 75%; }
 }

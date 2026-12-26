@@ -175,13 +175,13 @@ function PreviewReviewCard({ turn, onShowPreview }: { turn: ChatReply; onShowPre
   </div>;
 }
 
-function ConversationPlan({ turn, showChecks, reveal }: { turn: DemoTurn; showChecks: boolean; reveal: boolean }) {
+function ConversationPlan({ turn, showChecks, reveal, project }: { turn: DemoTurn; showChecks: boolean; reveal: boolean; project?: boolean }) {
   const [intro, order] = turn.sections;
   if (turn.sections.length !== 2 || intro?.title !== "First version" || intro.items.length !== 1 || order?.title !== "Build order") {
     return <DemoPlanSections turn={turn} showChecks={showChecks} />;
   }
   return <>
-    <ChatText text={intro.items[0]} reveal={reveal} />
+    <ChatText project={project} text={intro.items[0]} reveal={reveal} />
     <details className="talk-details" open={turn.buildMs === undefined}>
       <summary>{turn.buildMs === undefined ? "Build order" : "View changes"}</summary>
       <ol>{order.items.map((step,i) => <li key={i}>{step}</li>)}</ol>
@@ -317,7 +317,7 @@ export default function DemoChat({ turns, activity, awaiting, retry, pausedReaso
             {!initialBrief && <div className="talk-answer">
             <Brand />
             <div className="talk-body">
-            {isPlanTurn(turn) && typeof turn.originalReply === "string" && <ChatText text={turn.originalReply} />}
+            {isPlanTurn(turn) && typeof turn.originalReply === "string" && <ChatText project text={turn.originalReply} />}
             {turn.buildMs !== undefined && <SavedDuration ms={turn.buildMs} />}
             {turn === previewReview ? null : !isPlanTurn(turn) && turn.previewSteps && !turn.generatedSite ? (
               <PreviewReviewCard turn={turn}
@@ -340,8 +340,8 @@ export default function DemoChat({ turns, activity, awaiting, retry, pausedReaso
             ) : turn === latest && !isPlanTurn(turn) && turn.readyForPlan && asksAboutProjectColors(turn.question) ? (
               <p className="demo-chat-reply">{projectColorIssue.followUp}</p>
             ) : isPlanTurn(turn)
-              ? <ConversationPlan key={turn.createdAt} turn={turn} showChecks={showChecks} reveal={reveal} />
-              : <ChatText key={turn.createdAt} text={turn.reply} reveal={reveal} />}
+              ? <ConversationPlan project key={turn.createdAt} turn={turn} showChecks={showChecks} reveal={reveal} />
+              : <ChatText project key={turn.createdAt} text={turn.reply} reveal={reveal} />}
             {!isPlanTurn(turn) && turn.generatedSite && Array.isArray(turn.changedFiles) && turn.changedFiles.length>0 &&
                   <p className="ub-changes">Updated {turn.changedFiles.filter(name => typeof name === "string").join(", ")}</p>}
                 {!isPlanTurn(turn) && turn.generatedSite && !!turn.previewSteps?.length &&
