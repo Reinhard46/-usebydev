@@ -70,7 +70,8 @@ export function options(input: BuildInput) {
     ...fields, html: { type: "string" }, css: { type: "string" },
   };
   return {
-    instructions: (page ? editGuide + " Leave any ub-preserve-photo spans exactly as written and in place. They represent protected customer photos. If asked to replace these photos, explain how to select one and use Edit image." : guide) + (input.mode === "ask"
+    instructions: "Use real section links with matching IDs and responsive layouts. Avoid placeholder actions and make the limits of mock interactions clear. " +
+      (page ? editGuide + " Leave any ub-preserve-photo spans exactly as written and in place. They represent protected customer photos. If asked to replace these photos, explain how to select one and use Edit image." : guide) + (input.mode === "ask"
       ? "\nRead-only question. Answer in message. Use kind reply, leave all other fields empty, never claim to have changed files."
       : input.mode === "plan" ? "\nReturn a plan for approval. No code changes. Describe proposed steps in future tense."
       : page ? "\nPreserve existing features and layout. Change only what the user requested. Keep user photos in place." : "") +
@@ -105,8 +106,12 @@ export function readOutput(text: string, mode: Mode, previous?: BuildInput["prev
       throw new Problem("I couldn't apply that edit safely. Your preview is unchanged. Try naming the section or image.", 502);
     }
   }
+  const unwrap = (value: string, language: "html" | "css") => {
+    const fence = value.trim().match(/^```(html|css)?[ \t]*\r?\n([\s\S]+?)\r?\n```$/i);
+    return fence && (!fence[1] || fence[1].toLowerCase() === language) ? fence[2] : value;
+  };
   const files = kind === "site" && typeof html === "string" && typeof css === "string"
-    ? websiteFiles(title, html, css) : undefined;
+    ? websiteFiles(title, unwrap(html, "html"), unwrap(css, "css")) : undefined;
   if (kind === "site" && !files) throw failed;
   return { kind, message, title, brief, steps, files };
 }

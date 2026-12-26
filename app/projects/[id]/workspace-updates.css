@@ -51,3 +51,15 @@
   .ub-store article>div label input{width:100%}
   .ub-review{gap:6px}
 }
+
+.build-report, .edit-review { margin: 8px 0; font-size: .82rem; line-height: 1.55; color: var(--muted); overflow-wrap: anywhere; }
+.build-report summary, .edit-review summary { cursor: pointer; width: fit-content; }
+.build-report[data-warning="true"] summary { color: var(--text); font-weight: 600; }
+.build-report ul { padding-inline-start: 1.4em; list-style: disc; }
+.edit-review section { margin-block: 8px; }
+.edit-review small { display: block; margin-top: 6px; }
+.edit-review pre { margin-block: 4px; padding: 8px; background: var(--rail); max-height: 12em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.edit-review .talk-preview { margin-top: 6px; }
+
+.project-preview-error button { pointer-events: auto; margin-inline-start: 4px; }
+.project-tool-panel .publish-access { min-height: 3em; }

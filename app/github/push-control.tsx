@@ -7,9 +7,18 @@ import type { Project } from "../build/project-data";
 import { sameWebsiteFiles, type WebsiteFile } from "../projects/website-code-data";
 import { sameRepository } from "./repository-url";
 import type { Destination } from "./push";
+import { websiteVersion } from "../build/ai";
 import "./push-control.css";
 
-type Review = { target: Destination; files: WebsiteFile[] };
+type Review = { target: Destination; files: WebsiteFile[]; version: string };
+type Receipt = { commit: string; version: string };
+function readReceipt(key: string): Receipt | undefined {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || "null");
+    if (typeof saved?.commit === "string" && /^[a-f0-9]{40}$/.test(saved.commit) &&
+        typeof saved.version === "string" && /^[a-f0-9]{64}$/.test(saved.version)) return saved;
+  } catch { /* Browsers may disable local history. */ }
+}
 type Props = {
   project: Project; repository?: string; blocked: boolean;
   files: (signal: AbortSignal) => Promise<WebsiteFile[]>;
@@ -17,12 +26,17 @@ type Props = {
 
 export default function PushControl({ project, repository, blocked, files }: Props) {
   const { loadProjects, userId } = useProjectStorage();
+  const receiptKey = JSON.stringify(["build-push", userId, project.id, repository]);
+  const [last, setLast] = useState<Receipt>();
   const [review, setReview] = useState<Review>();
   const [notice, setNotice] = useState("");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   const picker = "/projects/" + encodeURIComponent(project.id) + "/github";
+  useLayoutEffect(() => {
+    setLast(userId && repository ? readReceipt(receiptKey) : undefined);
+  }, [receiptKey, repository, userId]);
   useLayoutEffect(() => {
     setReview(undefined);
     setNotice("");
@@ -36,7 +50,7 @@ export default function PushControl({ project, repository, blocked, files }: Pro
 
   function current() {
     const saved = loadProjects().projects.find(item => item.id === project.id);
-    return saved && sameRepository(saved.repository, repository) && !saved.awaitingBuild &&
+    return saved && !saved.trashed && sameRepository(saved.repository, repository) && !saved.awaitingBuild &&
       sameWebsiteFiles(saved.websiteCode, project.websiteCode) && saved.favicon === project.favicon &&
       (saved.websiteCode || (saved.prompt === project.prompt && JSON.stringify(saved.workspace) === JSON.stringify(project.workspace)));
   }
@@ -51,7 +65,8 @@ export default function PushControl({ project, repository, blocked, files }: Pro
     setNotice(confirmed ? "Pushing files to GitHub…" : "Checking the repository…");
     try {
       const bundle = confirmed?.files ?? await files(signal);
-      if (signal.aborted) return;
+      const version = confirmed?.version ?? await websiteVersion(bundle);
+      signal.throwIfAborted();
       if (!current()) {
         setReview(undefined);
         setNotice("The project changed. Reopen it to review the latest saved files.");
@@ -64,7 +79,13 @@ export default function PushControl({ project, repository, blocked, files }: Pro
           user: userId, target: confirmed?.target, files: confirmed?.files }),
       });
       const result = await response.json();
-      if (controller.signal.aborted) return;
+      signal.throwIfAborted();
+      if (!current()) {
+        setReview(undefined);
+        setNotice(confirmed ? "The project changed during the push. Check GitHub before retrying." :
+          "Files or repository changed. Review the latest version again.");
+        return;
+      }
       if (!response.ok) {
         setReview(undefined);
         setNotice(result.error || "Check your GitHub access and try again.");
@@ -72,8 +93,13 @@ export default function PushControl({ project, repository, blocked, files }: Pro
         setReview(undefined);
         setNotice(result.changed ? "Files pushed to GitHub." : "Your files are up to date.");
         setLink(result.url);
+        if (typeof result.commit === "string" && /^[0-9a-f]{40}$/.test(result.commit)) {
+          const receipt = { commit: result.commit, version };
+          setLast(receipt);
+          try { localStorage.setItem(receiptKey, JSON.stringify(receipt)); } catch { /* optional */ }
+        }
       } else {
-        setReview({target: result.target, files: bundle});
+        setReview({target: result.target, files: bundle, version});
         setNotice("");
       }
     } catch {
@@ -96,8 +122,16 @@ export default function PushControl({ project, repository, blocked, files }: Pro
       {repository && !review && <button className="secondary" type="button" disabled={busy || blocked || !userId}
         onClick={() => void run()}><GitBranch size={15}/>Push latest files</button>}
     </div>
+    {last && <p className="gh-last">Last confirmed on this device · <a href={repository + "/commit/" + last.commit}
+      target="_blank" rel="noopener noreferrer">View commit {last.commit.slice(0, 7)}</a></p>}
     {review && <div className="gh-push-review">
       <strong>{review.target.name} · {review.target.private ? "Private" : "Public"}</strong>
+      {last && last.commit !== review.target.head && <p role="alert">The project branch changed since your last push.
+        Review GitHub before replacing any matching files.</p>}
+      {last && last.commit === review.target.head && last.version === review.version &&
+        <p>This bundle matches your last confirmed push.</p>}
+      {review.target.head && <p><a href={repository + "/commit/" + review.target.head} target="_blank"
+        rel="noopener noreferrer">Review current commit</a></p>}
       <p>Branch <code>{review.target.branch}</code></p>
       {review.target.initial && <p>This empty repository needs a README on its default branch. UseByDev will create it first.</p>}
       <p>Matching files on this branch will be updated. Other files stay in place. Check for private data before pushing.</p>

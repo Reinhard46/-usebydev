@@ -8,6 +8,7 @@ const resolver = registerHooks({
   },
 });
 const { startInitialBuild } = await import("../app/build/initial-build.ts");
+const { readBuildStream } = await import("../app/build/use-builder.ts");
 resolver.deregister();
 
 function setup(t) {
@@ -97,4 +98,46 @@ test("guests and existing projects do not trigger initial generation", t => {
   startInitialBuild({ ...store, userId: null }, draft);
   startInitialBuild(store, { ...draft, awaitingBuild: false });
   assert.equal(requests.length, 0);
+});
+
+test("progress survives split text, suppresses repeated heartbeats and completes without waiting for EOF", async () => {
+  const chunks = new TextEncoder().encode('{"stage":"accepted"}\n{"stage":"accepted"}\n{"stage":"writing","size":8}\n{"status":200,"result":{"message":"✓"}}\n');
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(target) { for (const byte of chunks) target.enqueue(Uint8Array.of(byte)); },
+    cancel() { cancelled = true; },
+  });
+  const updates = [];
+  const result = await readBuildStream(stream, (stage, size) => updates.push([stage, size]), 300);
+  assert.deepEqual(updates, [["accepted", undefined], ["writing", 8]]);
+  assert.equal(result.message, "✓");
+  assert.equal(cancelled, true);
+  assert.deepEqual(await readBuildStream(new Response('{"status":200,"result":{"ok":true}}').body), { ok: true });
+});
+
+test("a stalled or interrupted build always releases the reader and errors are actionable", async () => {
+  let cancelled = false;
+  const stalled = new ReadableStream({ cancel() { cancelled = true; } });
+  await assert.rejects(readBuildStream(stalled, undefined, 25), /interrupted/);
+  assert.equal(cancelled, true);
+  assert.equal(stalled.locked, false);
+  for (const data of ['{"stage":"accepted"}\n','invalid','{"status":503,"result":{"error":"Please retry"}}']) {
+    await assert.rejects(readBuildStream(new Response(data).body), /retry/);
+  }
+});
+
+test("a stale retry never starts a new generation or revives a trashed project", async t => {
+  const { draft, store, requests, current } = setup(t);
+  for (const update of [
+    { ...draft, awaitingBuild: false },
+    { ...draft, trashed: true },
+    { ...draft, target: "native" },
+    { ...draft, prompt: "New brief" },
+    undefined,
+  ]) {
+    store.saveProject(update);
+    await startInitialBuild(store, draft);
+    assert.equal(requests.length, 0);
+    assert.equal(current(), update);
+  }
 });

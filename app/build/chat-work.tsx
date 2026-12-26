@@ -78,12 +78,15 @@ export function ChatWork({ activity }: { activity: ConversationWork }) {
   const [delayed, setDelayed] = useState<number>();
   const { startedAt, mode, saving } = activity;
   useEffect(() => {
-    if (!active || mode !== "project" || saving) return;
-    const timer = window.setTimeout(() => setDelayed(startedAt), Math.max(0, 10_000 - elapsed({ startedAt })));
+    if (!active || saving || activity.stage === "checking") return;
+    const timer = window.setTimeout(() => setDelayed(startedAt), Math.max(0, 20_000 - elapsed({ startedAt })));
     return () => window.clearTimeout(timer);
-  }, [active, mode, saving, startedAt]);
-  const waiting = mode === "project" && delayed === startedAt;
-  const label = active ? (activity.saving ? "Preparing your preview" : waiting ? "Waiting for AI response…" : labels[activity.mode]) : "Build paused";
+  }, [active, mode, saving, startedAt, activity.stage]);
+  const label = !active ? "Stopped" : saving ? "Saving changes…"
+    : activity.stage === "checking" ? "Checking the response…"
+    : activity.stage === "writing" ? mode === "build" ? "Writing your website…" : "Receiving the response…"
+    : delayed === startedAt ? "Still waiting for the AI…"
+    : activity.stage === "accepted" ? "Request accepted…" : labels[mode];
   return <span className="chat-work" data-running={active}>
     <Brand active={active} />
     <span className="talk-shine" role="status">{label}</span>

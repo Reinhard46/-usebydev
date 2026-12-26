@@ -9,7 +9,7 @@ const resolver = registerHooks({
     return next(local.includes(name) ? name + ".ts" : name, context);
   },
 });
-const { takeBuild, dailyLimit, platformLimit } = await import("../app/api/build/limits.ts");
+const { buildUsage, takeBuild, dailyLimit, platformLimit } = await import("../app/api/build/limits.ts");
 const { readInput, options, readOutput } = await import("../app/api/build/generate.ts");
 const { websiteFiles } = await import("../app/api/build/website.ts");
 const { recentChat, buildPlan, generatedSource, websiteVersion } = await import("../app/build/ai.ts");
@@ -147,4 +147,41 @@ test("Ask and Plan cannot return a site or modify files",()=>{
     const reply=readOutput(JSON.stringify({...page,kind}),mode);
     assert.equal(reply.files,undefined);
   }
+});
+
+test("usage mirrors actual accepted requests and UTC reset without sharing another user's totals", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const day = 86_400_000;
+    assert.deepEqual(buildUsage(db, "first", 123), {
+      limit: dailyLimit, used: 0, remaining: dailyLimit, platformFull: false, resetsAt: day,
+    });
+    takeBuild(db, "first", 500);
+    assert.equal(buildUsage(db, "first", day - 1).remaining, dailyLimit - 1);
+    assert.equal(buildUsage(db, "second", day - 1).used, 0);
+    for (let i = 1; i < platformLimit; i++) takeBuild(db, String(i), day - 1);
+    assert.equal(buildUsage(db, "second", day - 1).platformFull, true);
+    assert.equal(takeBuild(db, "second", day - 1), null);
+    assert.equal(buildUsage(db, "second", day - 1).used, 0);
+    assert.equal(buildUsage(db, "first", day).remaining, dailyLimit);
+    assert.equal(buildUsage(db, "first", day).platformFull, false);
+  } finally { db.close(); }
+});
+
+test("repair only clear section targets and unwrap language fences", () => {
+  const content = '<main><h1>Store</h1><a href="#News">News</a><h2>News</h2>' +
+    '<a href="#contact">Contact</a><section id="Contact">Visit us</section>' +
+    '<a href="#Offers">Offers</a><h2>Offers</h2><h2>Offers</h2></main>';
+  const files = websiteFiles("Store", content, css);
+  assert.ok(files[0].text.includes('<h2 id="News">News</h2>'));
+  assert.ok(files[0].text.includes('href="#Contact"'));
+  assert.ok(!files[0].text.includes('id="Offers"'));
+  const fenced = { ...page, html: "```html\n" + html + "\n```", css: "```css\n" + css + "\n```" };
+  assert.deepEqual(readOutput(JSON.stringify(fenced), "build").files, readOutput(JSON.stringify(page), "build").files);
+});
+
+test("an undone change stays out of the model's next edit context", () => {
+  const previous = { question: "Background", reply: "Green" };
+  assert.deepEqual(recentChat([previous, { question: "Change", reply: "Orange", undone: true }]),
+    [{ question: "Background", answer: "Green" }]);
 });

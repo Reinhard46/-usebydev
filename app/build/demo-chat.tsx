@@ -38,6 +38,9 @@ export type ChatReply = {
   previewChanged?: boolean;
   generatedSite?: boolean;
   changedFiles?: string[];
+  beforeId?: string;
+  fileVersion?: string;
+  undone?: boolean;
   aiAnswer?: boolean;
 };
 export type ChatTurn = DemoTurn | ChatReply;
@@ -189,7 +192,7 @@ function ConversationPlan({ turn, showChecks, reveal, project }: { turn: DemoTur
   </>;
 }
 
-export default function DemoChat({ turns, activity, awaiting, retry, pausedReason, canCreate, onImprove, onApply, onBuild, onFollowUp, onIssueAnswer, readingTurn, assistantDraft, previewReview, onShowPreview, draft, inProject, autoScroll = true, showChecks = true, showTimestamps = false }: {
+export default function DemoChat({ review, turns, activity, awaiting, retry, pausedReason, canCreate, onImprove, onApply, onBuild, onFollowUp, onIssueAnswer, readingTurn, assistantDraft, previewReview, onShowPreview, draft, inProject, autoScroll = true, showChecks = true, showTimestamps = false }: {
   turns: ChatTurn[];
   activity?: ConversationWork;
   retry?: () => void;
@@ -204,6 +207,7 @@ export default function DemoChat({ turns, activity, awaiting, retry, pausedReaso
   readingTurn?: ChatReply;
   assistantDraft?: { turn: ChatReply; onDraft: () => void };
   previewReview?: ChatReply;
+  review?: React.ReactNode;
   onShowPreview?: () => void;
   draft?: DraftActions;
   inProject?: boolean;
@@ -342,12 +346,14 @@ export default function DemoChat({ turns, activity, awaiting, retry, pausedReaso
             ) : isPlanTurn(turn)
               ? <ConversationPlan project key={turn.createdAt} turn={turn} showChecks={showChecks} reveal={reveal} />
               : <ChatText project key={turn.createdAt} text={turn.reply} reveal={reveal} />}
-            {!isPlanTurn(turn) && turn.generatedSite && Array.isArray(turn.changedFiles) && turn.changedFiles.length>0 &&
+            {!isPlanTurn(turn) && turn.generatedSite && !turn.undone && (turn !== lastSite || !review || !turn.beforeId) && Array.isArray(turn.changedFiles) && turn.changedFiles.length>0 &&
                   <p className="ub-changes">Updated {turn.changedFiles.filter(name => typeof name === "string").join(", ")}</p>}
-                {!isPlanTurn(turn) && turn.generatedSite && !!turn.previewSteps?.length &&
+                {!isPlanTurn(turn) && turn.generatedSite && !turn.undone && !!turn.previewSteps?.length &&
               <details className="talk-details"><summary>View changes</summary>
                 <ul>{turn.previewSteps.map((step,i) => <li key={i}>{step}</li>)}</ul>
               </details>}
+              {!isPlanTurn(turn) && turn.undone && <p className="ub-changes">Edit undone. The previous version is back in the preview.</p>}
+              {turn === lastSite && !awaiting && review}
             {turn === lastSite && onShowPreview && !awaiting &&
               <button type="button" className="talk-preview" onClick={onShowPreview}>Open preview</button>}
             </div>

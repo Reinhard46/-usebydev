@@ -45,12 +45,20 @@ export function streamBuild(run: (progress: Progress, signal: AbortSignal) => Pr
       function send(value: object) {
         if (!controller.signal.aborted) target.enqueue(encoder.encode(JSON.stringify(value) + "\n"));
       }
+      // Some reverse proxies expire quiet connections while the model is thinking.
+      // Repeat only the last observed stage. Never advance progress on a timer.
+      let last: { stage: Stage; size?: number } | undefined;
+      const heartbeat = setInterval(() => { if (last) send(last); }, 10_000);
       try {
-        const response = await run((stage, size) => send({stage,size}), controller.signal);
+        const response = await run((stage, size) => {
+          last = { stage, size };
+          send(last);
+        }, controller.signal);
         send({status:response.status, result:await response.json()});
       } catch {
         send({status:503, result:{error:"Build interrupted. Please try again."}});
       } finally {
+        clearInterval(heartbeat);
         if (!controller.signal.aborted) target.close();
       }
     },

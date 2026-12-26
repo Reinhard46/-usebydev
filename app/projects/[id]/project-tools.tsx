@@ -76,7 +76,11 @@ function ShareQrDialog({ dialog, children, onClose }: { dialog: RefObject<HTMLDi
 }
 
 import {PublishReview} from "./publish-review";
+import type { PreviewReport } from "../website-frame";
+import { sameWebsiteFiles } from "../website-code-data";
 type Props = {
+  report?: PreviewReport;
+  previewLoadFailed?: boolean;
   preparePublish?: () => boolean;
   tool: ProjectTool;
   project: Project & { workspace: ProjectWorkspace };
@@ -124,7 +128,7 @@ function ProjectRepository({ project, downloadAction, files, blocked }: {
   </section>;
 }
 
-export default function ProjectToolsPanel({ preparePublish, tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist }: Props) {
+export default function ProjectToolsPanel({ report, previewLoadFailed, preparePublish, tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist }: Props) {
   const { loadProjects } = useProjectStorage();
   const { scope: noticeScope } = useNotificationIdentity();
   const shareField = useRef<HTMLInputElement>(null);
@@ -141,6 +145,28 @@ export default function ProjectToolsPanel({ preparePublish, tool, project, site,
   const [publishing, setPublishing] = useState(false);
   const publishingRequest = useRef(false);
   const [downloading, setDownloading] = useState(false);
+  const [access, setAccess] = useState<"checking" | "ready" | "login" | "denied" | "unknown">("checking");
+  const [verified, setVerified] = useState("");
+  const [snapshotLink, setSnapshotLink] = useState("");
+  const open = useRef(true);
+  useLayoutEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
+  useEffect(() => {
+    if (tool !== "publish") return;
+    const request = new AbortController();
+    setAccess("checking");
+    setVerified("");
+    setSnapshotLink("");
+    fetch("/api/published", { cache: "no-store", redirect: "error",
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(7000)]) }).then(response => {
+      if (request.signal.aborted) return;
+      setAccess(response.ok ? "ready" : response.status === 401 ? "login" : response.status === 403 ? "denied" : "unknown");
+      setNeedsPublishingAccess(response.status === 401);
+    }).catch(() => { if (!request.signal.aborted) setAccess("unknown"); });
+    return () => request.abort();
+  }, [tool, project.id]);
   const downloadRequest = useRef(false);
 
   const projectInfo = tool === "more";
@@ -263,11 +289,13 @@ export default function ProjectToolsPanel({ preparePublish, tool, project, site,
   }
 
   async function publish() {
-    if (publishingRequest.current) return;
+    if (publishingRequest.current || access === "checking" || access === "denied" || access === "login") return;
     publishingRequest.current = true;
     setPublishing(true);
     setFeedback("");
     setNeedsPublishingAccess(false);
+    setVerified("");
+    setSnapshotLink("");
     try {
       if (preparePublish && !preparePublish()) {
         setFeedback("Publish paused. Check that your latest changes are saved, then try again.");
@@ -275,8 +303,11 @@ export default function ProjectToolsPanel({ preparePublish, tool, project, site,
       }
       const favicon = websiteFavicon(project.favicon);
       const snapshot = project.websiteCode || favicon ? { site, files: project.websiteCode, favicon } : site;
-      const response = await fetch("/api/published", { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(45000), body: JSON.stringify(snapshot) });
+      const response = await fetch("/api/published", { method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(45000), body: JSON.stringify(snapshot) });
+      if (!open.current) return;
+      if (response.status === 403) setAccess("denied");
       if (response.status === 401) {
+        setAccess("login");
         setPublishNotification(noticeScope, project.id, true);
         playWorkspaceTone("sound", undefined, "projects", noticeScope);
         setNeedsPublishingAccess(true);
@@ -290,10 +321,31 @@ export default function ProjectToolsPanel({ preparePublish, tool, project, site,
         setFeedback(typeof result.error === "string" ? result.error : "Publishing failed. Please try again.");
         return;
       }
-      onUpdate({ publishedSite: result.id });
-      setPublishNotification(noticeScope, project.id, false);
+      if (!open.current) return;
+      const previous = loadProjects().projects.find(item => item.id === project.id);
+      const publishedURL = "/published/" + result.id;
+      if (!previous || previous.trashed || previous.publishedSite !== project.publishedSite ||
+          previous.name !== project.name || previous.prompt !== project.prompt || previous.favicon !== project.favicon ||
+          !sameWebsiteFiles(previous.websiteCode, project.websiteCode)) {
+        setFeedback("This snapshot was published, but your project changed. Reopen it before publishing again.");
+        setSnapshotLink(publishedURL);
+        return;
+      }
+      const saved = onUpdate({ publishedSite: result.id });
+      if (!saved) setSnapshotLink(publishedURL);
+      setPublishNotification(noticeScope, project.id, !saved);
       addWorkspaceNotice(noticeScope, { topic: "projects", title: "Website published", detail: project.name, projectId: project.id });
-      setFeedback("Website published.");
+      setFeedback(saved ? "Published. Checking the public page…" : "Published. Copy the link now because this browser could not save it.");
+      let live = false;
+      try {
+        const page = await fetch(publishedURL, { credentials: "omit", redirect: "error", cache: "no-store",
+          signal: AbortSignal.timeout(10_000) });
+        live = page.ok && (await page.text()).includes('data-publication="' + result.id + '"');
+      } catch { /* The snapshot may be live even if verification was interrupted. */ }
+      if (!open.current) return;
+      if (saved) setFeedback("");
+      setVerified(live ? "Published and verified at the public link." : "Snapshot saved. Open the link to check it before sharing.");
+      setPublishNotification(noticeScope, project.id, !saved || !live);
     } catch {
       setPublishNotification(noticeScope, project.id, true);
       setFeedback("The publishing server could not be reached. Please try again.");
@@ -389,10 +441,17 @@ export default function ProjectToolsPanel({ preparePublish, tool, project, site,
         </>}
         {tool === "publish" && <ProjectToolTabs label="Publish" tabs={[
           { title: "Publish", content: <>
-          <PublishReview project={project}/>
+        <PublishReview project={project} previewReport={report} previewLoadFailed={previewLoadFailed}/>
+        <p role="status" className="publish-access">{access === "checking" ? "Checking publishing access…"
+          : access === "denied" ? "Publishing requires owner access. You can still preview or download your files."
+          : access === "login" ? "Sign in to publish this version."
+          : access === "unknown" ? "Could not check access. Publishing will check again."
+          : "Publishing creates a public link to this version."}</p>
+        {verified && <p role="status">{verified}</p>}
+        {snapshotLink && <a href={snapshotLink} rel="noopener noreferrer" target="_blank">Open published snapshot</a>}
             {localOrigin && <p>This server runs on your computer. The published link is local.</p>}
             {publication && linkActions}
-            <button type="button" className="secondary project-publish-button" disabled={publishing} onClick={publish}><Rocket size={16} aria-hidden="true" />{publishing ? "Publishing…" : publication ? "Publish current preview" : "Publish preview"}</button>
+            <button type="button" className="secondary project-publish-button" disabled={publishing || access === "checking" || access === "denied" || access === "login"} onClick={publish}><Rocket size={16} aria-hidden="true" />{publishing ? "Publishing…" : publication ? "Publish current preview" : "Publish preview"}</button>
           </> },
           { title: "Website link", content: publication ? <>
             {linkActions}

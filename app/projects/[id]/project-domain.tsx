@@ -17,7 +17,8 @@ export default function ProjectDomain({ address, previewPath, onSave }: Props) {
   function saveAddress(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const preview = new URL(previewPath, window.location.origin);
-    const url = publicWebsiteAddress(draft.trim(), preview);
+    const address = draft.trim();
+    const url = address && publicWebsiteAddress(address.includes("://") ? address : "https://" + address, preview);
     if (!url) {
       setError("Enter a public website address such as https://example.com.");
       return;
@@ -28,10 +29,16 @@ export default function ProjectDomain({ address, previewPath, onSave }: Props) {
   }
 
   return <>
-    <p>Add your domain in your hosting provider’s dashboard and follow its DNS instructions. Once the site loads there, save its address here for sharing.</p>
+    <p>Add a public address for sharing. Saving the address here does not change DNS or set up hosting.</p>
+    <details className="build-report">
+      <summary>How to use your domain</summary>
+      <p>Publish first and copy the public link. At your domain provider, set up HTTPS forwarding to that link.
+        Open the domain in a private window and check the page before saving it here.</p>
+      <p>Each changed snapshot gets a new link. Update forwarding after publishing a new version.</p>
+    </details>
     <form className="project-panel-link" onSubmit={saveAddress}>
       <label htmlFor="project-hosting-address">Public website address</label>
-      <input id="project-hosting-address" type="url" autoComplete="url" required placeholder="https://example.com" value={draft}
+      <input id="project-hosting-address" type="text" inputMode="url" autoComplete="url" required placeholder="https://example.com" value={draft}
         aria-invalid={Boolean(error)} aria-describedby={error ? "project-hosting-address-error" : undefined} onChange={(event) => {
           setDraft(event.target.value);
           setError("");

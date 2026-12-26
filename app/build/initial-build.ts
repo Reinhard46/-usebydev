@@ -43,7 +43,20 @@ export function startInitialBuild(store: ProjectStore, project: WorkspaceProject
   jobs.set(key, job);
   notify();
 
+  function readDraft() {
+    const latest = store.loadProjects().projects.find(entry => entry.id === project.id);
+    if (!latest?.workspace || latest.trashed || !latest.awaitingBuild || latest.websiteCode ||
+        latest.prompt !== project.prompt || latest.planMode !== project.planMode ||
+        latest.target !== project.target || JSON.stringify(latest.targets) !== JSON.stringify(project.targets) ||
+        JSON.stringify(latest.workspace.plan) !== JSON.stringify(project.workspace.plan)) {
+      throw new BuildProblem("The draft changed. Open the latest version before building.");
+    }
+    return { ...latest, workspace: latest.workspace };
+  }
+
   async function run(account: string) {
+    // Reject an outdated retry before reserving another AI request.
+    readDraft();
     const { plan, turns } = project.workspace;
     const result = await requestBuild(account, {
       mode: "build", prompt: plan.brief.slice(0, 4000), brief: plan.brief.slice(0, 4000),
@@ -62,13 +75,7 @@ export function startInitialBuild(store: ProjectStore, project: WorkspaceProject
     notify();
     const generatedVersion = await websiteVersion(result.files);
     if (!current()) return;
-    const latest = store.loadProjects().projects.find(entry => entry.id === project.id);
-    if (!latest?.workspace || !latest.awaitingBuild || latest.websiteCode ||
-        latest.prompt !== project.prompt || latest.planMode !== project.planMode ||
-        latest.target !== project.target || JSON.stringify(latest.targets) !== JSON.stringify(project.targets) ||
-        JSON.stringify(latest.workspace.plan) !== JSON.stringify(plan)) {
-      throw new BuildProblem("The project changed during generation. Your changes are safe. Retry with the latest plan.");
-    }
+    const latest = readDraft();
     const intro = plan.sections[0];
     const originalReply = intro?.title === "First version" ? intro.items[0] : undefined;
     const built = { ...buildPlan(result, plan.question, plan), buildMs: elapsed(job),

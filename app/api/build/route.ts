@@ -5,7 +5,7 @@ import { readBytes } from "../../connections/body";
 import { connection, Problem, throttle } from "../../connections/store";
 import { buildResponse, BuildProviderProblem } from "../../connections/providers";
 import { options, readInput, readOutput } from "./generate";
-import { takeBuild } from "./limits";
+import { buildUsage, takeBuild } from "./limits";
 
 export const runtime = "nodejs";
 
@@ -83,5 +83,21 @@ export async function POST(request: Request) {
     if (error instanceof Problem && [400,502].includes(error.status))
       return json({ error: error.message },error.status);
     return json({ error: "Build is unavailable. Try again shortly." },503);
+  }
+}
+
+export async function GET(request: Request) {
+  try {
+    const auth = await usebydevAuth();
+    const db = await workspaceDatabase();
+    if (!auth || !db) return json({}, 503);
+    const session = await auth.api.getSession({ headers: request.headers, query: { disableCookieCache: true } });
+    const user = session?.user;
+    if (!user) return json({}, 401);
+    if (!user.emailVerified || request.headers.get("x-build-account") !== encodeURIComponent(user.id))
+      return json({}, 403);
+    return json(buildUsage(db, user.id));
+  } catch {
+    return json({}, 503);
   }
 }

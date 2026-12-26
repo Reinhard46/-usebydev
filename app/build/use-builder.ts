@@ -6,6 +6,49 @@ import type { BuildInput, BuildResult } from "./ai";
 // A new project outlives the composer that started it. The caller owns cancellation.
 const editTimeout = "The edit timed out. Your preview is unchanged. Send again to retry.";
 export class BuildProblem extends Error {}
+export async function readBuildStream(body: ReadableStream<Uint8Array>, progress?: Progress, idleMs = 32_000) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let stage: Stage | undefined;
+  let size: number | undefined;
+  const interrupted = () => new BuildProblem("Build interrupted. The previous preview is safe. Please retry.");
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    while (true) {
+      timeout = setTimeout(() => { void reader.cancel().catch(() => {}); }, idleMs);
+      const part = await reader.read();
+      clearTimeout(timeout);
+      pending += decoder.decode(part.value, { stream: !part.done });
+      if (pending.length > 1_048_576) throw interrupted();
+      const lines = pending.split("\n");
+      pending = part.done ? "" : lines.pop()!;
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        let event;
+        try { event = JSON.parse(line); } catch { throw interrupted(); }
+        if (!event || typeof event !== "object") throw interrupted();
+        if (event.status === 200) return event.result;
+        if (!["accepted", "writing", "checking"].includes(event.stage)) {
+          if (typeof event.result?.error === "string") throw new BuildProblem(event.result.error);
+          throw interrupted();
+        }
+        if (stage !== event.stage || size !== event.size) {
+          stage = event.stage;
+          size = event.size;
+          progress?.(event.stage, event.size);
+          if (stage === "accepted" && typeof window !== "undefined")
+            window.dispatchEvent(new Event("build-usage-change"));
+        }
+      }
+      if (part.done) throw interrupted();
+    }
+  } finally {
+    clearTimeout(timeout);
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
 export async function requestBuild(user: string, input: BuildInput, signal: AbortSignal, progress?: Progress): Promise<BuildResult> {
   const editing = input.mode === "project" && input.previous;
   const response = await fetch("/api/build", {
@@ -18,23 +61,7 @@ export async function requestBuild(user: string, input: BuildInput, signal: Abor
   if ([504,524].includes(response.status)) throw new BuildProblem("The build timed out. Try again with a shorter brief.");
   let result;
   if (response.body && response.headers?.get("content-type")?.includes("application/x-ndjson")) {
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let pending = "";
-    try {
-      while (true) {
-        const part = await reader.read();
-        if (part.done) break;
-        pending += part.value;
-        const lines = pending.split("\n");
-        pending = lines.pop()!;
-        for (const line of lines) {
-          const event = JSON.parse(line);
-          if (event.stage) progress?.(event.stage, event.size);
-          else if (event.status === 200) result = event.result;
-          else throw new BuildProblem(event.result?.error || "Build interrupted. Try again.");
-        }
-      }
-    } finally { reader.releaseLock(); }
+    result = await readBuildStream(response.body, progress);
   } else result = await response.json();
   if (!response.ok) {
     throw new BuildProblem(typeof result?.error === "string" ? result.error : "Could not finish. Try again.");
@@ -118,6 +145,7 @@ export function useBuilder(user: string | null, scope: string, context: unknown[
         ? editTimeout : error instanceof BuildProblem ? error.message : "Could not finish. Your draft is here. Try again.");
     } finally {
       if (active()) {
+        if (stale) setBuilding(false);
         if (stale) setNote("The draft changed. Send again when ready.");
         freeze();
         request.current = null;

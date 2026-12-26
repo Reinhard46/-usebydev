@@ -309,8 +309,43 @@ export const selectionScript = `<script>
         else editorEvent({ kind: "error", message: "Select the words you want to link in the preview." });
       }
     };
+  // Report counts only. No preview content or addresses leave the frame.
+  const reportLayout = () => {
+    const root = document.documentElement;
+    if (!root.clientWidth) return;
+    const images = Array.from(document.images);
+    const links = Array.from(document.querySelectorAll('a[href]'));
+    const brokenLinks = links.filter(link => {
+      const href = link.getAttribute('href').trim();
+      if (!href || href === '#') return true;
+      if (!href.startsWith('#')) return false;
+      try { return !document.getElementById(decodeURIComponent(href.slice(1))); }
+      catch { return true; }
+    }).length;
+    const buttons = Array.from(document.querySelectorAll('button, [role="button"]'));
+    const unnamed = buttons.filter(button => !button.textContent.trim() &&
+      !button.getAttribute('aria-label')?.trim() && !button.getAttribute('title')?.trim() &&
+      !button.querySelector('img[alt]:not([alt=""])') &&
+      !document.getElementById(button.getAttribute('aria-labelledby'))?.textContent?.trim()).length;
+    parent.postMessage({type:"usebydev-preview-report",
+      images: images.filter(image => image.complete && !image.naturalWidth).length,
+      pending: images.filter(image => !image.complete).length,
+      links: brokenLinks, buttons: unnamed,
+      overflow: Math.max(0, root.scrollWidth - root.clientWidth - 1),
+    }, "*");
+  };
+  let scheduled = 0;
+  const scheduleReport = () => {
+    cancelAnimationFrame(scheduled);
+    scheduled = requestAnimationFrame(reportLayout);
+  };
+  addEventListener("resize", scheduleReport);
+  document.addEventListener("load", scheduleReport, true);
+  document.addEventListener("error", scheduleReport, true);
+  document.fonts?.ready.then(scheduleReport);
     addEventListener("message", (event) => {
       if (event.source !== parent) return;
+    if (event.data?.type === "usebydev-request-report") { scheduleReport(); return; }
       if (event.data?.type === "usebydev-inspect-colors") inspectColors(event.data.requestId, event.data.target);
       if (event.data?.type === "usebydev-prepare-preview") {
         const { top, id, selecting, path } = event.data;
@@ -320,6 +355,7 @@ export const selectionScript = `<script>
         else if (id) document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
         else scrollTo({ top: 0, behavior: "instant" });
         parent.postMessage({ type: "usebydev-preview-ready" }, "*");
+      scheduleReport();
       }
       if (event.data?.type === "usebydev-select-mode") {
         setSelectionMode(event.data.enabled === true);

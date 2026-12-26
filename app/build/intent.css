@@ -43,3 +43,25 @@
   .build .build-composer .create.ub-build span{display:none}
   .build .build-composer .create.ub-build:disabled svg{display:block}
 }
+
+.intent-bar .build-balance {
+  flex: none;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  padding-inline: 3px;
+  width: 54px;
+  font-size: .75rem;
+  color: var(--muted);
+}
+.build-allowance {
+  margin: auto; padding: 20px; width: min(380px, 92vw); max-height: 85dvh;
+  color: var(--text); background: var(--surface); border: 1px solid var(--muted);
+  border-radius: 14px; font-size: .9rem; line-height: 1.5; white-space: normal;
+}
+.build-allowance::backdrop { background: #0006; }
+.build-allowance p { margin: 10px 0; }
+.build-allowance button { background: var(--rail); padding: 8px 14px; }
+@container (max-width: 370px) {
+  .intent-bar button:not(.build-balance) { padding-inline: 5px; }
+  .intent-bar button svg { display: none; }
+}

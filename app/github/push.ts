@@ -105,7 +105,7 @@ export function repositoryClient(token: string, repository: unknown, project: st
     })).sha : base;
     if (!target.head) await api("/git/refs", "POST", { ref: "refs/heads/" + branch, sha });
     else if (changed) await api("/git/refs/heads/" + branch, "PATCH", { sha, force: false });
-    return { changed, branch, url: url + "/tree/" + branch };
+    return { changed, branch, commit: sha, url: url + "/tree/" + branch };
   }
 
   return { preview, push };

@@ -1,5 +1,7 @@
 "use client";
 
+import { EditReview, PreviewChecks } from "./edit-review";
+import type { PreviewReport } from "../website-frame";
 import { IntentControl, type Intent } from "../../build/intent";
 import { startInitialBuild, useInitialBuild } from "../../build/initial-build";
 import { BuildBrief, BuildProgress } from "./initial-build";
@@ -9,7 +11,7 @@ import { elapsed } from "../../build/build-time";
 import { ChatWork, BuildTimer } from "../../build/chat-work";
 import { useBuilder } from "../../build/use-builder";
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps, MouseEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -148,6 +150,7 @@ export default function ProjectPage() {
   const [templateDraft, setTemplateDraft] = useState<{ files: WebsiteFile[]; section: string }>();
   const [generatedPreview, setGeneratedPreview] = useState<{ siteKey: string; revision: number; files: WebsiteFile[] }>();
   const [previewReady, setPreviewReady] = useState(false);
+  const [health, setHealth] = useState<{ files: WebsiteFile[]; revision: number; report: PreviewReport }>();
   const [previewLoadFailed, setPreviewLoadFailed] = useState(false);
   const [textEditor, setTextEditor] = useState<{ base?: WebsiteFile[]; path: string; caret?: PreviewCaret; ready: boolean }>();
   const [textCommand, setTextCommand] = useState<{ command: TextControl; id: number }>();
@@ -179,6 +182,12 @@ export default function ProjectPage() {
     project?.target, project?.targets, project?.workspace?.turns.length,
   ]);
   const activeWorkspace = loadedId === id ? project?.workspace : undefined;
+  const initial = useInitialBuild(draftOwner, id);
+  const editEpoch = useRef(0);
+  useLayoutEffect(() => {
+    // Invalidate an in-flight version check if the user changes context.
+    return () => { editEpoch.current++; };
+  }, [id, draftOwner, activeWorkspace, builder.pending, initial.running, selectionPending, codeDirty, textEditor, storageWarning]);
   const steps = activeWorkspace ? workspaceSteps(activeWorkspace) : [];
   const completed = activeWorkspace?.completedSteps ?? [];
   const lastTurn = activeWorkspace?.turns.at(-1);
@@ -195,7 +204,6 @@ export default function ProjectPage() {
   const { appearance } = appearanceSettings;
   const { preferences, changePreference, playReplySound } = useProjectChatPreferences();
   const site = loadedId === id && project?.workspace ? siteContent(project.name, project.workspace.plan) : undefined;
-  const initial = useInitialBuild(draftOwner, id);
   const awaitingBuild = loadedId === id && !!project?.awaitingBuild && !project.websiteCode;
   useEffect(() => {
     if (!awaitingBuild) return;
@@ -428,6 +436,41 @@ export default function ProjectPage() {
   const pendingPlan = Boolean(latest && (latest.brief !== workspace.plan.brief || latest.question !== workspace.plan.question || latest.revision !== workspace.plan.revision));
   const latestPreviewChange = workspace.turns.findLast((turn) => !isPlanTurn(turn) && turn.previewChanged);
 
+  const report = health && health.files === previewFiles && health.revision === previewRevision ? health.report : undefined;
+  const lastEdit = lastDraft && !isPlanTurn(lastDraft) && lastDraft.generatedSite && !lastDraft.undone ? lastDraft : undefined;
+  const previousEdit = lastEdit?.beforeId ? project.checkpoints?.find(point => point.id === lastEdit.beforeId) : undefined;
+  const editable = lastEdit && lastEdit.fileVersion && lastEdit.fileVersion === workspace.generatedVersion;
+
+  async function undoLatestEdit() {
+    const stale = "This version changed. Review the latest files in history before restoring.";
+    if (!lastEdit || !previousEdit || !editable || !project?.websiteCode || !previousEdit.websiteCode ||
+        builder.pending || initial.running || selectionPending || textEditor || codeDirty || storageWarning) return stale;
+    const epoch = ++editEpoch.current;
+    const version = await websiteVersion(project.websiteCode);
+    if (epoch !== editEpoch.current) return stale;
+    const saved = loadProjects();
+    const current = saved.projects.find(item => item.id === project.id);
+    const point = current?.checkpoints?.find(entry => entry.id === previousEdit.id);
+    if (!saved.persisted || !point?.websiteCode || !current?.workspace || current.trashed || current.prompt !== project.prompt ||
+        version !== lastEdit.fileVersion || current.workspace.generatedVersion !== version ||
+        JSON.stringify(current.workspace) !== JSON.stringify(workspace) ||
+        !sameWebsiteFiles(project.websiteCode, current.websiteCode) ||
+        !sameWebsiteFiles(previousEdit.websiteCode, point.websiteCode)) return stale;
+    const copy = createCheckpoint({ ...current, workspace: current.workspace }, "before-restore");
+    const restored = { ...current.workspace, plan: point.workspace.plan, generatedVersion: point.workspace.generatedVersion,
+      completedSteps: point.workspace.completedSteps,
+      turns: current.workspace.turns.map(turn => !isPlanTurn(turn) && turn.beforeId === point.id
+        ? { ...turn, undone: true, previewChanged: false } : turn) };
+    const written = updateProject({ ...current, workspace: restored, prompt: point.prompt, websiteCode: point.websiteCode,
+      checkpoints: [copy, ...(current.checkpoints ?? [])] });
+    stopSelecting();
+    setSelectionUndo(undefined);
+    setPreviewReady(false);
+    setPreviewLoadFailed(false);
+    setStatus(written ? "Edit undone. You can recover it from history." : "Undo is only available in this tab. Save a backup.");
+    field.current?.focus({ preventScroll: true });
+    return "";
+  }
   function updateProject(updated: Project, changeMemory = false) {
     const saved = saveProject(updated, { changeMemory });
     setProject((previous) => {
@@ -534,7 +577,7 @@ export default function ProjectPage() {
     setTypingNext(false);
     const unchanged = () => {
       const stored = loadProjects().projects.find(item => item.id === current.id);
-      return stored && sameWebsiteFiles(stored.websiteCode, current.websiteCode) &&
+      return stored && !stored.trashed && sameWebsiteFiles(stored.websiteCode, current.websiteCode) &&
         JSON.stringify(stored.workspace ?? workspace) === JSON.stringify(current.workspace) &&
         stored.prompt === current.prompt && stored.target === current.target;
     };
@@ -544,7 +587,9 @@ export default function ProjectPage() {
       return;
     }
     if (awaitingBuild && mode === "build") { retryBuild(base); return; }
+    const epoch = ++editEpoch.current;
     const source = await generatedSource(current.websiteCode, current.workspace.generatedVersion);
+    if (epoch !== editEpoch.current || !unchanged()) return;
     const protectedPage = source && protectPhotos(source);
     const previous = protectedPage?.previous;
     const custom = current.websiteCode && !previous;
@@ -586,12 +631,13 @@ export default function ProjectPage() {
         const before = { ...createCheckpoint(next, "before-build"), websiteCode: next.websiteCode ?? null };
         const updated: ProjectWorkspace = {
           ...next.workspace, plan: revised, generatedVersion: version,
-          turns: [...turns, { ...reply, buildMs: elapsed(timing), changedFiles: result.files.filter(f=>!sameWebsiteFiles([f],next.websiteCode?.filter(file=>file.path===f.path))).map(f=>f.path), previewChanged: true, generatedSite: true, previewSteps: result.steps }],
+          turns: [...turns, { ...reply, beforeId: before.id, fileVersion: version, buildMs: elapsed(timing), changedFiles: result.files.filter(f=>!sameWebsiteFiles([f],next.websiteCode?.filter(file=>file.path===f.path))).map(f=>f.path), previewChanged: true, generatedSite: true, previewSteps: result.steps }],
         };
         const steps = workspaceSteps(updated);
         updated.completedSteps = updated.completedSteps?.filter(step => steps.includes(step));
         updateProject({ ...next, awaitingBuild: undefined, prompt: result.brief, websiteCode: result.files, workspace: updated,
           checkpoints: [before, ...(next.checkpoints ?? [])] });
+      setPreviewReady(false);
         setSelectionUndo(undefined);
         stopSelecting();
         setPreviewLoadFailed(false);
@@ -792,6 +838,13 @@ export default function ProjectPage() {
     setPreviewReady(false);
     setPreviewLoadFailed(false);
     setPreviewRevision((previous) => previous + 1);
+  }
+
+  function retryPreview() {
+    if (textEditor || selectionRequest.current || codeDirty || !previewLoadFailed) return;
+    setPreviewReady(false);
+    setPreviewLoadFailed(false);
+    setPreviewRevision(previous => previous + 1);
   }
 
   function refreshPage() {
@@ -1300,6 +1353,7 @@ export default function ProjectPage() {
   }
 
   const toolPanelProps = {
+    report, previewLoadFailed,
     preparePublish:()=>{
       if(builder.pending || initial.running || codeDirty || textEditor || selectionPending || storageWarning)return false;
       const current=currentProject();
@@ -1428,6 +1482,13 @@ export default function ProjectPage() {
           ? <BuildBrief timing={firstJob} plan={workspace.plan} running={initial.running} preview={showPlatformPreview} />
           : workspaceView === "activity" ? <BuildActivity plan={workspace.plan} generatedBrief={workspace.generatedVersion ? workspace.plan.brief : undefined} saved={!storageWarning} nextStep={nextStep} pendingPlan={pendingPlan}
           previewUpdate={latestPreviewChange && !isPlanTurn(latestPreviewChange) ? latestPreviewChange.reply : undefined} onReview={() => setWorkspaceView("chat")} /> : <DemoChat inProject turns={workspace.turns} activity={working} awaiting={awaitingBuild}
+              review={previewFiles && <>
+                {preferences.showChecks && <PreviewChecks report={report} failed={previewLoadFailed} />}
+                {editable && previousEdit?.websiteCode && project.websiteCode &&
+                  <EditReview key={previousEdit.id} before={previousEdit.websiteCode} after={project.websiteCode}
+                    disabled={builder.pending || initial.running || codeDirty || !!textEditor || selectionPending || !!storageWarning}
+                    undo={undoLatestEdit} />}
+              </>}
           retry={awaitingBuild && !initial.running && !builder.pending ? retryBuild : undefined}
           pausedReason={initial.error} canCreate={!initial.running && !dictating && !previewReview && !builder.pending}
           autoScroll={preferences.autoScroll} showChecks={preferences.showChecks} showTimestamps={preferences.showTimestamps}
@@ -1587,7 +1648,7 @@ export default function ProjectPage() {
           undoSelectionChange();
         }}>
           <div className="project-preview-toolbar">
-            <button type="button" className="icon-button" onClick={refreshPage} disabled={awaitingBuild} aria-label="Refresh page"
+            <button type="button" className="icon-button" onClick={previewLoadFailed && previewFiles ? retryPreview : refreshPage} disabled={awaitingBuild} aria-label="Refresh page"
               aria-disabled={Boolean(storageWarning)} data-tooltip={storageWarning || "Refresh page"}>
               <RotateCw size={17} aria-hidden="true" />
             </button>
@@ -1624,7 +1685,8 @@ export default function ProjectPage() {
               <WebsiteFrame files={previewFiles} refreshRevision={hasSavedWebsite ? previewRevision : 0} section={section} sectionRevision={sectionRevision} mobile={mobile} preventOverscroll
                 selecting={selecting} canUndoSelection={canUndoSelection} selectedPath={selection?.path} restoreScroll={selectionScroll}
                 onSelection={handleFrameSelection} onNavigate={setSection} onPreviewReady={() => { setPreviewReady(true); setPreviewLoadFailed(false); }}
-                onPreviewError={() => setPreviewLoadFailed(true)}
+              onReport={report => setHealth({ files: previewFiles, revision: previewRevision, report })}
+              onPreviewError={() => { setPreviewLoadFailed(true); setPreviewReady(false); }}
                 editPath={textEditor?.path} editCaret={textEditor?.caret} textCommand={textCommand} onTextEditor={handleTextEditor} />
             </div> : showFallback
               ? <p className="project-selection-notice" data-visible="true" role="alert">The editing preview couldn’t load. Use Refresh page to try again.</p>
@@ -1636,7 +1698,10 @@ export default function ProjectPage() {
                 {builder.pending ? "Stop build" : "Dismiss"}
               </button>
             </div>}
-            {previewFiles && previewLoadFailed && <p className="project-selection-notice project-preview-error" data-visible="true" role="alert">The updated preview couldn’t load. Use Refresh page to try again.</p>}
+          {previewFiles && previewLoadFailed && <p className="project-selection-notice project-preview-error" data-visible="true" role="alert">
+            The latest preview could not load. <button type="button" className="secondary" onClick={retryPreview}
+              disabled={!!textEditor || selectionPending || codeDirty}>Retry preview</button>
+          </p>}
             {tool === "restore" && savedView && <div className="project-preview-layer project-preview-frame project-template-preview">
             <WebsiteFrame files={savedView} section="" mobile={mobile} preventOverscroll />
             <span className="project-template-preview-label">Viewing a saved version</span>

@@ -25,15 +25,62 @@ function clean(parent: DefaultTreeAdapterTypes.ParentNode) {
 }
 
 // The model supplies content, never executable code, remote resources or a document head.
+// Repair only unambiguous same-page destinations in generated markup.
+// Never invent an external destination or replace a user's existing ID.
+function repairAnchors(fragment: DefaultTreeAdapterTypes.DocumentFragment) {
+  const links: { name: string; value: string }[] = [];
+  const exact = new Set<string>();
+  const ids = new Map<string, string[]>();
+  const headings = new Map<string, DefaultTreeAdapterTypes.Element[]>();
+  const slug = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const content = (node: DefaultTreeAdapterTypes.ParentNode): string => node.childNodes.map(child =>
+    "value" in child ? child.value : "tagName" in child ? content(child) : "").join("");
+  function walk(parent: DefaultTreeAdapterTypes.ParentNode) {
+    for (const node of parent.childNodes) {
+      if (!("tagName" in node)) continue;
+      const id = node.attrs.find(a => a.name === "id")?.value;
+      if (id) {
+        exact.add(id);
+        ids.set(slug(id), [...(ids.get(slug(id)) ?? []), id]);
+      } else if (/^h[1-6]$/.test(node.tagName)) {
+        const name = slug(content(node));
+        if (name) headings.set(name, [...(headings.get(name) ?? []), node]);
+      }
+      if (node.tagName === "a") {
+        const link = node.attrs.find(a => a.name === "href");
+        if (link && /^#[a-zA-Z][a-zA-Z0-9_-]{0,99}$/.test(link.value)) links.push(link);
+      }
+      walk(node);
+    }
+  }
+  walk(fragment);
+  for (const link of links) {
+    const target = link.value.slice(1);
+    if (exact.has(target)) continue;
+    const key = slug(target);
+    const matches = ids.get(key);
+    const candidates = headings.get(key);
+    if (matches?.length === 1 && /^[a-zA-Z][a-zA-Z0-9_-]{0,99}$/.test(matches[0])) {
+      link.value = "#" + matches[0];
+    } else if (!matches && candidates?.length === 1) {
+      candidates[0].attrs.push({ name: "id", value: target });
+      ids.set(key, [target]);
+      exact.add(target);
+    }
+  }
+}
+
 export function websiteFiles(title: string, html: string, css: string, editing = false) {
   if (!html.trim() || !css.trim() || html.length > (editing ? 32000 : 26000) || css.length > 18000) return;
   try {
     const fragment = parseFragment(html);
     const before = editing ? serialize(fragment) : undefined;
     clean(fragment);
-    const body = serialize(fragment);
+    const sanitized = serialize(fragment);
     // A stripped replacement could erase existing artwork while claiming success.
-    if (editing && body !== before) return;
+    if (editing && sanitized !== before) return;
+    repairAnchors(fragment);
+    const body = serialize(fragment);
     if (!body.replace(/<[^>]+>/g, "").trim() || !/<(?:h1|main|section)\b/i.test(body)) return;
     const rules = parse(css, { from: undefined });
     rules.walkComments(comment => { comment.remove(); });

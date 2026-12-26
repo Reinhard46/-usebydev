@@ -22,7 +22,7 @@ export type BuildResult = {
 };
 
 export function recentChat(turns: ChatTurn[]) {
-  return turns.slice(-6).map(turn => ({
+  return turns.filter(turn => !("undone" in turn && turn.undone)).slice(-6).map(turn => ({
     question: turn.question.slice(0, 1000),
     answer: ("reply" in turn ? turn.reply : turn.brief).slice(0, 1000),
   }));

@@ -1,3 +1,4 @@
+import { BuildUsage } from "./build-usage";
 import { Hammer, ListChecks, MessageCircle } from "lucide-react";
 import "./intent.css";
 
@@ -16,5 +17,6 @@ export function IntentControl({ value, onChange, busy }: {
     {choices.map(({ id, label, icon: Icon, help }) =>
       <button key={id} type="button" aria-pressed={value===id} title={help}
         disabled={busy} onClick={() => onChange(id)}><Icon size={15} />{label}</button>)}
+    <BuildUsage busy={busy} />
   </div>;
 }
