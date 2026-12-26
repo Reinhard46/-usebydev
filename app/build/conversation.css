@@ -84,6 +84,11 @@
 .talk-text p + p { margin-top: .85em; }
 .talk-text strong { font-weight: 650; }
 .talk-text code { font-size: .91em; background: var(--rail); border-radius: 4px; padding: 1px 4px; }
+.project-conversation .demo-chat :is(.talk-body, .demo-chat-question, .demo-chat-section h3, .demo-chat-section ul, .demo-chat-section ol) {
+  font-size: .875rem;
+}
+.project-conversation .talk-text p + p { margin-top: .55em; }
+.project-conversation :is(.talk-text strong, .demo-chat-section h3) { font-weight: 600; }
 .talk-word { animation: talk-appear 185ms ease-out backwards; }
 .talk-details { color: var(--muted); margin-top: 10px; font-size: .875rem; }
 .talk-details summary { cursor: pointer; width: fit-content; font-weight: 500; }
@@ -155,7 +160,6 @@
   .project-editor[data-wide-chat="true"] .project-conversation .demo-chat-thread {
     padding: 30px 10px 22px;
   }
-  .project-editor[data-wide-chat="true"] .talk-body { font-size: 1.025rem; line-height: 1.68; }
-  .project-editor[data-wide-chat="true"] .demo-chat-question { font-size: 1rem; max-width: 75%; }
+  .project-editor[data-wide-chat="true"] .demo-chat-question { max-width: 75%; }
 }
 .talk-text + .talk-duration { margin-top: .9rem; }
