@@ -28,7 +28,7 @@ export const planOptions = [
 export type Target = typeof targets[number]["id"];
 export type PlanMode = typeof planOptions[number]["id"];
 export type ProjectWorkspace = { generatedVersion?: string; turns: ChatTurn[]; plan: DemoTurn; completedSteps?: string[]; additionalSteps?: string[] };
-export type Project = { awaitingBuild?: boolean; id: string; name: string; prompt: string; target: Target; targets?: Target[]; images?: BriefImage[]; planMode?: PlanMode; deploymentTarget?: DeploymentTarget; stackPreferences?: StackPreferences; workspace?: ProjectWorkspace; repository?: string; publishedSite?: string; shareWebsiteUrl?: string; favicon?: string; checkpoints?: ProjectCheckpoint[]; knowledge?: ProjectKnowledge; skills?: ProjectSkills; websiteCode?: WebsiteFile[] };
+export type Project = { catalogue?: import("./catalog").Catalogue; favorite?: boolean; trashed?: boolean; folder?: string; editedAt?: number; awaitingBuild?: boolean; id: string; name: string; prompt: string; target: Target; targets?: Target[]; images?: BriefImage[]; planMode?: PlanMode; deploymentTarget?: DeploymentTarget; stackPreferences?: StackPreferences; workspace?: ProjectWorkspace; repository?: string; publishedSite?: string; shareWebsiteUrl?: string; favicon?: string; checkpoints?: ProjectCheckpoint[]; knowledge?: ProjectKnowledge; skills?: ProjectSkills; websiteCode?: WebsiteFile[] };
 export type WorkspaceProject = Project & { workspace: ProjectWorkspace };
 
 export function workspaceSteps(workspace: ProjectWorkspace) {
@@ -100,7 +100,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
       return { projects: loadProjects().projects, persisted: false };
     }
     if (existing) project = {
-      ...project, repository: existing.repository, skills: existing.skills, stackPreferences: existing.stackPreferences,
+      ...project, favorite: existing.favorite, trashed: existing.trashed, folder:existing.folder, repository: existing.repository, skills: existing.skills, stackPreferences: existing.stackPreferences,
       deploymentTarget: existing.deploymentTarget,
       target: existing.target, targets: existing.targets,
     };
@@ -115,6 +115,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
       // Updates to other features can originate from an older view of the project.
       project = { ...project, knowledge: existing.knowledge };
     }
+    project = { ...project, editedAt: Date.now() };
     if (stored.persisted && (!entry || entry.original === original)) {
       const projects = existing
         ? stored.projects.map((previous) => previous.id === project.id ? project : previous)
@@ -225,6 +226,13 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     if (userId) window.dispatchEvent(new Event("usebydev:backup-request"));
   }
 
+  function organize(id: string, changes: Pick<Project,"favorite"|"trashed"|"folder">) {
+    const stored = readDisk();
+    if (!stored.persisted || unsaved.has(id) || !stored.projects.some(p=>p.id===id)) throw new Error("Refresh your projects first.");
+    persistProjects(stored.projects.map(p=>p.id===id ? {...p, ...changes} : p));
+    return loadProjects().projects;
+  }
+
   function restoreProjects(backup: Project[]) {
     const current = readDisk();
     if (!current.persisted) throw new Error("Saved projects could not be read. Restore was cancelled.");
@@ -242,7 +250,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     return { projects: unsaved.size ? loadProjects().projects : projects, invalidLinks, count: restored.length, skipped: backup.length - restored.length };
   }
 
-  return { projectStorageKey, userId, loadProjects, saveProject, saveRepositoryLink, saveBuildSettings, saveSkillChange, restoreProjects };
+  return { organize, projectStorageKey, userId, loadProjects, saveProject, saveRepositoryLink, saveBuildSettings, saveSkillChange, restoreProjects };
 }
 
 export type ProjectStore = ReturnType<typeof projectStore>;

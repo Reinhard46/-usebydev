@@ -6,7 +6,7 @@ import test from "node:test";
 
 const resolver = registerHooks({
   resolve(name, context, next) {
-    return next(["./store", "../auth/config"].includes(name) ? name + ".ts" : name, context);
+    return next(["./store", "../auth/config", "../api/build/progress"].includes(name) ? name + ".ts" : name, context);
   },
 });
 const { initializeConnections, connection, save, recordCheck, throttle } = await import("../app/connections/store.ts");

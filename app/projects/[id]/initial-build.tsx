@@ -1,5 +1,5 @@
 import { RotateCw, Square } from "lucide-react";
-import { Brand, BuildTimer, type ConversationWork } from "../../build/chat-work";
+import { WorkSteps, Brand, BuildTimer, type ConversationWork } from "../../build/chat-work";
 import type { DemoTurn } from "../../build/demo-chat";
 import "./initial-build.css";
 
@@ -21,7 +21,8 @@ export function BuildProgress({ timing, running, error, retry, stop }: Props) {
         <p>{running ? "Generating your website files. Your preview will appear here automatically."
           : error || "Your plan is saved. Retry to continue building this project."}</p>
       </div>
-      <button type="button" onClick={event => { if (event.detail < 2) (running ? stop : retry)(); }}>
+      {running && timing && <WorkSteps activity={timing} />}
+    <button type="button" onClick={event => { if (event.detail < 2) (running ? stop : retry)(); }}>
         {running ? <Square size={14} aria-hidden /> : <RotateCw size={15} aria-hidden />}
         {running ? "Stop build" : "Retry build"}
       </button>

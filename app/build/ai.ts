@@ -1,7 +1,7 @@
 import type { ChatTurn, DemoTurn } from "./demo-chat";
 import type { WebsiteFile } from "../projects/website-code-data";
 
-export type Mode = "chat" | "plan" | "build" | "project";
+export type Mode = "ask" | "chat" | "plan" | "build" | "project";
 export type BuildInput = {
   mode: Mode;
   prompt: string;

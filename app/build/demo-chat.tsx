@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUp, Check, ChevronDown, Copy, Eye, ListChecks, LoaderCircle, MessageSquarePlus, RotateCcw, Sparkles } from "lucide-react";
-import { Brand, ChatText, ChatWork, SavedDuration, type ConversationWork } from "./chat-work";
+import { WorkSteps, Brand, ChatText, ChatWork, SavedDuration, type ConversationWork } from "./chat-work";
 import { DraftMessage, useDraftReader, type DraftActions } from "./draft-message";
 import { findBriefQuestions, getBriefType } from "./brief-checklist";
 import { deploymentTargets, isDeploymentTarget } from "../settings/deployment/preferences";
@@ -37,6 +37,8 @@ export type ChatReply = {
   previewSteps?: string[];
   previewChanged?: boolean;
   generatedSite?: boolean;
+  changedFiles?: string[];
+  aiAnswer?: boolean;
 };
 export type ChatTurn = DemoTurn | ChatReply;
 
@@ -230,7 +232,7 @@ export default function DemoChat({ turns, activity, awaiting, retry, pausedReaso
   const latest = visibleTurns.at(-1);
   const lastDraft = turns.findLast(turn => isPlanTurn(turn) || turn.generatedSite);
   const latestPlan = lastDraft && isPlanTurn(lastDraft) && lastDraft.buildMs === undefined ? lastDraft : undefined;
-  const pendingQuestion = activity && (activity.mode === "chat" || activity.mode === "project") ? activity.prompt : undefined;
+  const pendingQuestion = activity && (activity.mode !== "build") ? activity.prompt : undefined;
   const lastSite = turns.findLast(turn => turn.buildMs !== undefined || (!isPlanTurn(turn) && turn.generatedSite));
   const followNew = useRef(true);
   const prior = useRef<{ busy: boolean; last?: ChatTurn }>({ busy: false });
@@ -265,7 +267,7 @@ export default function DemoChat({ turns, activity, awaiting, retry, pausedReaso
       log.removeEventListener("scroll", onScroll);
     };
   }, [autoScroll, !!activity, latest, waiting]);
-  const planActions = latestPlan && (!awaiting || !activity || activity.elapsedMs !== undefined) && !(waiting && latest === latestPlan) && (<>
+  const planActions = latestPlan && (!inProject || (!activity && latest === latestPlan)) && (!awaiting || !activity || activity.elapsedMs !== undefined) && !(waiting && latest === latestPlan) && (<>
     <div className="demo-chat-actions">
       <button type="button" className="secondary" onClick={() => { setCopyStatus(""); onImprove(latestPlan); }}><RotateCcw size={15} aria-hidden="true" />Improve again</button>
       <button type="button" className="secondary" onClick={() => onApply(formatPlan(latestPlan))}><Check size={15} aria-hidden="true" />Use in input</button>
@@ -322,7 +324,7 @@ export default function DemoChat({ turns, activity, awaiting, retry, pausedReaso
                 onShowPreview={turn === latest && turn.previewChanged ? onShowPreview : undefined} />
             ) : turn === readingTurn ? (
               <p className="project-assistant-reading" role="status"><LoaderCircle size={15} aria-hidden="true" />Reading your request…</p>
-            ) : onIssueAnswer && turn === latest && !isPlanTurn(turn) && asksAboutProjectIssue(turn.question) ? (
+            ) : onIssueAnswer && turn === latest && !isPlanTurn(turn) && !turn.aiAnswer && asksAboutProjectIssue(turn.question) ? (
               <details className="project-issue-card" open>
                 <summary><Sparkles size={16} aria-hidden="true" /><span>{projectIssueQuestion}</span><ChevronDown size={16} aria-hidden="true" /></summary>
                 <div className="project-issue-options" role="group" aria-label="What went wrong?">
@@ -340,7 +342,9 @@ export default function DemoChat({ turns, activity, awaiting, retry, pausedReaso
             ) : isPlanTurn(turn)
               ? <ConversationPlan key={turn.createdAt} turn={turn} showChecks={showChecks} reveal={reveal} />
               : <ChatText key={turn.createdAt} text={turn.reply} reveal={reveal} />}
-            {!isPlanTurn(turn) && turn.generatedSite && !!turn.previewSteps?.length &&
+            {!isPlanTurn(turn) && turn.generatedSite && Array.isArray(turn.changedFiles) && turn.changedFiles.length>0 &&
+                  <p className="ub-changes">Updated {turn.changedFiles.filter(name => typeof name === "string").join(", ")}</p>}
+                {!isPlanTurn(turn) && turn.generatedSite && !!turn.previewSteps?.length &&
               <details className="talk-details"><summary>View changes</summary>
                 <ul>{turn.previewSteps.map((step,i) => <li key={i}>{step}</li>)}</ul>
               </details>}
@@ -354,6 +358,7 @@ export default function DemoChat({ turns, activity, awaiting, retry, pausedReaso
         {activity && <article className="talk-pending">
           {pendingQuestion && <p className="demo-chat-question">{pendingQuestion}</p>}
           <ChatWork activity={activity} />
+          {showChecks && <WorkSteps activity={activity} />}
         </article>}
         {retry && <div className="talk-paused">
           <p>{pausedReason || "Your plan is saved. Retry to continue this build."}</p>

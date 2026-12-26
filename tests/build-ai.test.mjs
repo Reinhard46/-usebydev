@@ -138,3 +138,13 @@ test("missing, ambiguous, overlapping, empty and unsafe edits cannot overwrite t
   ]) assert.throws(() => change(edits));
   assert.ok(previous.html.includes(hero) && previous.html.includes(products));
 });
+
+test("Ask and Plan cannot return a site or modify files",()=>{
+  for(const [mode,kind] of [["ask","reply"],["plan","plan"]]){
+    const input=readInput({prompt:"Review this",history:[],mode});
+    assert.deepEqual(options(input).text.format.schema.properties.kind.enum,[kind]);
+    assert.throws(()=>readOutput(JSON.stringify(page),mode));
+    const reply=readOutput(JSON.stringify({...page,kind}),mode);
+    assert.equal(reply.files,undefined);
+  }
+});

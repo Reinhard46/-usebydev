@@ -4,7 +4,7 @@ import { buildPlan, recentChat, websiteVersion } from "./ai";
 import { BuildProblem, requestBuild } from "./use-builder";
 import type { ProjectStore, WorkspaceProject } from "./project-data";
 
-type Job = BuildTiming & ({ controller: AbortController; saving?: boolean } | { error: string });
+type Job = BuildTiming & { stage?: import("../api/build/progress").Stage; size?: number } & ({ controller: AbortController; saving?: boolean } | { error: string });
 const jobs = new Map<string, Job>();
 const listeners = new Set<() => void>();
 const identify = (user: string | null, id: string) => JSON.stringify([user, id]);
@@ -49,7 +49,12 @@ export function startInitialBuild(store: ProjectStore, project: WorkspaceProject
       mode: "build", prompt: plan.brief.slice(0, 4000), brief: plan.brief.slice(0, 4000),
       platforms: project.targets ?? [project.target], detail: project.planMode,
       history: recentChat(turns),
-    }, job.controller.signal);
+    }, job.controller.signal, (stage,size) => {
+      if (!current()) return;
+      job = { ...job, stage, size };
+      jobs.set(key,job);
+      notify();
+    });
     if (!current()) return;
     if (result.kind !== "site" || !result.files) throw new Error();
     job = { ...job, saving: true };

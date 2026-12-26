@@ -75,7 +75,9 @@ function ShareQrDialog({ dialog, children, onClose }: { dialog: RefObject<HTMLDi
   </dialog>;
 }
 
+import {PublishReview} from "./publish-review";
 type Props = {
+  preparePublish?: () => boolean;
   tool: ProjectTool;
   project: Project & { workspace: ProjectWorkspace };
   site: SiteContent;
@@ -122,7 +124,7 @@ function ProjectRepository({ project, downloadAction, files, blocked }: {
   </section>;
 }
 
-export default function ProjectToolsPanel({ tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist }: Props) {
+export default function ProjectToolsPanel({ preparePublish, tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist }: Props) {
   const { loadProjects } = useProjectStorage();
   const { scope: noticeScope } = useNotificationIdentity();
   const shareField = useRef<HTMLInputElement>(null);
@@ -143,8 +145,8 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
 
   const projectInfo = tool === "more";
   const projectDrawer = tool === "projects";
-  const fromToolbar = Boolean(headerAnchor) && !projectInfo && !projectDrawer;
-  const anchor = projectInfo ? undefined : headerAnchor ?? shareAnchor;
+  const fromToolbar = tool !== "publish" && Boolean(headerAnchor) && !projectInfo && !projectDrawer;
+  const anchor = projectInfo || tool==="publish" ? undefined : headerAnchor ?? shareAnchor;
   useProjectPopover(dialog, anchor, fromToolbar || tool === "share",
     fromToolbar ? "toolbar" : "modal", tool === "repository" ? 420 : 405);
 
@@ -267,9 +269,13 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
     setFeedback("");
     setNeedsPublishingAccess(false);
     try {
+      if (preparePublish && !preparePublish()) {
+        setFeedback("Publish paused. Check that your latest changes are saved, then try again.");
+        return;
+      }
       const favicon = websiteFavicon(project.favicon);
       const snapshot = project.websiteCode || favicon ? { site, files: project.websiteCode, favicon } : site;
-      const response = await fetch("/api/published", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(snapshot) });
+      const response = await fetch("/api/published", { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(45000), body: JSON.stringify(snapshot) });
       if (response.status === 401) {
         setPublishNotification(noticeScope, project.id, true);
         playWorkspaceTone("sound", undefined, "projects", noticeScope);
@@ -340,7 +346,7 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
     <button type="button" className="secondary project-publish-button" onClick={() => shareQrOpen ? closeShareQr(() => onOpen("publish")) : onOpen("publish")}>Publish website</button>
   </>;
 
-  return <><dialog ref={dialog} id="project-tool-panel" className="project-tool-panel" data-share={tool === "share"} data-toolbar-panel={fromToolbar} data-project-info={projectInfo} data-qr={tool === "qr"} data-github={tool === "repository"} aria-busy={publishing || undefined} aria-labelledby="project-tool-title" onCancel={(event) => { event.preventDefault(); close(); }} onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+  return <><dialog ref={dialog} id="project-tool-panel" className="project-tool-panel" data-publish={tool==="publish"} data-share={tool === "share"} data-toolbar-panel={fromToolbar} data-project-info={projectInfo} data-qr={tool === "qr"} data-github={tool === "repository"} aria-busy={publishing || undefined} aria-labelledby="project-tool-title" onCancel={(event) => { event.preventDefault(); close(); }} onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
     <div className="project-tool-card">
       <header>
         {tool === "share" ? <div className="project-share-heading" data-detail={shareView !== "overview"}>
@@ -383,7 +389,7 @@ export default function ProjectToolsPanel({ tool, project, site, viewport, dialo
         </>}
         {tool === "publish" && <ProjectToolTabs label="Publish" tabs={[
           { title: "Publish", content: <>
-            <p>Publish a snapshot of the saved website to this server.</p>
+          <PublishReview project={project}/>
             {localOrigin && <p>This server runs on your computer. The published link is local.</p>}
             {publication && linkActions}
             <button type="button" className="secondary project-publish-button" disabled={publishing} onClick={publish}><Rocket size={16} aria-hidden="true" />{publishing ? "Publishing…" : publication ? "Publish current preview" : "Publish preview"}</button>

@@ -397,6 +397,18 @@ export function applySelectionChange(files: WebsiteFile[], path: string | undefi
   const removedBookingStatus = change.kind === "remove" && hasClass(element, "preview-site-selection") && Boolean(findAncestor(element, isBookingSite));
 
   switch (change.kind) {
+    case "image": {
+      if (!["img","svg"].includes(element.tagName) || !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(change.src) || change.src.length>164000)
+        throw new Error("Choose an image that fits in this project.");
+      const image = makeElement("img", {src:change.src, alt:change.alt.trim().slice(0,180)});
+      for(const attr of element.attrs) if (["class","id","width","height","style"].includes(attr.name))
+        image.attrs.push({...attr});
+      const originalStyle=attribute(element,"style") ?? "";
+      setAttribute(image,"style", "max-width:100%;height:auto;object-fit:cover;" + originalStyle);
+      defaultTreeAdapter.insertBefore(parent,image,element);
+      defaultTreeAdapter.detachNode(element);
+      break;
+    }
     case "add-section":
       insertTemplateSection(element, change);
       break;

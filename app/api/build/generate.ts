@@ -4,7 +4,7 @@ import { applyEdits, editGuide, editSource } from "./edits";
 import { websiteFiles } from "./website";
 
 const kinds = {
-  chat: ["reply", "plan"], plan: ["plan"], build: ["site"], project: ["reply", "plan", "site"],
+  ask: ["reply"], chat: ["reply", "plan"], plan: ["plan"], build: ["site"], project: ["reply", "plan", "site"],
 };
 
 function invalid(): never { throw new Problem("Send a shorter message and try again.",400); }
@@ -63,7 +63,10 @@ export function options(input: BuildInput) {
     ...fields, html: { type: "string" }, css: { type: "string" },
   };
   return {
-    instructions: page ? editGuide : guide,
+    instructions: (page ? editGuide + " Leave any ub-preserve-photo spans exactly as written and in place. They represent protected customer photos. If asked to replace these photos, explain how to select one and use Edit image." : guide) + (input.mode === "ask"
+      ? "\nRead-only question. Answer in message. Use kind reply, leave all other fields empty, never claim to have changed files."
+      : input.mode === "plan" ? "\nReturn a plan for approval. No code changes. Describe proposed steps in future tense."
+      : page ? "\nPreserve existing features and layout. Change only what the user requested. Keep user photos in place." : ""),
     input: JSON.stringify(page ? { ...input, previous: { html: page.annotated, css: page.css } } : input),
     max_output_tokens: page ? 3200 : input.mode === "build" || input.mode === "project" ? 6500 : 2400,
     text: { format: { type: "json_schema", name: "site_builder", strict: true,
@@ -74,7 +77,8 @@ export function options(input: BuildInput) {
 export function readOutput(text: string, mode: Mode, previous?: BuildInput["previous"]): Omit<BuildResult, "remaining"> {
   const failed = new Problem("The response was incomplete. Try a smaller change. Your project is unchanged.", 502);
   let value;
-  try { value = JSON.parse(text); } catch { throw failed; }
+  // Some compatible providers wrap otherwise valid JSON in a Markdown fence.
+  try { value = JSON.parse(text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1")); } catch { throw failed; }
   const valid = (s: unknown, max: number) => typeof s === "string" && s.trim() && s.length <= max;
   if (!value || !kinds[mode].includes(value.kind) || !valid(value.message, 6000)) throw failed;
   const { kind, message, title, brief, steps, html, css } = value;

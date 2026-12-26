@@ -43,7 +43,10 @@ export function isPlan(value: unknown) {
 
 function isChatTurn(value: unknown) {
   if (!isRecord(value) || !("reply" in value)) return isPlan(value);
-  return isString(value.question) && isString(value.reply) && isString(value.createdAt)
+  return (value.changedFiles === undefined || isList(value.changedFiles, isString))
+    && (value.generatedSite === undefined || typeof value.generatedSite === "boolean")
+    && (value.buildMs === undefined || (typeof value.buildMs==="number" && Number.isFinite(value.buildMs) && value.buildMs>=0))
+    && isString(value.question) && isString(value.reply) && isString(value.createdAt)
     && (value.readyForPlan === undefined || typeof value.readyForPlan === "boolean")
     && (value.issue === undefined || projectIssues.some(({ id }) => id === value.issue))
     && (value.previewSteps === undefined || isList(value.previewSteps, isString))
@@ -62,11 +65,18 @@ function isCheckpoint(value: unknown) {
     && isWorkspace(value.workspace) && (value.websiteCode == null || Boolean(parseWebsiteFiles(value.websiteCode)));
 }
 
+import { validCatalogue } from "./catalog";
+
 function isProject(value: unknown): value is Project {
   if (!isRecord(value) || !isString(value.id) || !/^[a-z0-9_-]{1,128}$/i.test(value.id) || !isString(value.name)
     || !isString(value.prompt) || !isTarget(value.target) || !hasValidPreferences(value)) return false;
   const { checkpoints, images, knowledge, planMode, skills, targets, websiteCode, workspace } = value;
-  return (workspace === undefined || isWorkspace(workspace))
+  return (value.catalogue===undefined || validCatalogue(value.catalogue))
+    && (value.favorite===undefined || typeof value.favorite==="boolean")
+    && (value.trashed===undefined || typeof value.trashed==="boolean")
+    && (value.folder===undefined || (isString(value.folder) && value.folder.length <= 60))
+    && (value.editedAt===undefined || typeof value.editedAt==="number")
+    && (workspace === undefined || isWorkspace(workspace))
     && (targets === undefined || (isList(targets, isTarget) && validSelection({ target: value.target, targets: targets as Project["targets"] })))
     && (planMode === undefined || planMode === "quick" || planMode === "detailed")
     && (skills === undefined || isProjectSkills(skills))

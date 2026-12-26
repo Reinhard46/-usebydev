@@ -17,6 +17,14 @@ async function checksum(data: Snapshot) {
   return [...new Uint8Array(bytes)].map(n=>n.toString(16).padStart(2,"0")).join("");
 }
 
+export async function accountHasCopy(key:string,id:string) {
+  const saved = JSON.parse(localStorage.getItem(marker(key,id)) ?? "null") as BackupInfo | null;
+  if (!saved) return false;
+  const rows = JSON.parse(localStorage.getItem(key) ?? "[]");
+  const project = inspectProjects(rows).projects.find(item => item.id === id);
+  return !!project && await checksum({project,draft:localStorage.getItem(draftFor(key,id)) || ""}) === saved.digest;
+}
+
 function locked<T>(key: string, run: () => Promise<T>) {
   return navigator.locks ? navigator.locks.request("backup."+key,run) : run();
 }

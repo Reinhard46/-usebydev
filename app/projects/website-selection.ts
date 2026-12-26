@@ -61,6 +61,7 @@ export type ElementStyleChange = {
 };
 
 export type SelectionChange =
+  | { kind: "image"; src: string; alt: string }
   | { kind: "remove" | "duplicate" }
   | { kind: "rich-text"; markup: string; href?: string }
   | { kind: "add"; text: string; tag: "p" | "h3" | "blockquote"; inside?: boolean }

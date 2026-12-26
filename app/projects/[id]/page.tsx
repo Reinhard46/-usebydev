@@ -1,5 +1,6 @@
 "use client";
 
+import { IntentControl, type Intent } from "../../build/intent";
 import { startInitialBuild, useInitialBuild } from "../../build/initial-build";
 import { BuildBrief, BuildProgress } from "./initial-build";
 
@@ -54,6 +55,12 @@ import ProjectToolsPanel, { GitHubMark, ToolButton } from "./project-tools";
 import type { ProjectTool } from "./project-tools";
 import ProjectWorkspaceSettings from "./project-workspace-settings";
 import type { WorkspaceSettingsTool } from "./project-workspace-settings";
+import { protectPhotos } from "../../build/managed-images";
+import StoreSetup from "./store-setup";
+import {ShoppingBag as StoreIcon} from "lucide-react";
+import ImageEditor from "./image-editor";
+import { SaveStatus } from "../../build/save-status";
+import "./workspace-updates.css";
 import RestorePoints from "./restore-points";
 import { siteContent, siteSections } from "../site-content";
 import { parseWebsiteFiles, sameWebsiteFiles } from "../website-code-data";
@@ -96,6 +103,9 @@ export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
   const [project, setProject] = useState<Project>();
   const [loadedId, setLoadedId] = useState("");
+  const [intent, setIntent] = useState<Intent>("build");
+  const [replaceRequest, setReplaceRequest] = useState<{question:string;base?:DemoTurn;files?:WebsiteFile[]}>();
+  const [typingNext, setTypingNext]=useState(false);
   const [message, setMessage] = useState("");
   const [smartOpen, setSmartOpen] = useState(false);
   const [readingTurn, setReadingTurn] = useState<ChatReply>();
@@ -124,6 +134,9 @@ export default function ProjectPage() {
   const [settingsAnchor, setSettingsAnchor] = useState<HTMLButtonElement>();
   const [section, setSection] = useState("");
   const [sectionRevision, setSectionRevision] = useState(0);
+  const [storeOpen,setStoreOpen]=useState(false);
+  const [photoPath,setPhotoPath]=useState<string>();
+  const [savedView,setSavedView]=useState<WebsiteFile[]>();
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState<PreviewSelection>();
   const [hovered, setHovered] = useState<PreviewSelection>();
@@ -138,7 +151,7 @@ export default function ProjectPage() {
   const [previewLoadFailed, setPreviewLoadFailed] = useState(false);
   const [textEditor, setTextEditor] = useState<{ base?: WebsiteFile[]; path: string; caret?: PreviewCaret; ready: boolean }>();
   const [textCommand, setTextCommand] = useState<{ command: TextControl; id: number }>();
-  const [selectionUndo, setSelectionUndo] = useState<{ before?: WebsiteFile[]; after: WebsiteFile[]; scroll: number }>();
+  const [selectionUndo, setSelectionUndo] = useState<{ before?: WebsiteFile[]; after: WebsiteFile[]; scroll: number; version?:string }>();
   const field = useRef<HTMLTextAreaElement>(null);
   const smartTrigger = useRef<HTMLButtonElement | null>(null);
   const assistantReplyTimer = useRef<number | undefined>(undefined);
@@ -161,7 +174,7 @@ export default function ProjectPage() {
   const platforms = project ? projectPlatforms(project) : [];
   const platformNames = platforms.map(({ name }) => name);
   const builder = useBuilder(draftOwner, id, [
-    message, speech, codeDirty, Boolean(textEditor), selectionPending, templatesOpen,
+    intent, speech, codeDirty, Boolean(textEditor), selectionPending, templatesOpen,
     previewReviewMode, smartOpen, dictating, importingFiles, project?.planMode,
     project?.target, project?.targets, project?.workspace?.turns.length,
   ]);
@@ -261,6 +274,11 @@ export default function ProjectPage() {
   useEffect(() => {
     const stored = loadProjects();
     const openedProject = stored.projects.find((project) => project.id === id);
+    setIntent("build");
+    setSavedView(undefined);
+    setPhotoPath(undefined);
+    setStoreOpen(false);
+    setReplaceRequest(undefined);
     setProject(openedProject && ensureProjectWorkspace(openedProject, undefined, undefined, projectStorageKey));
     setSmartOpen(false);
     setReadingTurn(undefined);
@@ -369,7 +387,7 @@ export default function ProjectPage() {
 
   const workspace = project.workspace;
   const firstJob = awaitingBuild && initial.job ? {
-    mode: "build" as const, startedAt: initial.job.startedAt, elapsedMs: initial.job.elapsedMs,
+    stage: initial.job.stage, size: initial.job.size, mode: "build" as const, startedAt: initial.job.startedAt, elapsedMs: initial.job.elapsedMs,
     saving: "saving" in initial.job && initial.job.saving,
   } : undefined;
   const working = builder.pending ? builder.activity : firstJob;
@@ -506,13 +524,14 @@ export default function ProjectPage() {
     field.current?.focus({ preventScroll: true });
   }
 
-  async function askProject(question: string, mode: "project" | "plan" | "build", base?: DemoTurn) {
+  async function askProject(question: string, mode: "project" | "plan" | "build" | "ask", base?: DemoTurn, confirmed = false) {
     if (builder.pending || initial.running || previewReviewRequest.current || !draftOwner) return;
     if (codeDirty || textEditor || selectionRequest.current || templatesOpen) {
       builder.setNote("Save or close the open edit before asking AI to change your project.");
       return;
     }
     const current = currentProject();
+    setTypingNext(false);
     const unchanged = () => {
       const stored = loadProjects().projects.find(item => item.id === current.id);
       return stored && sameWebsiteFiles(stored.websiteCode, current.websiteCode) &&
@@ -525,11 +544,14 @@ export default function ProjectPage() {
       return;
     }
     if (awaitingBuild && mode === "build") { retryBuild(base); return; }
-    const previous = await generatedSource(current.websiteCode, current.workspace.generatedVersion);
+    const source = await generatedSource(current.websiteCode, current.workspace.generatedVersion);
+    const protectedPage = source && protectPhotos(source);
+    const previous = protectedPage?.previous;
     const custom = current.websiteCode && !previous;
-    if (custom && mode === "build" && !window.confirm(
-      "Replace the current preview with a new AI build? Your existing files will be kept in Restore points. Only the brief and recent messages go to OpenAI."
-    )) return;
+    if (custom && mode === "build" && !confirmed) {
+      setReplaceRequest({question, base, files:current.websiteCode});
+      return;
+    }
     if (mode === "build") {
       setCodeOpen(false);
       setWideChat(false);
@@ -538,11 +560,18 @@ export default function ProjectPage() {
     }
     const plan = base ?? current.workspace.plan;
     await builder.send({
-      mode: custom && mode === "project" ? "chat" : mode,
+      mode: custom && mode === "project" ? "plan" : mode==="build" && previous ? "project" : mode,
       prompt: question.slice(0,4000), brief: plan.brief.slice(0,4000),
       history: recentChat(current.workspace.turns),
       platforms: current.targets ?? [current.target], detail: current.planMode, previous,
     }, async (result, valid, timing) => {
+      if(result.files && protectedPage){
+        result.files = protectedPage.restore(result.files);
+        if(!result.files) {
+          if(valid()) builder.setNote("This change would replace a saved photo. Your project is unchanged. Select the image to edit it directly.");
+          return;
+        }
+      }
       const version = result.files && await websiteVersion(result.files);
       if (!valid()) return;
       if (!unchanged() || selectionRequest.current) {
@@ -550,14 +579,14 @@ export default function ProjectPage() {
         return;
       }
       const next = currentProject();
-      const reply: ChatReply = { question, reply: result.message, createdAt: new Date().toISOString() };
+      const reply: ChatReply = { question, aiAnswer:true, reply: result.message, createdAt: new Date().toISOString() };
       const turns = next.workspace.turns;
       const revised = buildPlan(result, base?.question ?? question, plan);
       if (result.files && version) {
         const before = { ...createCheckpoint(next, "before-build"), websiteCode: next.websiteCode ?? null };
         const updated: ProjectWorkspace = {
           ...next.workspace, plan: revised, generatedVersion: version,
-          turns: [...turns, { ...reply, buildMs: elapsed(timing), previewChanged: true, generatedSite: true, previewSteps: result.steps }],
+          turns: [...turns, { ...reply, buildMs: elapsed(timing), changedFiles: result.files.filter(f=>!sameWebsiteFiles([f],next.websiteCode?.filter(file=>file.path===f.path))).map(f=>f.path), previewChanged: true, generatedSite: true, previewSteps: result.steps }],
         };
         const steps = workspaceSteps(updated);
         updated.completedSteps = updated.completedSteps?.filter(step => steps.includes(step));
@@ -577,8 +606,8 @@ export default function ProjectPage() {
         }), { kind: "chat" });
         if (custom && result.kind === "plan") builder.setNote("Review the plan and choose Build to replace this preview.");
       }
-      if (mode === "project") {
-        setMessage("");
+      if (!base) {
+        setMessage(current => current.trim() === question ? "" : current);
         if (field.current?.form?.contains(document.activeElement)) field.current.focus({ preventScroll: true });
       }
       setStatus("");
@@ -595,7 +624,7 @@ export default function ProjectPage() {
     }
     if (draftOwner && !smartOpen) {
       setWorkspaceView("chat");
-      void askProject(question, "project");
+      void askProject(question, intent==="build" ? "project" : intent);
       return;
     }
     if (smartOpen) {
@@ -790,6 +819,7 @@ export default function ProjectPage() {
   }
 
   function clearSelection() {
+    setPhotoPath(undefined);
     actionAfterEdit.current = undefined;
     setHovered(undefined);
     setSelection(undefined);
@@ -966,9 +996,16 @@ export default function ProjectPage() {
         setTemplateDraft({ files: updated, section: change.id });
         return true;
       }
-      const updatedProject = { ...latest, websiteCode: updated };
+      const photo = change.kind === "image";
+      const auto = photo && await generatedSource(before,latest.workspace.generatedVersion);
+      const nextVersion = auto ? await websiteVersion(updated) : undefined;
+      const fresh = currentProject();
+      if(request.signal.aborted || !sameWebsiteFiles(fresh.websiteCode,before)) return false;
+      const updatedProject = { ...fresh, websiteCode: updated,
+        workspace:nextVersion ? {...fresh.workspace,generatedVersion:nextVersion} : fresh.workspace,
+        checkpoints:photo ? [createCheckpoint(fresh,"manual"),...(fresh.checkpoints ?? [])] : fresh.checkpoints };
       const saved = updateProject(updatedProject);
-      setSelectionUndo({ before, after: updated, scroll });
+      setSelectionUndo({ before, after: updated, scroll, version:fresh.workspace.generatedVersion });
       if (edit?.next && !duplicate) selectAfterEdit(edit.next, updated);
       else {
         setSelectionScroll(scroll);
@@ -976,6 +1013,7 @@ export default function ProjectPage() {
       }
       if (change.kind === "add-section") navigatePreview(change.id);
       const result = {
+        image: "Image updated. Undo is available.",
         remove: "Element deleted.", duplicate: "Element duplicated.", add: "Block added.",
         "add-service": "Service added.", "add-time": "Time slot added.", "add-section": "Section inserted.",
         "rich-text": "Text updated.", style: change.kind === "style" && change.reset ? "Project style restored." : "Style updated.", effect: "Effect applied.",
@@ -1009,7 +1047,7 @@ export default function ProjectPage() {
       return;
     }
     const { before, scroll } = selectionUndo;
-    const saved = updateProject({ ...latest, websiteCode: before });
+    const saved = updateProject({ ...latest, workspace:{...latest.workspace,generatedVersion:selectionUndo.version}, websiteCode: before });
     setSelectionScroll(scroll);
     setSelectionUndo(undefined);
     clearSelection();
@@ -1160,6 +1198,7 @@ export default function ProjectPage() {
   }
 
   function openTool(next: ProjectTool) {
+    if (next==="publish" && (builder.pending || codeDirty || selectionPending || templatesOpen)) return;
     if (awaitingBuild && (next === "source" || next === "publish" || next === "storage")) return;
     if (textEditor && (next === "source" || next === "publish")) {
       setSelectionNotice("Choose Done or Cancel to finish editing the text.");
@@ -1204,6 +1243,7 @@ export default function ProjectPage() {
   }
 
   function openRestorePoints() {
+    setSavedView(undefined);
     const current = currentProject();
     if (current.checkpoints) setProject(current);
     else updateProject({ ...current, checkpoints: [createCheckpoint(current, "initial")] });
@@ -1217,6 +1257,8 @@ export default function ProjectPage() {
   }
 
   function restoreCheckpoint(id: string) {
+    if(builder.pending || initial.running || selectionPending || codeDirty || textEditor) return "Finish your current edit before restoring.";
+    setSavedView(undefined);
     const current = currentProject();
     const point = current.checkpoints?.find((entry) => entry.id === id);
     if (!point) {
@@ -1258,6 +1300,14 @@ export default function ProjectPage() {
   }
 
   const toolPanelProps = {
+    preparePublish:()=>{
+      if(builder.pending || initial.running || codeDirty || textEditor || selectionPending || storageWarning)return false;
+      const current=currentProject();
+      if(!sameWebsiteFiles(current.websiteCode,project.websiteCode) || project.favicon!==current.favicon || project.name!==current.name || current.prompt!==project.prompt)return false;
+      const last=current.checkpoints?.[0];
+      if(last?.kind==="manual" && last.websiteCode!==undefined && sameWebsiteFiles(last.websiteCode??undefined,current.websiteCode) && current.prompt===last.prompt && JSON.stringify(last.workspace)===JSON.stringify(current.workspace))return true;
+      return updateProject({...current,checkpoints:[createCheckpoint(current,"manual"),...(current.checkpoints??[])]});
+    },
     project: { ...project, workspace },
     site,
     viewport,
@@ -1288,6 +1338,7 @@ export default function ProjectPage() {
         </button>
         <Image className="project-brand-mark" src="/favicon.svg" alt="Usebydev" width={36} height={36} loading="eager" />
         <h1 title={project.name}>{project.name}</h1>
+        <SaveStatus id={id} storageKey={projectStorageKey} account={draftOwner} warning={!!storageWarning || codeDirty} onClick={openRestorePoints}/>
         <ToolButton label="Share website" onClick={(event) => openAccess(event, "share")}><Share2 size={17} aria-hidden="true" /></ToolButton>
       </div>
       <ul className="project-editor-platforms" aria-label="Project platforms">
@@ -1322,7 +1373,7 @@ export default function ProjectPage() {
           </button>)}
         </div>}
         <div className="project-header-primary-actions">
-          <button type="button" className="secondary project-publish-button project-header-publish" data-project-header-tool="publish" aria-haspopup="dialog" disabled={awaitingBuild || codeDirty || Boolean(textEditor)} data-tooltip={textEditor ? "Finish editing the text before publishing" : codeDirty ? "Save your code changes before publishing" : undefined} aria-expanded={tool === "publish"}
+          <button type="button" className="secondary project-publish-button project-header-publish" data-project-header-tool="publish" aria-haspopup="dialog" disabled={awaitingBuild || builder.pending || selectionPending || templatesOpen || codeDirty || Boolean(textEditor)} data-tooltip={textEditor ? "Finish editing the text before publishing" : codeDirty ? "Save your code changes before publishing" : undefined} aria-expanded={tool === "publish"}
             aria-controls={tool === "publish" ? "project-tool-panel" : undefined} data-tooltip-placement="bottom" onClick={() => openTool("publish")}><Rocket size={16} aria-hidden="true" />Publish</button>
           <button type="button" className="icon-button" data-project-header-tool="more" aria-label="Project actions" aria-haspopup="dialog" aria-expanded={tool === "more"}
             aria-controls={tool === "more" ? "project-tool-panel" : undefined} data-tooltip="Project info" data-tooltip-placement="bottom" onClick={() => openTool("more")}><Ellipsis size={18} aria-hidden="true" /></button>
@@ -1340,6 +1391,7 @@ export default function ProjectPage() {
             <ToolButton label="Restore points" onClick={openRestorePoints}><History size={18} aria-hidden="true" /></ToolButton>
             <ToolButton label="Project knowledge" onClick={openProjectKnowledge}><BrainCircuit size={18} aria-hidden="true" /></ToolButton>
             <AuditMenu onRun={runAudit} />
+            <ToolButton label="Store setup" onClick={()=>switchPanel(()=>setStoreOpen(true))}><StoreIcon size={18} aria-hidden="true" /></ToolButton>
           </div>
           <div className="project-workspace-controls">
             <div className="project-workspace-people" role="group" aria-label="Team access">
@@ -1364,8 +1416,8 @@ export default function ProjectPage() {
           </div>
         </div>
         <div className="project-workspace-views" role="group" aria-label="Project workspace view">
-          <button type="button" aria-pressed={workspaceView === "activity"} onClick={() => setWorkspaceView("activity")}><Activity size={16} aria-hidden="true" />Build activity</button>
           <button type="button" aria-pressed={workspaceView === "chat"} aria-label={pendingPlan ? "Chat, new plan" : undefined} onClick={() => setWorkspaceView("chat")}><MessageSquare size={16} aria-hidden="true" />Chat{pendingPlan && <span aria-hidden="true" className="project-pending-plan" />}</button>
+          <button type="button" aria-pressed={workspaceView === "activity"} onClick={() => setWorkspaceView("activity")}><Activity size={16} aria-hidden="true" />Activity</button>
           {workspaceView === "chat" && !codeOpen && !previewReviewMode && !selecting &&
             <button type="button" className="talk-expand" onClick={() => setWideChat(open => !open)}
               aria-label={wideChat ? "Show split view" : "Expand chat"} title={wideChat ? "Show split view" : "Expand chat"}>
@@ -1391,8 +1443,26 @@ export default function ProjectPage() {
             if (previewReviewMode) closePreviewReview();
             else closeSmartAssistant();
           }}>
-          {steps.length > 0 && <details className="project-todo" ref={checklist}>
-            <summary><ListChecks size={17} aria-hidden="true" /><strong>Build checklist</strong><span>{completed.length} of {steps.length} done</span><progress value={completed.length} max={steps.length} aria-label="Build checklist progress" /><ChevronDown size={15} aria-hidden="true" /></summary>
+          {draftOwner && !smartOpen && !previewReviewMode && <IntentControl busy={builder.pending || initial.running} value={intent} onChange={mode=>{
+              setIntent(mode); setWorkspaceView("chat"); builder.setNote(""); field.current?.focus({preventScroll:true});
+            }} />}
+            {replaceRequest && <div className="ub-retry" role="alert">
+              Rebuilding replaces custom files. A restore point will be kept.
+              <button type="button" onClick={() => {
+                setReplaceRequest(undefined);
+                if (sameWebsiteFiles(currentProject().websiteCode,replaceRequest.files))
+                  void askProject(replaceRequest.question,"build",replaceRequest.base,true);
+                else builder.setNote("Files have changed. Review the latest version first.");
+              }}>Rebuild</button>
+              <button type="button" onClick={()=>{setReplaceRequest(undefined);field.current?.focus()}}>Cancel</button>
+            </div>}
+            {builder.interrupted && !builder.pending && builder.note && builder.activity?.prompt === message.trim() && !smartOpen && !previewReviewMode &&
+              <div className="ub-retry"><button type="submit">Try again</button>
+                <button type="button" onClick={()=>field.current?.focus()}>Edit request</button>
+                {previewFiles && <span>Last preview retained</span>}
+              </div>}
+            {steps.length > 0 && <details className="project-todo" ref={checklist}>
+            <summary><ListChecks size={17} aria-hidden="true" /><strong>My checklist</strong><span>{completed.length} of {steps.length} done</span><progress value={completed.length} max={steps.length} aria-label="Build checklist progress" /><ChevronDown size={15} aria-hidden="true" /></summary>
             <ul>{steps.map((step) => <li key={step}><label><input type="checkbox" checked={completed.includes(step)} onChange={({ target }) => {
               const checked = target.checked;
               updateWorkspace(({ workspace }) => {
@@ -1413,9 +1483,9 @@ export default function ProjectPage() {
             <button type="button" className="icon-button" aria-label="Close preview review" onClick={closePreviewReview}><X size={16} aria-hidden="true" /></button>
           </div>}
           <label className="sr-only" htmlFor="project-message">{previewReviewMode ? "Describe the preview problem" : smartOpen ? "Ask about your project" : "Describe what to build or change"}</label>
-          <textarea ref={field} id="project-message" placeholder={workspaceView === "chat" && !previewReviewMode && !smartOpen ? "Ask for a change…" : previewReviewMode ? "Describe the problem…" : smartOpen ? "Ask about your project…" : "Describe what to build or change…"}
-            aria-describedby={previewReviewMode ? "project-preview-review-hint" : undefined} value={builder.pending && builder.activity?.mode === "project" && visibleMessage.trim() === builder.activity.prompt ? "" : visibleMessage} maxLength={4000} readOnly={dictating}
-            onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => {
+          <textarea ref={field} id="project-message" placeholder={draftOwner && !smartOpen && !previewReviewMode && intent!=="build" ? (intent==="ask" ? "Ask about your project…" : "What should we plan?") : workspaceView === "chat" && !previewReviewMode && !smartOpen ? "Ask for a change…" : previewReviewMode ? "Describe the problem…" : smartOpen ? "Ask about your project…" : "Describe what to build or change…"}
+            aria-describedby={previewReviewMode ? "project-preview-review-hint" : undefined} value={builder.pending && !typingNext && visibleMessage.trim() === builder.activity?.prompt ? "" : visibleMessage} maxLength={4000} readOnly={dictating}
+            onChange={(event) => {if(builder.pending)setTypingNext(true);setMessage(event.target.value); if(!builder.pending) builder.setNote("");}} onKeyDown={(event) => {
               if (!preferences.enterToSend || dictating || event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
               event.preventDefault();
               if (!event.repeat) event.currentTarget.form?.requestSubmit();
@@ -1423,7 +1493,7 @@ export default function ProjectPage() {
           <p className="project-update-status" style={{ minHeight: "2.8em", lineHeight: 1.4 }} role="status">{storageWarning || (builder.pending && builder.activity
             ? (workspaceView === "activity" ? <ChatWork activity={builder.activity} /> : null)
             : builder.note || status || (draftOwner && !smartOpen && !previewReviewMode
-                    ? "AI Build · Messages and generated pages go to OpenAI." : ""))}</p>
+        ? (intent==="ask" ? "Answers only. Your files stay unchanged." : intent==="plan" ? "Review the plan before building." : "") : ""))}</p>
           <div className="composer-footer" role="group" aria-label="Project composer tools" onKeyDown={(event) => {
             if (event.key !== "Escape" || !(event.target instanceof Element)) return;
             const menu = event.target.closest<HTMLDetailsElement>("details[open]");
@@ -1536,7 +1606,7 @@ export default function ProjectPage() {
           <PreviewSelectionBar active={selecting && !codeActive} selected={selection} hovered={hovered} templatesHost={templatesHost} onTemplatesOpen={changeTemplatesVisibility}
             templatePreviewing={Boolean(templateDraft)} onTemplatePreview={previewTemplate} onTemplatesChat={() => { setWorkspaceView("chat"); showConversation(); }}
             notice={selectionNotice} pending={selectionPending} codeDirty={codeDirty}
-            editing={Boolean(textEditor)} ready={Boolean(textEditor?.ready)} onChange={applyToolbarChange} onEdit={() => beginTextEdit()}
+            editing={Boolean(textEditor)} ready={Boolean(textEditor?.ready)} onChange={applyToolbarChange} onEdit={() => beginTextEdit()} onImage={()=>{if(!selectionPending && !builder.pending)setPhotoPath(selection?.path);}}
             onSelectParent={selectParentElement}
             onGoToSection={openSelectedSection}
             onTextControl={(command) => setTextCommand((previous) => ({ command, id: (previous?.id ?? 0) + 1 }))}
@@ -1567,7 +1637,11 @@ export default function ProjectPage() {
               </button>
             </div>}
             {previewFiles && previewLoadFailed && <p className="project-selection-notice project-preview-error" data-visible="true" role="alert">The updated preview couldn’t load. Use Refresh page to try again.</p>}
-            {templateDraft && <div className="project-preview-layer project-preview-frame project-template-preview" role="region" aria-label="Section preview">
+            {tool === "restore" && savedView && <div className="project-preview-layer project-preview-frame project-template-preview">
+            <WebsiteFrame files={savedView} section="" mobile={mobile} preventOverscroll />
+            <span className="project-template-preview-label">Viewing a saved version</span>
+          </div>}
+          {templateDraft && <div className="project-preview-layer project-preview-frame project-template-preview" role="region" aria-label="Section preview">
               <WebsiteFrame files={templateDraft.files} section={templateDraft.section} mobile={mobile} preventOverscroll />
               <span className="project-template-preview-label">Section preview</span>
             </div>}
@@ -1582,7 +1656,7 @@ export default function ProjectPage() {
           }} />}
       </section>
     </ProjectSplit>
-    {tool === "restore" ? <RestorePoints anchor={workspaceToolbar} name={project.name} platforms={platformNames.join(", ")} checkpoints={project.checkpoints ?? []} onSave={saveCheckpoint} onRestore={restoreCheckpoint} onDelete={deleteCheckpoint} onClose={() => setTool(undefined)} />
+    {tool === "restore" ? <RestorePoints project={project} storageKey={draftOwner ? projectStorageKey : undefined} onPreview={point=>setSavedView(point.websiteCode ?? undefined)} anchor={workspaceToolbar} name={project.name} platforms={platformNames.join(", ")} checkpoints={project.checkpoints ?? []} onSave={saveCheckpoint} onRestore={restoreCheckpoint} onDelete={deleteCheckpoint} onClose={() => {setSavedView(undefined);setTool(undefined);}} />
       : tool === "knowledge-notes" ? <ProjectKnowledge anchor={workspaceToolbar} project={project} onProjectsChange={(projects) => {
         const updated = projects.find((entry) => entry.id === id);
         if (updated) setProject((current) => current?.id === id ? { ...current, knowledge: updated.knowledge } : current);
@@ -1599,6 +1673,19 @@ export default function ProjectPage() {
         onBack={backFromWorkspaceSettings} onPageChange={rememberWorkspaceSettingsSection} />
       : tool && <ProjectToolsPanel key={`${id}-${tool}`} {...toolPanelProps} tool={tool} dialog={toolDialog} shareAnchor={accessAnchor}
         headerAnchor={headerAnchor?.dataset.projectHeaderTool === headerTool ? headerAnchor : undefined} onClose={() => setTool(undefined)} />}
+    {storeOpen && <StoreSetup anchor={workspaceToolbar} initial={project.catalogue} onClose={()=>setStoreOpen(false)}
+      onSave={catalogue=>{
+        const current=currentProject();
+        if(JSON.stringify(current.catalogue)!==JSON.stringify(project.catalogue)) return false;
+        return updateProject({...current,catalogue});
+      }}
+      onDraft={brief=>{setStoreOpen(false); setWorkspaceView("chat");showConversation();setIntent("build");
+        setMessage(current=>[current,brief].filter(Boolean).join("\n").slice(0,4000));}}/>}
+    {photoPath && selection?.path===photoPath && selecting && previewFiles && <ImageEditor key={photoPath} anchor={workspaceToolbar} files={previewFiles} path={photoPath}
+      pending={selectionPending} onClose={()=>setPhotoPath(undefined)}
+      onApply={async change=>{const saved=await changeSelection(change); if(saved)setPhotoPath(undefined); return saved;}}
+      onAsk={()=>{ setPhotoPath(undefined); stopSelecting(); setWorkspaceView("chat"); showConversation(); setIntent("build");
+        setMessage(current=>[current,"Redraw the "+selection.label.slice(0,100)+" illustration. Keep the rest of the page unchanged. "].filter(Boolean).join("\n").slice(0,4000)); field.current?.focus();}}/>}
     <ControlTooltips />
   </div>;
 }

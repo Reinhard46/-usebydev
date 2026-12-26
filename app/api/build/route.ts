@@ -1,3 +1,4 @@
+import { streamBuild, type Progress } from "./progress";
 import { accountConfig } from "../../auth/config";
 import { usebydevAuth, workspaceDatabase } from "../../auth/server";
 import { readBytes } from "../../connections/body";
@@ -46,24 +47,36 @@ export async function POST(request: Request) {
     if (request.signal.aborted) return json({ error: "Request cancelled." },499);
     const remaining = takeBuild(db,user.id);
     if (remaining === null) return json({ error: "Daily Build limit reached. Try again after midnight UTC." },429);
-    let result;
-    try {
-      const editing = input.mode === "project" && input.previous;
-      const signal = editing ? AbortSignal.any([request.signal, AbortSignal.timeout(45_000)]) : request.signal;
-      result = await buildResponse(value, options(input), signal);
-    } catch (error) {
-      if (error instanceof BuildProviderProblem) return json({ error: error.message },error.status);
-      if (error instanceof Problem && error.status === 429)
-        return json({ error: "OpenAI reached its quota or rate limit. Try again later." },429);
-      if (error instanceof Problem && error.status === 422)
-        return json({ error: "OpenAI denied access. Check the key and model in Admin." },502);
-      return json({ error: "OpenAI could not finish. Retry or check the selected model in Admin." },502);
+    async function run(progress?: Progress, cancel?: AbortSignal) {
+      progress?.("accepted");
+      const lifetime = cancel ? AbortSignal.any([request.signal, cancel]) : request.signal;
+      let result;
+      try {
+        const editing = input.mode === "project" && input.previous;
+        const signal = editing ? AbortSignal.any([lifetime, AbortSignal.timeout(45_000)]) : lifetime;
+        result = await buildResponse(value!, options(input), signal, progress);
+        progress?.("checking");
+      } catch (error) {
+        if (error instanceof BuildProviderProblem) return json({ error: error.message },error.status);
+        if (error instanceof Problem && error.status === 429)
+          return json({ error: "OpenAI reached its quota or rate limit. Try again later." },429);
+        if (error instanceof Problem && error.status === 422)
+          return json({ error: "OpenAI denied access. Check the key and model in Admin." },502);
+        return json({ error: "OpenAI could not finish. Retry or check the selected model in Admin." },502);
+      }
+      const current = await account();
+      if (!current?.emailVerified || current.id !== user!.id) return json({ error: "Sign in again to continue." },401);
+      if (connection(db!,"openai").state.revision !== state.revision)
+        return json({ error: "The OpenAI connection changed. Try again." },409);
+      try {
+        return json({ ...readOutput(result, input.mode, input.previous), remaining });
+      } catch (error) {
+        if (error instanceof Problem && [400,502].includes(error.status)) return json({error:error.message},error.status);
+        return json({error:"The response could not be applied. Your project is unchanged. Try again."},502);
+      }
     }
-    const current = await account();
-    if (!current?.emailVerified || current.id !== user.id) return json({ error: "Sign in again to continue." },401);
-    if (connection(db,"openai").state.revision !== state.revision)
-      return json({ error: "The OpenAI connection changed. Try again." },409);
-    return json({ ...readOutput(result, input.mode, input.previous), remaining });
+    return request.headers.get("accept") === "application/x-ndjson"
+      ? streamBuild(run) : await run();
   } catch (error) {
     if (error instanceof Problem && error.status === 413)
       return json({ error: "This request is too large. Try a shorter message." },413);

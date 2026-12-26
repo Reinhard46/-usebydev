@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { connection, Problem, type Credentials } from "./store";
+import { providerStream, type Progress } from "../api/build/progress";
 import type { Provider } from "./types";
 
 const origins = {
@@ -13,7 +14,7 @@ const origins = {
 // Only fixed messages from this class can pass through the builder API.
 export class BuildProviderProblem extends Problem {}
 
-async function call(provider: Provider, key: string, path: string, data?: object, requestId?: string, signal?: AbortSignal) {
+async function call(provider: Provider, key: string, path: string, data?: object, requestId?: string, signal?: AbortSignal, progress?: Progress) {
   try {
     const response = await fetch(origins[provider] + path, {
       method: data ? "POST" : "GET", redirect: "error", cache: "no-store",
@@ -35,7 +36,8 @@ async function call(provider: Provider, key: string, path: string, data?: object
       if (response.status === 429) throw new Problem("Provider limit reached. Check your quota or retry later.",429);
       throw new Problem("The provider declined the request. Check your settings and try again.",502);
     }
-    const result = await response.json();
+    const result = progress && response.headers.get("content-type")?.includes("text/event-stream")
+      ? await providerStream(response, progress) : await response.json();
     if (!result || typeof result !== "object" || result.error || result.success === false) throw new Error();
     return { result, status: response.status };
   } catch (error) {
@@ -115,10 +117,10 @@ function assistantText(result: { output?: unknown }, key: string) {
 }
 
 // Reuse the provider's fixed endpoint and the model selected in Admin.
-export async function buildResponse(value: Credentials, options: object, signal: AbortSignal) {
+export async function buildResponse(value: Credentials, options: object, signal: AbortSignal, progress?: Progress) {
   const { result } = await call("openai",value.key,"/responses",{
-    ...options, model: value.model, store: false,
-  },undefined,AbortSignal.any([signal, AbortSignal.timeout(100_000)]));
+    ...options, model: value.model, store: false, ...(progress && {stream:true}),
+  },undefined,AbortSignal.any([signal, AbortSignal.timeout(100_000)]), progress);
   if (result.status && result.status !== "completed") {
     if (result.incomplete_details?.reason === "max_output_tokens") {
       throw new BuildProviderProblem("The model reached its output limit. Try building a smaller first version.",502);

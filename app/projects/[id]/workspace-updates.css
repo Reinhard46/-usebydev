@@ -1,0 +1,53 @@
+.ub-saved, .ub-actions,.ub-backup label,.ub-review p,.ub-review section>div,.ub-photo-action {
+  display:flex;align-items:center;gap:7px;font-size:13px;line-height:1.4;
+}
+.ub-saved {color:inherit;opacity:.78;white-space:nowrap;cursor:pointer;min-height:36px;justify-content:center;width:120px;flex-shrink:0}
+.ub-saved[data-ok=true] svg,.ub-review [data-ok=true] svg {color:#46c9a0}
+.ub-saved:hover {opacity:1}
+.ub-actions {flex-wrap:wrap;gap:8px}
+.ub-actions button,.ub-photo-action,.ub-backup button,.ub-store .secondary {display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;border-radius:9px;padding:8px 12px;font-weight:600;font-size:13px}
+.ub-actions button:is(.ub-primary,[aria-pressed=true]),.ub-store .ub-primary {background:#245acd;color:white;border:1px solid #558af1}
+.ub-actions button:disabled,.ub-store button:disabled {cursor:default;opacity:.48}
+.ub-image,.ub-image fieldset,.ub-review,.ub-review section,.ub-store,.ub-backup,.ub-store fieldset {display:grid;gap:12px;min-width:0;font-size:14px}
+.ub-image,.ub-store {padding:16px}
+.ub-store fieldset,.ub-image fieldset {padding:0;border:none}
+.ub-image label,.ub-store label {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;font-weight:500}
+.ub-image :is(input,select),.ub-store :is(input,select) {min-width:0;max-width:70%;width:210px;padding:8px 10px;border:1px solid #9199ac52;color:inherit;background:#899bc313;border-radius:8px;accent-color:#4587ed}
+.ub-image input[type=range] {padding-inline:0}
+.ub-image small,.ub-store small,.ub-review small {font-size:12px;opacity:.8;line-height:1.55}
+.ub-image p[role=status],.ub-store p[role=status]{min-height:21px;font-size:13px}
+.ub-crop {height:clamp(145px,27vh,265px);border-radius:10px;background:#14171e;display:grid;place-items:center;overflow:hidden;color:#bbb}
+.ub-crop :is(canvas,img){width:100%;height:100%;object-fit:contain;min-height:0}
+.ub-backup {margin:12px 0;gap:8px;justify-items:start}
+.ub-backup input{accent-color:#538bff;min-width:16px;height:16px}
+.ub-version{position:relative;display:block;width:100%;margin:12px 0;cursor:pointer}
+.ub-version .thumbnail,.ub-review .thumbnail{display:block;position:relative;width:100%;height:132px;background:#10151e;overflow:hidden;border-radius:10px;pointer-events:none}
+.ub-version .project-thumbnail-page,.ub-review .project-thumbnail-page{position:absolute;inset:0;width:400%;height:400%;transform-origin:top left;transform:scale(.25)}
+:is(.ub-version,.ub-review) iframe{width:100%;height:100%;border:none}
+.ub-version span{position:absolute;bottom:8px;right:8px;font-size:12px;font-weight:600;background:#262931de;color:white;padding:6px 10px;border-radius:8px}
+.project-tool-panel[data-publish=true]{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 28px);overflow:auto}
+.ub-review {margin-block:10px;gap:8px}
+.ub-review p{font-size:12px;margin-block:5px}
+.ub-review svg {flex-shrink:0}
+.ub-review .thumbnail{height:clamp(75px,17vh,148px)}
+.ub-review section {border:1px solid #929fb13d;border-radius:10px;padding:12px;gap:7px}
+.ub-review [data-ok=false] svg{color:#efa744}
+.ub-store article,.ub-store .ub-test {padding:12px;border:1px solid #8994aa55;border-radius:10px;display:grid;gap:10px}
+.ub-store .ub-total {display:flex;justify-content:space-between;font-weight:600}
+.ub-store article input {max-width:100%}
+.ub-store article>div {display:flex;gap:8px;align-items:center;justify-content:space-between}
+.ub-store article label {min-width:0;display:grid;gap:6px}
+@media(max-width:1360px){.ub-saved {width:24px}.ub-saved span{display:none}}
+@media(max-width:700px){.ub-saved{width:20px}.ub-store article>div{flex-wrap:wrap}.ub-image,.ub-store{padding:12px}.ub-review .thumbnail{height:104px}}
+
+.ub-saved-preview {height:100%;min-height:275px;position:relative;background:white;}
+.ub-saved-preview iframe {width:100%;height:100%;position:absolute;inset:0;border:none}
+.project-editor .project-editor-composer button.create.project-preview-review-stop {color:#fff;background:#983f49;border-color:#e07880}
+.project-editor .project-editor-composer button.create.project-composer-send:not(:disabled) {color:#fff;background:#245acd}
+.ub-store [role=status] svg {display:inline;vertical-align:middle}
+@media(max-width:500px){
+  .ub-store article>div label{width:calc(50% - 4px)}
+  .ub-store article>div>input{width:calc(100% - 36px)}
+  .ub-store article>div label input{width:100%}
+  .ub-review{gap:6px}
+}

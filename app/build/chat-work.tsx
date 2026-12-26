@@ -10,9 +10,12 @@ export type ConversationWork = BuildTiming & {
   mode: Mode;
   prompt?: string;
   saving?: boolean;
+  stage?: import("../api/build/progress").Stage;
+  size?: number;
 };
 
 const labels: Record<Mode, string> = {
+  ask: "Preparing an answer",
   chat: "Working on your message",
   plan: "Updating your plan",
   project: "Working on your request",
@@ -52,6 +55,21 @@ export function BuildTimer({ timing }: { timing: BuildTiming }) {
   }, [startedAt, elapsedMs]);
   const value = duration(elapsed(timing));
   return <span className="talk-time" role="timer" aria-live="off" aria-label={`Elapsed time ${value}`}>{value}</span>;
+}
+
+export function WorkSteps({ activity }: { activity: ConversationWork }) {
+  if (activity.elapsedMs !== undefined) return null;
+  const writing = activity.mode === "ask" || activity.mode === "chat" ? "Writing a reply"
+    : activity.mode === "plan" ? "Preparing your plan" : activity.mode === "build" ? "Building the first preview" : "Preparing changes";
+  const at = activity.saving ? 3 : activity.stage === "checking" ? 2 : activity.stage ? 1 : 0;
+  const labels = ["Submit request", writing, "Check response", "Save changes"];
+  return <span className="build-events" aria-label="Build progress">
+    {labels.slice(0,at+1).map((name,i) => <span key={i} data-done={i<at}>
+      <span aria-hidden="true">{i<at ? "✓" : ""}</span>
+      {i===0 && at>0 ? "Request accepted" : i===1 && at>1 ? "Response received" : i===2 && at>2 ? "Files checked" : name}
+      {i===1 && at===1 && !!activity.size && <small>{activity.size.toLocaleString()} characters received</small>}
+    </span>)}
+  </span>;
 }
 
 export function ChatWork({ activity }: { activity: ConversationWork }) {
