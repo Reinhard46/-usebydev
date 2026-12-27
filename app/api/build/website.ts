@@ -10,16 +10,17 @@ const attributes = new Set(("id class lang dir title role aria-label aria-hidden
   "open datetime colspan rowspan scope start value width height viewBox fill fill-rule clip-rule " +
   "stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity transform d x y x1 y1 x2 y2 cx cy r rx ry points").split(" "));
 
-function clean(parent: DefaultTreeAdapterTypes.ParentNode) {
+function clean(parent: DefaultTreeAdapterTypes.ParentNode, editing: boolean) {
   parent.childNodes = parent.childNodes.filter(node => {
     if (!("tagName" in node)) return node.nodeName === "#text";
     if (!elements.has(node.tagName)) return false;
     node.attrs = node.attrs.filter(({ name, value, namespace }) => {
       if (namespace || /url\s*\(|\\|[\u0000-\u001f]/i.test(value)) return false;
       if (name === "href") return node.tagName === "a" && /^(?:#[\w-]*|mailto:[\w.+-]+@[\w.-]+|tel:\+?[\d -]+)$/.test(value);
+      if (name === "data-ub-local") return editing && /^\d{1,5}$/.test(value);
       return attributes.has(name);
     });
-    clean(node);
+    clean(node,editing);
     return true;
   });
 }
@@ -75,7 +76,7 @@ export function websiteFiles(title: string, html: string, css: string, editing =
   try {
     const fragment = parseFragment(html);
     const before = editing ? serialize(fragment) : undefined;
-    clean(fragment);
+    clean(fragment,editing);
     const sanitized = serialize(fragment);
     // A stripped replacement could erase existing artwork while claiming success.
     if (editing && sanitized !== before) return;

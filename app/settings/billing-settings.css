@@ -125,3 +125,11 @@
     min-block-size: 30px;
   }
 }
+
+.billing-page .billing-ai-usage [role="status"] { min-height: 3em; margin: .4rem 0; }
+.billing-page .billing-ai-usage p { margin: 0; line-height: 1.5; }
+.billing-page .billing-ai-usage .billing-link { min-width: 5.25rem; text-align: end; }
+.billing-page .billing-ai-usage .billing-link[aria-disabled="true"] { opacity: .7; }
+@media(max-width: 600px) {
+  .billing-page .billing-ai-usage [role="status"] { min-height: 4.5em; }
+}

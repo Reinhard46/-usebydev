@@ -67,3 +67,23 @@ export function addWorkspaceNotice(scope: string | undefined, notice: Omit<Works
     // The project action still succeeds if browser storage is unavailable.
   }
 }
+
+// The same allowance can be visible in the editor and in settings.
+export function notifyLowAllowance(scope: string, remaining: number, resetsAt: number) {
+  if (remaining < 0 || remaining > 3 || resetsAt <= Date.now()) return;
+  try {
+    const prefs = notificationPreferences(readNotices("preferences." + scope, {}));
+    if (!prefs.inApp || !prefs.billing) return;
+    const key = "build-warning." + scope;
+    const previous = readNotices(key, { reset: 0, exhausted: false });
+    if (previous.reset === resetsAt && (remaining > 0 || previous.exhausted)) return;
+    writeNotices(key, { reset: resetsAt, exhausted: remaining === 0 });
+    addWorkspaceNotice(scope, {
+      topic: "billing",
+      title: remaining ? "Daily AI requests running low" : "Daily AI limit reached",
+      detail: (remaining === 1 ? "One request remained" : remaining + " requests remained") +
+        " at the last check. Your allowance resets at " +
+        new Date(resetsAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",timeZoneName:"short"}) + ".",
+    });
+  } catch { /* Notifications are optional when browser storage is unavailable. */ }
+}

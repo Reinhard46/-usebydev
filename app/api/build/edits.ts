@@ -60,6 +60,17 @@ function checkDrawing(markup: string) {
   if (!hasShape(root)) throw new Error();
 }
 
+// Repair a complete Markdown wrapper only. Keep literal text and mismatched
+// languages intact and let the usual patch and website validators check the result.
+function unwrapPatch(target:string, replacement:string) {
+  const match = replacement.trim().match(/^```(svg|html|css)[ \t]*\r?\n([\s\S]*?)\r?\n```$/i);
+  if (!match || match[2].includes("```")) return replacement;
+  const language = match[1].toLowerCase();
+  if (target === "css") return language === "css" ? match[2] : replacement;
+  if (target === "html") return language === "html" && /^\s*</.test(match[2]) ? match[2] : replacement;
+  return language === "svg" && /^\s*<svg\b/.test(match[2]) ? match[2] : replacement;
+}
+
 export function applyEdits(previous: Source, edits: unknown) {
   if (!Array.isArray(edits) || !edits.length || edits.length > 24) throw new Error();
   const { html, css, ranges } = editSource(previous);
@@ -78,7 +89,7 @@ export function applyEdits(previous: Source, edits: unknown) {
     } else if (target === "css") {
       start = end = css.length;
     } else throw new Error();
-    const patch = { start, end, replacement };
+    const patch = { start, end, replacement:unwrapPatch(target,replacement) };
     if (svg) {
       const patches = drawings.get(svg) ?? [];
       patches.push(patch);

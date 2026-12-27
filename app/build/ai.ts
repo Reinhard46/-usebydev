@@ -9,6 +9,7 @@ export type BuildInput = {
   platforms?: string[];
   detail?: string;
   history?: { question: string; answer: string }[];
+  originalRequest?: string;
   previous?: { html: string; css: string };
 };
 export type BuildResult = {
@@ -21,7 +22,13 @@ export type BuildResult = {
   remaining: number;
 };
 
-export function recentChat(turns: ChatTurn[]) {
+// Preserve the first brief in long conversations without silently attaching private notes.
+ export function originalRequest(turns: ChatTurn[]) {
+   const current = turns.filter(turn => !("undone" in turn && turn.undone));
+   return current.length > 6 ? current[0].question.slice(0, 1000) : undefined;
+ }
+
+ export function recentChat(turns: ChatTurn[]) {
   return turns.filter(turn => !("undone" in turn && turn.undone)).slice(-6).map(turn => ({
     question: turn.question.slice(0, 1000),
     answer: ("reply" in turn ? turn.reply : turn.brief).slice(0, 1000),

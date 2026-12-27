@@ -117,10 +117,11 @@ function assistantText(result: { output?: unknown }, key: string) {
 }
 
 // Reuse the provider's fixed endpoint and the model selected in Admin.
-export async function buildResponse(value: Credentials, options: object, signal: AbortSignal, progress?: Progress) {
+export async function buildResponse(value: Credentials, options: object, signal: AbortSignal, progress?: Progress, measure?: (usage: unknown) => void) {
   const { result } = await call("openai",value.key,"/responses",{
     ...options, model: value.model, store: false, ...(progress && {stream:true}),
   },undefined,AbortSignal.any([signal, AbortSignal.timeout(100_000)]), progress);
+  measure?.(result.usage);
   if (result.status && result.status !== "completed") {
     if (result.incomplete_details?.reason === "max_output_tokens") {
       throw new BuildProviderProblem("The model reached its output limit. Try building a smaller first version.",502);

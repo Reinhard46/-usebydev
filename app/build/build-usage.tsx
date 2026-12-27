@@ -1,16 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { notifyLowAllowance } from "./workspace-notices";
 import { useProjectStorage } from "./project-scope";
 import type { buildUsage } from "../api/build/limits";
 
 type Usage = ReturnType<typeof buildUsage>;
 
-export function BuildUsage({ busy }: { busy: boolean }) {
+export function BuildUsage({ busy, detailed = false }: { busy: boolean; detailed?: boolean }) {
+   const { userId } = useProjectStorage();
+   if (!userId) return null;
+   return <AccountUsage key={userId} busy={busy} detailed={detailed} />;
+ }
+
+ function AccountUsage({busy, detailed}: {busy:boolean; detailed:boolean}) {
   const { userId } = useProjectStorage();
   const [usage, setUsage] = useState<Usage>();
   const [failed, setFailed] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const refreshUsage = useRef<(() => void) | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     if (!userId) return;
@@ -21,6 +30,7 @@ export function BuildUsage({ busy }: { busy: boolean }) {
       pending?.abort();
       const controller = new AbortController();
       pending = controller;
+      if (detailed) setRefreshing(true);
       window.clearTimeout(timer);
       try {
         const response = await fetch("/api/build", {
@@ -33,13 +43,17 @@ export function BuildUsage({ busy }: { busy: boolean }) {
           !Number.isInteger(data.used) || !Number.isFinite(data.resetsAt)) throw new Error();
         if (controller.signal.aborted) return;
         setUsage(data);
+        if (userId && !data.platformFull) notifyLowAllowance(userId, data.remaining, data.resetsAt);
         setFailed(false);
         timer = window.setTimeout(refresh, Math.max(3000, data.resetsAt - Date.now() + 500));
       } catch {
         if (!controller.signal.aborted) setFailed(true);
+      } finally {
+        if (detailed && !controller.signal.aborted) setRefreshing(false);
       }
     }
     const onFocus = () => void refresh();
+    refreshUsage.current = onFocus;
     void refresh();
     window.addEventListener("focus", onFocus);
     window.addEventListener("build-usage-change", onFocus);
@@ -49,13 +63,29 @@ export function BuildUsage({ busy }: { busy: boolean }) {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("build-usage-change", onFocus);
     };
-  }, [userId, busy]);
+  }, [userId, busy, detailed]);
 
   if (!userId) return null;
   const status = failed ? "Usage unavailable" : !usage ? "Checking usage…" :
     usage.platformFull ? "Shared daily limit reached" : usage.remaining + " of " + usage.limit + " AI requests left today";
-  return <>
-    <button type="button" className="build-balance" aria-label={"AI usage. " + status} title={status}
+  const low = usage && !failed && !usage.platformFull && usage.remaining <= 3;
+  if (detailed) return <section className="appearance-card billing-ai-usage">
+    <div className="billing-heading">
+      <h2>Daily AI requests</h2>
+      <button type="button" className="billing-link" aria-disabled={refreshing}
+        onClick={()=>{ if (!refreshing) refreshUsage.current?.(); }}>
+        {failed ? "Retry" : "Refresh"}
+      </button>
+    </div>
+    <div role="status" aria-busy={refreshing}>
+      <p>{status}</p>
+      {usage && !failed && <p>{usage.used} of {usage.limit} requests used. Resets at {new Date(usage.resetsAt).toLocaleTimeString([], {
+        hour: "2-digit", minute: "2-digit", timeZoneName: "short" })}.</p>}
+    </div>
+    <p>Each AI request counts towards your daily limit, including failed attempts.</p>
+  </section>;
+   return <>
+     <button data-low={!!low} type="button" className="build-balance" aria-label={"AI usage. " + status} title={status}
       aria-haspopup="dialog" onClick={() => {
         dialog.current?.showModal();
         window.dispatchEvent(new Event("build-usage-change"));

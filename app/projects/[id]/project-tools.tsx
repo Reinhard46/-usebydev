@@ -432,7 +432,7 @@ export default function ProjectToolsPanel({ report, previewLoadFailed, preparePu
                   : <button type="button" className="secondary" onClick={onPreview}><Monitor size={15} aria-hidden="true" />Open project preview</button>}
               </div>
             </> },
-            { title: "Domains", content: <ProjectDomain address={customShareUrl || undefined} previewPath={previewPath} onSave={(shareWebsiteUrl) => onUpdate({ shareWebsiteUrl })} /> },
+            { title: "Domains", content: <ProjectDomain destination={localOrigin ? undefined : publication} address={customShareUrl || undefined} previewPath={previewPath} onSave={(shareWebsiteUrl) => onUpdate({ shareWebsiteUrl })} /> },
             { title: "Host elsewhere", content: <>
               <p>Extract the website ZIP and upload its contents to a static hosting provider. Keep index.html at the root.</p>
               {downloadAction}

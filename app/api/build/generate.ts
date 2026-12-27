@@ -29,6 +29,7 @@ export function readInput(value: unknown): BuildInput {
     html: text(input.previous.html, 32000), css: text(input.previous.css, 18000),
   };
   return { mode: input.mode, prompt, history, previous,
+    originalRequest: input.originalRequest ? text(input.originalRequest,1000) : undefined,
     platforms: platforms.map(item => text(item, 32)), detail: text(input.detail ?? "", 32),
     brief: text(input.brief ?? "", 4000) };
 }
@@ -70,7 +71,8 @@ export function options(input: BuildInput) {
     ...fields, html: { type: "string" }, css: { type: "string" },
   };
   return {
-    instructions: "Use real section links with matching IDs and responsive layouts. Avoid placeholder actions and make the limits of mock interactions clear. " +
+    instructions: "Use originalRequest as background only. Later user changes take priority. For targeted edits, keep unrelated sections and all data-ub-local markers on their original elements. Preserve image aspect ratios. For SVG artwork, keep shapes inside a responsive viewBox, label the illustration, and avoid embedded text or external resources. " +
+       "Use real section links with matching IDs and responsive layouts. Avoid placeholder actions and make the limits of mock interactions clear. " +
       (page ? editGuide + " Leave any ub-preserve-photo spans exactly as written and in place. They represent protected customer photos. If asked to replace these photos, explain how to select one and use Edit image." : guide) + (input.mode === "ask"
       ? "\nRead-only question. Answer in message. Use kind reply, leave all other fields empty, never claim to have changed files."
       : input.mode === "plan" ? "\nReturn a plan for approval. No code changes. Describe proposed steps in future tense."

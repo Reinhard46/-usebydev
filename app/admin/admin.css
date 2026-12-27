@@ -230,3 +230,7 @@ body:has(.owner-drawer[open]) { overflow: hidden; }
 }
 
 .owner-keys-link + .owner-keys-link { margin-top: 12px; }
+
+ .owner-build-metrics { padding:16px 18px; border:1px solid var(--line); border-radius:12px; margin-block:16px; }
+ .owner-build-metrics h2 { font-size:1rem; margin:0; }
+ .owner-build-metrics small, .owner-build-metrics p { color:var(--muted); font-size:.875rem; margin:6px 0 0; line-height:1.55; }

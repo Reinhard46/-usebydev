@@ -14,6 +14,8 @@ export default function ImageEditor({files,path,anchor,pending,onClose,onApply,o
   const [alt,setAlt]=useState("");
   const [error,setError]=useState("");
   const [reading,setReading]=useState(true);
+   const [dragging, setDragging] = useState(false);
+   const [invalid, setInvalid] = useState(false);
   const [drawing,setDrawing]=useState(false);
   const [zoom,setZoom]=useState(1);
   const [fit,setFit]=useState(false);
@@ -46,10 +48,10 @@ export default function ImageEditor({files,path,anchor,pending,onClose,onApply,o
         const src=img?.getAttribute("src")??"";
         if(/^data:image\/jpeg;base64,/.test(src)){
           const file=await (await fetch(src)).blob();
-          if(id===request.current)await read(file);
+          if(id===request.current) return read(file);
         }
       }
-      setReading(false);
+      if (request.current === id) setReading(false);
     }
     load().catch(()=>{if(id===request.current){setError("Choose a photo to replace this image.");setReading(false);}});
     return ()=>{request.current++;last.current?.close();};
@@ -63,8 +65,8 @@ export default function ImageEditor({files,path,anchor,pending,onClose,onApply,o
       if(request.current!==id){next.close();return;}
       if(next.width*next.height>36000000){next.close();throw Error();}
       last.current?.close();last.current=next;
-      setImage(next);setZoom(1);setX(50);setY(50);
-    }catch{if(request.current===id)setError("Choose a valid JPG, PNG or WebP under 12 MB and 36 megapixels.");}
+      setInvalid(false);setImage(next);setZoom(1);setX(50);setY(50);
+    }catch{if(request.current===id)setInvalid(true);if(request.current===id)setError("Choose a valid JPG, PNG or WebP under 12 MB and 36 megapixels.");}
     finally {if(request.current===id)setReading(false);}
   }
   useEffect(()=>{
@@ -81,7 +83,7 @@ export default function ImageEditor({files,path,anchor,pending,onClose,onApply,o
   },[image,fit,aspect,x,y,zoom]);
   async function apply(){
     const node=canvas.current;
-    if(!node || reading || pending || !image)return;
+    if(!node || reading || pending || !image || invalid)return;
     if(files!==base.current){setError("The preview changed. Reselect the image to edit it.");return;}
     let src="";
     for(const size of [1080,840,640,480]){
@@ -97,8 +99,31 @@ export default function ImageEditor({files,path,anchor,pending,onClose,onApply,o
   }
   return <WorkspaceDrawer anchor={anchor} extendToBottom title="Edit image" icon={<ImagePlus size={20}/>} subtitle={<p>Replace or crop a photo for this page.</p>} onClose={onClose}
     footer={<div className="ub-actions"><button type="button" className="secondary" disabled={pending} onClick={onClose}>Cancel</button>
-    <button className="secondary ub-primary" type="button" onClick={apply} disabled={!image||reading||pending}>Apply image</button></div>}>
-    <section className="ub-image">
+    <button className="secondary ub-primary" type="button" onClick={apply} disabled={!image||reading||pending||invalid}>Apply image</button></div>}>
+    <section className="ub-image" data-dragging={dragging}
+       onDragOver={event=>{
+         if (!event.dataTransfer.types.includes("Files")) return;
+         event.preventDefault();
+         event.dataTransfer.dropEffect = pending ? "none" : "copy";
+         setDragging(!pending);
+       }}
+       onDragLeave={event=>{
+         if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+       }}
+       onDrop={event=>{
+         event.preventDefault();
+         setDragging(false);
+         if (pending) return;
+         const files = event.dataTransfer.files;
+         if (files.length !== 1) {
+           request.current++;
+           setReading(false);
+           setInvalid(true);
+           setError("Drop one image at a time.");
+           return;
+         }
+         void read(files[0]);
+       }}>
       <div className="ub-crop">
         {image?<canvas ref={canvas} aria-label="Cropped photo"/>:original?<img src={original} alt="Current illustration"/>:<span>{reading?"Loading image…":"Choose a replacement photo"}</span>}
       </div>
@@ -114,7 +139,7 @@ export default function ImageEditor({files,path,anchor,pending,onClose,onApply,o
         <label>Alt text<input type="text" maxLength={180} value={alt} placeholder="Describe this photo" onChange={e=>setAlt(e.target.value)}/></label>
       </fieldset>
       <small>Saved as a compressed JPEG with a white background.</small>
-      <p role="status">{error}</p>
+      <p role="status">{error || (reading ? "Reading image…" : "Drop one image here or choose a file. Your original stays in place until you apply the change.")}</p>
     </section>
   </WorkspaceDrawer>;
 }

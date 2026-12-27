@@ -1,5 +1,6 @@
 "use client";
 
+import { BuildUsage } from "../build/build-usage";
 import Link from "next/link";
 import { Component, createRef, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -267,7 +268,8 @@ export default function BillingSettings({ projects, unreadable, retryProjects, n
         <div><dt>Next payment</dt><dd>{verified ? "None scheduled" : "Unavailable"}</dd></div>
       </dl>
     </section>
-    <WorkspaceUsage projects={projects} locale={region.locale} unreadable={unreadable} retryProjects={retryProjects} />
+    <BuildUsage busy={false} detailed />
+      <WorkspaceUsage projects={projects} locale={region.locale} unreadable={unreadable} retryProjects={retryProjects} />
     <section className="appearance-card" aria-labelledby="billing-payments-title">
       <h2 id="billing-payments-title">Payment method &amp; invoices</h2>
       <dl className="billing-rows">

@@ -63,3 +63,9 @@
 
 .project-preview-error button { pointer-events: auto; margin-inline-start: 4px; }
 .project-tool-panel .publish-access { min-height: 3em; }
+
+ .ub-image[data-dragging=true] .ub-crop { outline: 2px dashed #639af6; outline-offset: -5px; }
+ .ub-image > [role=status] { min-block-size: 3em; }
+
+ .domain-forwarding input { display:block; width:100%; min-width:0; padding:.5rem; margin:.4rem 0; font:inherit; border:1px solid var(--line); border-radius:7px; color:inherit; background:transparent; }
+ .domain-forwarding [role=status] { min-height:1.5em; }

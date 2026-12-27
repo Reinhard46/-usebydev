@@ -36,7 +36,16 @@ export function SaveStatus({storageKey:key,account,id,warning,onClick}:Props) {
 export function BackupChoice({storageKey:key}:{storageKey:string}){
   const [enabled,setEnabled]=useState(()=>{try{return localStorage.getItem(option(key))==="yes";}catch{return false;}});
   const [notice,setNotice]=useState("");
-  function change(value:boolean){
+  useEffect(() => {
+     function refresh(event: StorageEvent) {
+       if (event.key !== option(key) && event.key !== null) return;
+       try { setEnabled(localStorage.getItem(option(key)) === "yes"); setNotice(""); }
+       catch { setNotice("Allow browser storage to manage backups."); }
+     }
+     window.addEventListener("storage", refresh);
+     return () => window.removeEventListener("storage", refresh);
+   }, [key]);
+   function change(value:boolean){
     try {
       localStorage.setItem(option(key),value?"yes":"no");
       setEnabled(value);

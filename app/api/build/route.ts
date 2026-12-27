@@ -1,3 +1,4 @@
+import { recordBuild, tokenCounts } from "./metrics";
 import { streamBuild, type Progress } from "./progress";
 import { accountConfig } from "../../auth/config";
 import { usebydevAuth, workspaceDatabase } from "../../auth/server";
@@ -45,16 +46,29 @@ export async function POST(request: Request) {
       throw error;
     }
     if (request.signal.aborted) return json({ error: "Request cancelled." },499);
-    const remaining = takeBuild(db,user.id);
+    const started = Date.now();
+     const remaining = takeBuild(db,user.id,started);
+     let usage: ReturnType<typeof tokenCounts>;
     if (remaining === null) return json({ error: "Daily Build limit reached. Try again after midnight UTC." },429);
     async function run(progress?: Progress, cancel?: AbortSignal) {
+       let status = 503;
+       try {
+         const result = await generate(progress, cancel);
+         status = result.status;
+         return result;
+       } finally {
+         // Observability must never turn a finished build into a failed edit.
+         try { recordBuild(db!, started, status, value!.model!, usage); } catch { /* unavailable */ }
+       }
+     }
+     async function generate(progress?: Progress, cancel?: AbortSignal) {
       progress?.("accepted");
       const lifetime = cancel ? AbortSignal.any([request.signal, cancel]) : request.signal;
       let result;
       try {
         const editing = input.mode === "project" && input.previous;
         const signal = editing ? AbortSignal.any([lifetime, AbortSignal.timeout(45_000)]) : lifetime;
-        result = await buildResponse(value!, options(input), signal, progress);
+        result = await buildResponse(value!, options(input), signal, progress, raw => { usage = tokenCounts(raw); });
         progress?.("checking");
       } catch (error) {
         if (error instanceof BuildProviderProblem) return json({ error: error.message },error.status);

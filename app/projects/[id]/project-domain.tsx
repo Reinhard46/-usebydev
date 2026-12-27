@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ExternalLink } from "lucide-react";
 import { publicWebsiteAddress } from "./project-share";
@@ -6,11 +6,14 @@ import { publicWebsiteAddress } from "./project-share";
 type Props = {
   address?: string;
   previewPath: string;
+  destination?: string;
   onSave: (address: string) => boolean;
 };
 
-export default function ProjectDomain({ address, previewPath, onSave }: Props) {
-  const [draft, setDraft] = useState(address ?? "");
+export default function ProjectDomain({ address, previewPath, onSave, destination }: Props) {
+  const [copied,setCopied] = useState<{target:string; message:string}>();
+   const copy = useRef(0);
+   const [draft, setDraft] = useState(address ?? "");
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
 
@@ -35,7 +38,24 @@ export default function ProjectDomain({ address, previewPath, onSave }: Props) {
       <p>Publish first and copy the public link. At your domain provider, set up HTTPS forwarding to that link.
         Open the domain in a private window and check the page before saving it here.</p>
       <p>Each changed snapshot gets a new link. Update forwarding after publishing a new version.</p>
-    </details>
+    {destination ? <div className="domain-forwarding" key={destination}>
+         <label>Forward your domain to this published page
+           <input readOnly value={new URL(destination, window.location.origin).href}
+             onFocus={event=>event.currentTarget.select()} />
+         </label>
+         <button className="secondary" type="button" onClick={async () => {
+           const id = ++copy.current;
+           try {
+             await navigator.clipboard.writeText(new URL(destination,window.location.origin).href);
+             if (copy.current === id) setCopied({target:destination, message:"Published link copied."});
+           } catch {
+             if (copy.current === id) setCopied({target:destination, message:"Select the published link and copy it manually."});
+           }
+         }}>Copy published link</button>
+         <p role="status">{copied?.target === destination ? copied.message : ""}</p>
+         <p>After publishing a new version, update the forwarding link with your domain provider. Open your domain in a private tab to check it.</p>
+       </div> : <p>Publish a version first to get a forwarding link.</p>}
+     </details>
     <form className="project-panel-link" onSubmit={saveAddress}>
       <label htmlFor="project-hosting-address">Public website address</label>
       <input id="project-hosting-address" type="text" inputMode="url" autoComplete="url" required placeholder="https://example.com" value={draft}

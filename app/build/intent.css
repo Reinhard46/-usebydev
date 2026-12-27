@@ -65,3 +65,6 @@
   .intent-bar button:not(.build-balance) { padding-inline: 5px; }
   .intent-bar button svg { display: none; }
 }
+
+ .intent-bar .build-balance[data-low=true] { color: #e9a74c; text-decoration: underline; text-underline-offset: 3px; }
+ @media (prefers-color-scheme: light) { .intent-bar .build-balance[data-low=true] { color: #995511; } }

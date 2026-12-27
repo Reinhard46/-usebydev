@@ -1,5 +1,6 @@
 "use client";
 
+import { originalRequest } from "../../build/ai";
 import { EditReview, PreviewChecks } from "./edit-review";
 import type { PreviewReport } from "../website-frame";
 import { IntentControl, type Intent } from "../../build/intent";
@@ -608,6 +609,7 @@ export default function ProjectPage() {
       mode: custom && mode === "project" ? "plan" : mode==="build" && previous ? "project" : mode,
       prompt: question.slice(0,4000), brief: plan.brief.slice(0,4000),
       history: recentChat(current.workspace.turns),
+      originalRequest: originalRequest(current.workspace.turns),
       platforms: current.targets ?? [current.target], detail: current.planMode, previous,
     }, async (result, valid, timing) => {
       if(result.files && protectedPage){
@@ -1049,14 +1051,19 @@ export default function ProjectPage() {
         setTemplateDraft({ files: updated, section: change.id });
         return true;
       }
-      const photo = change.kind === "image";
-      const auto = photo && await generatedSource(before,latest.workspace.generatedVersion);
-      const nextVersion = auto ? await websiteVersion(updated) : undefined;
+      const auto = await generatedSource(before, latest.workspace.generatedVersion);
+       const candidate = auto && updated.length === 2 && "text" in updated[0] && "text" in updated[1]
+         ? protectPhotos({ html: updated[0].text, css: updated[1].text }) : undefined;
+       const nextVersion = candidate ? await websiteVersion(updated) : undefined;
       const fresh = currentProject();
-      if(request.signal.aborted || !sameWebsiteFiles(fresh.websiteCode,before)) return false;
+      if (request.signal.aborted || !sameWebsiteFiles(fresh.websiteCode,before) ||
+          fresh.workspace.generatedVersion !== latest.workspace.generatedVersion) return false;
       const updatedProject = { ...fresh, websiteCode: updated,
         workspace:nextVersion ? {...fresh.workspace,generatedVersion:nextVersion} : fresh.workspace,
-        checkpoints:photo ? [createCheckpoint(fresh,"manual"),...(fresh.checkpoints ?? [])] : fresh.checkpoints };
+        // One restore point per run of visual changes. Keep per-edit undo separate.
+      checkpoints: before && !sameWebsiteFiles(before, selectionUndo?.after) &&
+        !sameWebsiteFiles(before, fresh.checkpoints?.[0]?.websiteCode ?? undefined)
+        ? [createCheckpoint(fresh,"manual"),...(fresh.checkpoints ?? [])] : fresh.checkpoints };
       const saved = updateProject(updatedProject);
       setSelectionUndo({ before, after: updated, scroll, version:fresh.workspace.generatedVersion });
       if (edit?.next && !duplicate) selectAfterEdit(edit.next, updated);
@@ -1311,8 +1318,15 @@ export default function ProjectPage() {
 
   function restoreCheckpoint(id: string) {
     if(builder.pending || initial.running || selectionPending || codeDirty || textEditor) return "Finish your current edit before restoring.";
-    setSavedView(undefined);
+    if (storageWarning) return "Save your current changes before restoring a version.";
     const current = currentProject();
+    const savedProject = loadProjects().projects.find(item => item.id === current.id);
+    if (!savedProject || savedProject.trashed || !sameWebsiteFiles(project.websiteCode, current.websiteCode) ||
+        JSON.stringify(workspace) !== JSON.stringify(current.workspace) || project.prompt !== current.prompt ||
+        project.target !== current.target) {
+      return "The project changed in another tab. Reload it before restoring a version.";
+    }
+    setSavedView(undefined);
     const point = current.checkpoints?.find((entry) => entry.id === id);
     if (!point) {
       setProject(current);

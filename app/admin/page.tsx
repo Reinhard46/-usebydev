@@ -1,3 +1,5 @@
+import { TestBilling } from "./test-billing";
+import { buildMetrics } from "../api/build/metrics";
 import Link from "next/link";
 import { ArrowRight, FolderOpen, Rocket, KeyRound, MonitorSmartphone, Users } from "lucide-react";
 import { requireOwner } from "./access";
@@ -8,7 +10,7 @@ export const metadata = { title: "Overview · UseByDev Admin", robots: { index: 
 export const dynamic = "force-dynamic";
 
 export default async function AdminOverview() {
-  const { database } = await requireOwner(overviewPath);
+  const { database, account } = await requireOwner(overviewPath);
   // Only aggregate counts. Do not read any account details or decrypt provider keys.
   const counts = database.prepare(`
     SELECT
@@ -16,6 +18,7 @@ export default async function AdminOverview() {
       (SELECT count(*) FROM session WHERE julianday(expiresAt) > julianday('now')) AS active,
       (SELECT count(*) FROM provider_connection WHERE sealed IS NOT NULL) AS configured
   `).get()!;
+  const metrics = buildMetrics(database);
   const stats = [
     { label: "Verified users", value: counts.verified, icon: Users },
     { label: "Active sessions", value: counts.active, icon: MonitorSmartphone },
@@ -30,6 +33,16 @@ export default async function AdminOverview() {
           <dd>{Number(value).toLocaleString("en-GB")}</dd>
         </div>)}
       </dl>
+       <section aria-label="AI Build usage" className="owner-build-metrics">
+         <h2>AI Build today <small>UTC</small></h2>
+         {metrics ? <>
+           <p>{metrics.finished.toLocaleString()} requests finished · {metrics.errors.toLocaleString()} failed
+             {metrics.measured > 0 && <> · {metrics.tokens.toLocaleString()} tokens across {metrics.measured} measured requests</>}</p>
+           <p>{metrics.estimate === null ? "Cost unavailable for one or more requests. Check usage and model rates."
+             : "Estimated API cost " + new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 6 }).format(metrics.estimate)}</p>
+         </> : <p>No Build requests recorded today.</p>}
+       </section>
+      {process.env.USEBYDEV_STRIPE_TEST_PRICE && <TestBilling account={account} />}
       <Link href={projectsPath} prefetch={false} className="owner-keys-link">
         <FolderOpen size={20} aria-hidden />
         <span><strong>Projects</strong><span>Search projects and check deployment status.</span></span>

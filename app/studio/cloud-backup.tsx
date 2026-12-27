@@ -46,6 +46,7 @@ export function backupNow(account: string, key: string, signal?: AbortSignal) {
       if (signal && saved && await checksum(data) === saved.digest) continue;
       try {
         const result = await call<BackupInfo>(account,"backup",{data,version:saved?.version || 0},signal);
+        signal?.throwIfAborted();
         localStorage.setItem(mark, JSON.stringify(result));
       } catch(error) {
         if (!(error instanceof Issue) || ![400,409,413].includes(error.status)) throw error;
@@ -71,7 +72,7 @@ export async function restoreBackup(store: ProjectStore, info: BackupInfo) {
       return "This version is already on this device.";
     const id = existing ? "copy-"+info.digest : info.id;
     if (projects.some(item=>item.id===id)) return "A copy of this version is already on this device.";
-    const project = existing ? { ...data.project, id, name:data.project.name+" (restored)", publishedSite:undefined, shareWebsiteUrl:undefined } : data.project;
+    const project = existing ? { ...data.project, id, name:data.project.name+" (restored)", publishedSite:undefined, shareWebsiteUrl:undefined, repository:undefined } : data.project;
     const draftKey=draftFor(key,id);
     const before=localStorage.getItem(draftKey);
     if (before && before!==data.draft) throw new Issue("An unsaved draft already exists for this project.");
@@ -93,32 +94,61 @@ export default function CloudBackup({account,storageKey}:{account:string;storage
     let timer=0;
     const notify=(text:string)=>window.dispatchEvent(new CustomEvent("usebydev:backup-status",{detail:{account,text}}));
     let retry = 0;
-    function schedule(delay: Event | number = 1200){
-      clearTimeout(timer);
-      timer=window.setTimeout(async ()=>{
-        try {
-          if (localStorage.getItem(option(storageKey))!=="yes") return;
-          if(!navigator.onLine) { notify("Offline. Changes stay on this device until you reconnect.");return; }
-          const count=await backupNow(account,storageKey,lifetime.signal);
-          retry=0;
-          if(!lifetime.signal.aborted && count!==undefined && localStorage.getItem(option(storageKey))==="yes") {
-            notify("Automatic backup is up to date on this device.");
-            window.dispatchEvent(new CustomEvent("usebydev:backup-complete",{detail:account}));
-          }
-        } catch(error) {
-          if(lifetime.signal.aborted)return;
-          if(!(error instanceof Issue) || error.status===429 || error.status>=500){
-            notify("Backup pending. Your changes are on this device. Retrying automatically.");
-            schedule(Math.min(60000,5000*2**Math.min(4,retry++)));
-          }else notify(failure(error));
-        }
-      },typeof delay==="number"?delay:1200);
+     let version = 0;
+     let running = false;
+     let current: AbortController | undefined;
+     function schedule(delay: Event | number = 1200) {
+       const id = ++version;
+       clearTimeout(timer);
+       if (running) {
+         // A slow upload should finish before the newest snapshot is queued.
+         try { if (localStorage.getItem(option(storageKey)) !== "yes") current?.abort(); }
+         catch { current?.abort(); }
+         return;
+       }
+       timer = window.setTimeout(async () => {
+         if (lifetime.signal.aborted || id !== version) return;
+         const request = new AbortController();
+         current = request;
+         running = true;
+         let retryIn: number | undefined;
+         try {
+           if (localStorage.getItem(option(storageKey)) !== "yes") return;
+           if (!navigator.onLine) { notify("Offline. Backup will resume when you reconnect."); return; }
+           const count = await backupNow(account, storageKey, request.signal);
+           retry = 0;
+           if (!request.signal.aborted && version === id && count !== undefined &&
+               localStorage.getItem(option(storageKey)) === "yes") {
+             notify("");
+             window.dispatchEvent(new CustomEvent("usebydev:backup-complete", { detail: account }));
+           }
+         } catch (error) {
+           if (request.signal.aborted || version !== id) return;
+           if (!(error instanceof Issue) || error.status === 429 || error.status >= 500) {
+             notify("Backup delayed. Your device will retry automatically.");
+             retryIn = Math.min(60000, 5000 * 2 ** Math.min(4, retry++));
+           } else notify(failure(error));
+         } finally {
+           running = false;
+           current = undefined;
+           if (!lifetime.signal.aborted) {
+             if (id !== version) schedule(300);
+             else if (retryIn !== undefined) schedule(retryIn);
+           }
+         }
+       }, typeof delay === "number" ? delay : 1200);
     }
-    schedule();
-    const events=["online","focus","usebydev:backup-request"];
+    function otherTab(event: StorageEvent) {
+       if (event.key === option(storageKey) || event.key === storageKey || event.key === null) schedule(300);
+     }
+     window.addEventListener("storage", otherTab);
+     schedule();
+     const events=["online","focus","usebydev:backup-request"];
     for(const event of events) window.addEventListener(event,schedule);
     return ()=>{
       lifetime.abort();
+       current?.abort();
+       window.removeEventListener("storage", otherTab);
       clearTimeout(timer);
       for(const event of events) window.removeEventListener(event,schedule);
     };
