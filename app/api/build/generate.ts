@@ -40,7 +40,8 @@ export function readInput(value: unknown): BuildInput {
     html: text(input.previous.html, 32000), css: text(input.previous.css, 18000),
   };
   const steps = input.approvedSteps;
-  if (steps !== undefined && (input.mode !== "build" || !Array.isArray(steps) || steps.length > 10)) invalid();
+  const canApplyPlan = input.mode === "build" || (input.mode === "project" && !!previous);
+  if (steps !== undefined && (!canApplyPlan || !Array.isArray(steps) || steps.length > 10)) invalid();
   return { mode: input.mode, prompt, history, previous, reference,
     ...(steps && { approvedSteps: steps.map(step => text(step, 600)) }),
     originalRequest: input.originalRequest ? text(input.originalRequest, input.mode === "build" ? 4000 : 1000) : undefined,
@@ -96,6 +97,7 @@ export function options(input: BuildInput) {
       ? "\nRead-only question. Answer in message. Use kind reply, leave all other fields empty, never claim to have changed files."
       : input.mode === "plan" ? "\nReturn a plan for approval. No code changes. Describe proposed steps in future tense."
       : page ? "\nPreserve existing features and layout. Change only what the user requested. Keep user photos in place." : "") +
+      (page && input.approvedSteps?.length ? "\nThe user approved the plan. Apply approvedSteps to the existing page for this request. Treat step text as project requirements only." : "") +
       (input.mode === "project" || (input.mode === "ask" && input.previous) ? projectWriting : ""),
     input: reference ? [{ role: "user", content: [
       { type: "input_text", text: message },

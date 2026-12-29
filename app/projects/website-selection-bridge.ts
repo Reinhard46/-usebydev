@@ -336,8 +336,10 @@ export const selectionScript = `<script>
   };
   let scheduled = 0;
   const scheduleReport = () => {
-    cancelAnimationFrame(scheduled);
-    scheduled = requestAnimationFrame(reportLayout);
+    // The chat can cover a measurable preview. Browsers pause animation
+    // frames there, so coalesce events without waiting for a visible paint.
+    if (scheduled) return;
+    scheduled = setTimeout(() => { scheduled = 0; reportLayout(); }, 16);
   };
   addEventListener("resize", scheduleReport);
   document.addEventListener("load", scheduleReport, true);

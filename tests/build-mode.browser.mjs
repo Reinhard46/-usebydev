@@ -48,7 +48,10 @@ try {
         kind: mode === "ask" ? "reply" : mode === "plan" ? "plan" : "site",
         message: mode === "ask" ? "Use a simple menu." : "A simple store with a menu.",
         brief: "A simple store", title: "Test shop", steps: ["Add a menu"], remaining: --remaining,
-        files: mode === "build" ? [{path:"index.html",text:"<!doctype html><html><body><h1>Test shop</h1></body></html>"}] : undefined,
+        files: ["build", "project"].includes(mode) ? [
+          {path: "index.html", text: "<!doctype html><html><body><h1>" + (mode === "build" ? "Test shop" : "Updated shop") + "</h1></body></html>"},
+          {path: "styles.css", text: mode === "build" ? "h1 {color:black}" : "h1 {color:blue}"},
+        ] : undefined,
       };
       return route.fulfill({ json }).catch(() => {});
     }
@@ -214,8 +217,8 @@ try {
   await page.frameLocator('iframe[title="Website preview"][data-inactive="false"]').getByText("Test shop").waitFor();
   if (mobile) await page.getByRole("button", {name: "Workspace", exact: true}).click();
   step = "project editor";
-  const editor = page.locator(".project-editor-composer .intent-bar");
-  await editor.waitFor();
+  const editor = page.locator(".project-editor-composer");
+  await editor.getByRole("combobox", {name: "Chat mode"}).waitFor();
   await editor.locator(".build-balance").waitFor();
   assert.deepEqual(requests, ["ask", "ask", "plan", "plan", "build"]);
   step = "fresh brief and starter prompts";
@@ -291,6 +294,81 @@ try {
   assert.equal(built.prompt, change);
   assert.equal(built.reference, undefined);
   assert.equal(built.history[0].question, idea);
+  step = "editor tools";
+  if (mobile) await page.getByRole("button", {name:"Workspace", exact:true}).click();
+  const text = editor.locator("#project-message");
+  const btn = name => editor.getByRole("button",{name,exact:true});
+  const more = btn("More tools");
+  const thread = page.locator(".demo-chat-thread");
+  const mode = editor.getByRole("combobox");
+  const choose = async label => {
+    await mode.click();
+    await editor.getByRole("option", {name:label, exact:true}).click();
+    assert.equal((await mode.innerText()).trim(),label);
+  };
+  const submit = btn("Send project message");
+  await text.waitFor();
+  if (mobile) {
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({width, height:844});
+      const [left, right] = await editor.locator(".composer-tools").evaluateAll(
+        groups => groups.map(group => group.getBoundingClientRect().toJSON())
+      );
+      assert(left.right <= right.left + 1 && right.right <= width);
+      assert(Math.abs(left.y + left.height / 2 - right.y - right.height / 2) < 2);
+    }
+  }
+  await more.click();
+  await editor.getByRole("button", {name:/My tasks/}).click();
+  await editor.locator(".project-todo[open] summary").waitFor();
+  await page.keyboard.press("Escape");
+  assert(await more.evaluate(b => b === document.activeElement));
+  await editor.locator(".build-balance").click();
+  await editor.getByRole("dialog", {name:"AI usage"}).waitFor();
+  await page.keyboard.press("Escape");
+
+  step = "editor plan and build";
+  await choose("Plan");
+  delay = 900;
+  await text.fill("Please plan the store navigation.");
+  await submit.click();
+  if (!mobile) await btn("Stop generating").hover();
+  const editPlan = thread.getByRole("button", {name:"Edit plan"});
+  await editPlan.waitFor();
+  assert.equal(await page.locator(".workspace-control-tooltip:visible").filter({hasText:"Stop generating"}).count(), 0);
+  await editPlan.click();
+  assert((await text.inputValue()).includes("Add a menu"));
+  await text.fill("");
+  delay = 750;
+  await thread.getByRole("button", {name:"Build this plan"}).click();
+  await thread.locator(".project-progress").waitFor();
+  assert(await btn("Stop generating").isVisible());
+  const review = thread.locator(".edit-review");
+  await review.waitFor();
+  assert.equal(payloads.at(-1).mode, "project");
+  assert.deepEqual(payloads.at(-1).approvedSteps, ["Add a menu"]);
+  assert.equal((await mode.innerText()).trim(), "Build");
+
+  step = "editor undo";
+  await review.getByRole("button", {name:"View changes"}).click();
+  await review.getByText(/Updated shop/).first().waitFor();
+  await review.getByRole("button",{name:"Undo last edit"}).click();
+  await thread.getByText(/Edit undone/).waitFor();
+
+  step = "editor retry";
+  assert.equal((await mode.innerText()).trim(),"Build");
+  fail = true;
+  await text.fill("Update the product photo.");
+  await submit.click();
+  await thread.locator(".project-progress").waitFor();
+  await text.fill("Keep this for later.");
+  const failure = thread.locator(".project-request-failure");
+  await failure.waitFor();
+  fail = false;
+  await failure.getByRole("button",{name:"Retry"}).click();
+  await review.waitFor();
+  assert.equal(await text.inputValue(),"Keep this for later.");
+  assert.equal(payloads.at(-1).prompt,"Update the product photo.");
   await openBuild();
   assert.deepEqual(errors, []);
   console.log("pass");

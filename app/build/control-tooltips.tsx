@@ -14,6 +14,8 @@ export default function ControlTooltips() {
     let target: HTMLElement;
     let title: string;
     let timeout: number;
+    // A button can change action in place, for example when Stop becomes Send.
+    const labelObserver = new MutationObserver(dismiss);
 
     function find(eventTarget: EventTarget) {
       if (!(eventTarget instanceof Element) || eventTarget.closest("[data-tooltip-disabled]")) return;
@@ -21,6 +23,7 @@ export default function ControlTooltips() {
     }
 
     function dismiss() {
+      labelObserver.disconnect();
       window.clearTimeout(timeout);
       if (title && target?.getAttribute("title") === "") target.setAttribute("title", title);
       target = undefined;
@@ -38,6 +41,7 @@ export default function ControlTooltips() {
       target = control;
       title = control.title;
       if (title) control.title = "";
+      labelObserver.observe(control, { attributeFilter: ["aria-label", "data-tooltip", "title"] });
       const namedControl = { control, label: label.length > 112 ? `${label.slice(0, 109)}…` : label };
       if (delay) timeout = window.setTimeout(() => setActive(namedControl), delay);
       else setActive(namedControl);
@@ -86,6 +90,7 @@ export default function ControlTooltips() {
       document.removeEventListener("keydown", keydown);
       window.removeEventListener("resize", dismiss);
       window.removeEventListener("scroll", scroll, true);
+      labelObserver.disconnect();
       window.clearTimeout(timeout);
       if (title && target?.getAttribute("title") === "") target.setAttribute("title", title);
     };

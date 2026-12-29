@@ -33,6 +33,7 @@ type Props = {
   onCancelText: () => void;
   onCopy: () => void;
   onTodo: () => void;
+  onChat?: () => void;
 };
 
 function SelectionReveal({ open, children, detail }: { open: boolean; children: ReactNode; detail?: boolean }) {
@@ -42,7 +43,7 @@ function SelectionReveal({ open, children, detail }: { open: boolean; children: 
 }
 
 export default function PreviewSelectionBar({ active, selected, hovered, templatesHost, onTemplatesOpen, templatePreviewing, onTemplatePreview, onTemplatesChat, notice, pending, codeDirty, editing, ready, onChange, onEdit, onImage, onSelectParent, onGoToSection,
-  onTextControl, onCancelText, onCopy, onTodo }: Props) {
+  onTextControl, onCancelText, onCopy, onTodo, onChat }: Props) {
   const addInput = useRef<HTMLInputElement>(null);
   const linkInput = useRef<HTMLInputElement>(null);
   const panelTrigger = useRef<HTMLButtonElement>(null);
@@ -143,6 +144,8 @@ export default function PreviewSelectionBar({ active, selected, hovered, templat
           </button>
         </div>
         <div className="project-selection-actions" role="group" aria-label="Element actions">
+          {onChat && <button type="button" className="secondary project-selection-edit-tool" disabled={panelBlocked}
+            aria-label="Add selected element to chat" onClick={onChat}><WandSparkles size={14} aria-hidden /><span>Ask AI</span></button>}
           {jump && !selected.booking && <button type="button" className="secondary project-selection-edit-tool" aria-label="Go to section" disabled={panelBlocked} onClick={() => onGoToSection(jump)}>
             <ArrowDownRight size={14} aria-hidden="true" /><span>Go to section</span>
           </button>}

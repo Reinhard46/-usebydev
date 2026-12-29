@@ -317,3 +317,18 @@ test("first builds include the entire approved plan and the last edit within ind
   }
   assert.throws(() => readInput({ ...input, mode: "ask" }));
 });
+
+test("approved steps reach targeted edits only with an existing preview, within the same plan limits", () => {
+  const input = {
+    mode: "project", prompt: "Update the gallery", history: [], approvedSteps: ["Add a selector", "Switch photos"],
+    previous: { html: "<body><h1>Gallery</h1></body>", css: "" },
+  };
+  const request = options(readInput(input));
+  assert.deepEqual(JSON.parse(request.input).approvedSteps, input.approvedSteps);
+  assert.match(request.instructions, /Apply approvedSteps/);
+  assert.throws(() => readInput({ ...input, previous: undefined }));
+  for (const mode of ["ask", "plan", "chat"]) assert.throws(() => readInput({ ...input, mode }));
+  for (const approvedSteps of [Array(11).fill("x"), ["x".repeat(601)]]) {
+    assert.throws(() => readInput({ ...input, approvedSteps }));
+  }
+});

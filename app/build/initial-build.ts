@@ -104,6 +104,7 @@ export function startInitialBuild(store: ProjectStore, project: WorkspaceProject
     const intro = plan.sections[0];
     const originalReply = intro?.title === "First version" ? intro.items[0] : undefined;
     const built = { ...buildPlan(result, plan.question, plan), buildMs: elapsed(job),
+      changedFiles: result.files.map(file => file.path),
       originalReply: originalReply !== result.message ? originalReply : undefined };
     const messages = latest.workspace.turns;
     const index = messages.findLastIndex(turn => "sections" in turn && turn.question === plan.question && turn.brief === plan.brief);

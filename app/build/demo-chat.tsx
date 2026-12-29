@@ -1,9 +1,9 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, Check, ChevronDown, Copy, Eye, ListChecks, LoaderCircle, MessageSquarePlus, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, ChevronDown, Copy, Eye, Hammer, Pencil, TriangleAlert, ListChecks, LoaderCircle, MessageSquarePlus, RotateCcw, Sparkles } from "lucide-react";
 import { WorkSteps, Brand, ChatText, ChatWork, SavedDuration, type ConversationWork } from "./chat-work";
-import { DraftMessage, useDraftReader, type DraftActions } from "./draft-message";
+import { DraftMessage, CopyAction, useDraftReader, type DraftActions } from "./draft-message";
 import { findBriefQuestions, getBriefType } from "./brief-checklist";
 import { deploymentTargets, isDeploymentTarget } from "../settings/deployment/preferences";
 import type { DeploymentTarget } from "../settings/deployment/preferences";
@@ -16,6 +16,7 @@ import type { ProjectIssue } from "./project-smart-assistant";
 
 type PlanSection = { title: string; items: string[]; ordered?: boolean };
 export type DemoTurn = {
+  changedFiles?: string[];
   originalReply?: string;
   buildMs?: number;
   question: string;
@@ -188,14 +189,18 @@ function ConversationPlan({ turn, showChecks, reveal, project }: { turn: DemoTur
     <details className="talk-details" open={turn.buildMs === undefined}>
       <summary>{turn.buildMs === undefined ? "Build order" : "View changes"}</summary>
       <ol>{order.items.map((step,i) => <li key={i}>{step}</li>)}</ol>
+      {turn.buildMs !== undefined && Array.isArray(turn.changedFiles) && turn.changedFiles.length > 0 &&
+        <p className="ub-changes">Created {turn.changedFiles.filter(name => typeof name === "string").join(", ")}</p>}
     </details>
   </>;
 }
 
-export default function DemoChat({ review, turns, activity, awaiting, retry, pausedReason, canCreate, onImprove, onApply, onBuild, onFollowUp, onIssueAnswer, readingTurn, assistantDraft, previewReview, onShowPreview, draft, inProject, autoScroll = true, showChecks = true, showTimestamps = false }: {
+export default function DemoChat({ review, onEditPlan, failedRequest, turns, activity, awaiting, retry, pausedReason, canCreate, onImprove, onApply, onBuild, onFollowUp, onIssueAnswer, readingTurn, assistantDraft, previewReview, onShowPreview, draft, inProject, autoScroll = true, showChecks = true, showTimestamps = false }: {
   turns: ChatTurn[];
   activity?: ConversationWork;
   retry?: () => void;
+  failedRequest?: { reason: string; prompt: string; retained: boolean; retry: () => void; edit: () => void };
+  onEditPlan?: (text: string) => void;
   pausedReason?: string;
   awaiting?: boolean;
   canCreate: boolean;
@@ -239,6 +244,13 @@ export default function DemoChat({ review, turns, activity, awaiting, retry, pau
   const pendingQuestion = activity && (activity.mode !== "build") ? activity.prompt : undefined;
   const lastSite = turns.findLast(turn => turn.buildMs !== undefined || (!isPlanTurn(turn) && turn.generatedSite));
   const followNew = useRef(true);
+  useLayoutEffect(() => {
+    const log = thread.current;
+    if (!log) return;
+    const stopFollowing = () => { followNew.current = false; };
+    log.addEventListener("chat-search-jump", stopFollowing);
+    return () => log.removeEventListener("chat-search-jump", stopFollowing);
+  }, [!!latest]);
   const prior = useRef<{ busy: boolean; last?: ChatTurn }>({ busy: false });
   const waiting = draft?.replyStage === "waiting";
   const turnTime = showTimestamps ? workspaceDateFormatter({ hour: draft ? "2-digit" : "numeric", minute: "2-digit" }) : undefined;
@@ -270,20 +282,32 @@ export default function DemoChat({ review, turns, activity, awaiting, retry, pau
       observer.disconnect();
       log.removeEventListener("scroll", onScroll);
     };
-  }, [autoScroll, !!activity, latest, waiting]);
-  const planActions = latestPlan && (!inProject || (!activity && latest === latestPlan)) && (!awaiting || !activity || activity.elapsedMs !== undefined) && !(waiting && latest === latestPlan) && (<>
-    <div className="demo-chat-actions">
-      <button type="button" className="secondary" disabled={!inProject && !canCreate} onClick={() => { setCopyStatus(""); onImprove(latestPlan); }}><RotateCcw size={15} aria-hidden="true" />Improve again</button>
+  }, [autoScroll, !!activity, !!failedRequest, !!retry, latest, waiting]);
+  const running = activity && activity.elapsedMs === undefined;
+  const planActions = latestPlan && (!inProject || (!running && !retry && !failedRequest && (latest === latestPlan || awaiting))) && (!awaiting || !activity || activity.elapsedMs !== undefined) && !(waiting && latest === latestPlan) && (<>
+    {inProject ? <div className="project-chat-actions">
+      <button type="button" disabled={!canCreate} onClick={() => onBuild(latestPlan)}>
+        <Hammer size={15} aria-hidden="true" />Build this plan
+      </button>
+      <button type="button" disabled={!canCreate} onClick={() => {
+        const text = formatPlan(latestPlan);
+        (onEditPlan ?? onApply)(text.length <= 4000 ? text : latestPlan.brief);
+      }}><Pencil size={14} aria-hidden="true" />Edit plan</button>
+    </div> : <div className="demo-chat-actions">
+      <button type="button" className="secondary" disabled={!canCreate} onClick={() => { setCopyStatus(""); onImprove(latestPlan); }}><RotateCcw size={15} aria-hidden="true" />Improve again</button>
       <button type="button" className="secondary" onClick={() => onApply(formatPlan(latestPlan))}><Check size={15} aria-hidden="true" />Use in input</button>
-      <button type="button" className="secondary demo-chat-primary" disabled={!canCreate} title={inProject ? "Apply this plan to the project preview" : "Open the project workspace with this plan"} onClick={() => onBuild(latestPlan)}><ArrowUp size={16} aria-hidden="true" />Build with this</button>
-    </div>
+      <button type="button" className="secondary demo-chat-primary" disabled={!canCreate} title="Open the project workspace with this plan" onClick={() => onBuild(latestPlan)}><ArrowUp size={16} aria-hidden="true" />Build with this</button>
+    </div>}
     {inProject && <div className="demo-chat-utilities">
+      <button type="button" disabled={!canCreate} onClick={() => { setCopyStatus(""); onImprove(latestPlan); }}>
+        <RotateCcw size={14} aria-hidden="true" />Improve again
+      </button>
       <button type="button" onClick={async () => {
         try {
           await navigator.clipboard.writeText(formatPlan(latestPlan));
           setCopyStatus("Plan copied.");
         } catch {
-          setCopyStatus("Copy is unavailable. Use in input to select the plan.");
+          setCopyStatus("Copy is unavailable. Choose Edit plan to select the text.");
         }
       }}><Copy size={14} aria-hidden="true" />Copy</button>
       <button type="button" onClick={onFollowUp}><MessageSquarePlus size={14} aria-hidden="true" />Follow up</button>
@@ -293,7 +317,7 @@ export default function DemoChat({ review, turns, activity, awaiting, retry, pau
   return (
     <section id="demo-chat" className={draft ? "demo-chat build-draft" : "demo-chat"} data-reply-stage={draft?.replyStage} aria-labelledby="demo-chat-title">
       <h2 id="demo-chat-title" className="sr-only">{inProject ? "Project chat" : "Build draft"}</h2>
-      {latest || activity ? <>
+      {latest || activity || failedRequest || retry ? <>
         {earlier > 0 && <button className="draft-earlier" type="button" aria-expanded={expanded} onClick={() => {
           setExpanded(!expanded);
           if (!expanded && thread.current) thread.current.scrollTop = 0;
@@ -315,7 +339,7 @@ export default function DemoChat({ review, turns, activity, awaiting, retry, pau
               <ChatText key={turn.createdAt} text={turn.reply} reveal={reveal} />}
           </DraftMessage>
             {turn === latestPlan && turn !== latest && planActions}
-          </article> : <article key={index}>
+          </article> : <article key={index} data-chat-turn={index} tabIndex={-1}>
             <p className="demo-chat-question">{turn.question}</p>
             {turnTime && <MessageTime createdAt={turn.createdAt} formatter={turnTime} />}
             {!initialBrief && <div className="talk-answer">
@@ -349,29 +373,53 @@ export default function DemoChat({ review, turns, activity, awaiting, retry, pau
             {!isPlanTurn(turn) && turn.generatedSite && !turn.undone && (turn !== lastSite || !review || !turn.beforeId) && Array.isArray(turn.changedFiles) && turn.changedFiles.length>0 &&
                   <p className="ub-changes">Updated {turn.changedFiles.filter(name => typeof name === "string").join(", ")}</p>}
                 {!isPlanTurn(turn) && turn.generatedSite && !turn.undone && !!turn.previewSteps?.length &&
-              <details className="talk-details"><summary>View changes</summary>
+              <details className="talk-details"><summary>What changed</summary>
                 <ul>{turn.previewSteps.map((step,i) => <li key={i}>{step}</li>)}</ul>
               </details>}
               {!isPlanTurn(turn) && turn.undone && <p className="ub-changes">Edit undone. The previous version is back in the preview.</p>}
               {turn === lastSite && !awaiting && review}
             {turn === lastSite && onShowPreview && !awaiting &&
               <button type="button" className="talk-preview" onClick={onShowPreview}>Open preview</button>}
+            {inProject && !isPlanTurn(turn) && turn !== readingTurn && <div className="chat-shortcuts">
+              <CopyAction text={turn.reply} />
+              <button type="button" aria-label="Reuse request" title="Add this request to the input" onClick={() => onApply(turn.question)}>
+                <RotateCcw size={13} aria-hidden="true" />Reuse
+              </button>
+            </div>}
+            {inProject && turn === latestPlan && planActions}
             </div>
           </div>}
-            {turn === latestPlan && turn !== latest && planActions}
+            {!inProject && turn === latestPlan && turn !== latest && planActions}
           </article>;
         })}
-        {activity && <article className="talk-pending">
+        {activity && (!inProject || running) && <article className="talk-pending">
           {pendingQuestion && <p className="demo-chat-question">{pendingQuestion}</p>}
-          <ChatWork activity={activity} />
-          {showChecks && <WorkSteps activity={activity} />}
+          {showChecks && inProject ? <WorkSteps activity={activity} collapsible /> : <>
+            <ChatWork activity={activity} />
+            {showChecks && <WorkSteps activity={activity} />}
+          </>}
         </article>}
-        {retry && <div className="talk-paused">
-          <p>{pausedReason || "Your plan is saved. Retry to continue this build."}</p>
-          <button type="button" className="talk-preview" onClick={() => retry()}>Retry here</button>
-        </div>}
+        {(failedRequest || retry) && <article className="project-request-failure">
+          {failedRequest && <p className="demo-chat-question">{failedRequest.prompt}</p>}
+          <div className="talk-answer">
+            <TriangleAlert size={20} aria-hidden="true" />
+            <div className="talk-body">
+              <p role="alert">{failedRequest?.reason || pausedReason || "Your plan is saved. Retry to continue this build."}</p>
+              {failedRequest?.retained && <p>Your last preview is still available.</p>}
+              <div className="project-chat-actions">
+                <button type="button" disabled={!canCreate} onClick={() => failedRequest ? failedRequest.retry() : retry?.()}>
+                  <RotateCcw size={14} aria-hidden="true" />Retry
+                </button>
+                {(failedRequest || (latestPlan && onEditPlan)) && <button type="button" disabled={!canCreate}
+                  onClick={() => failedRequest ? failedRequest.edit() : latestPlan && onEditPlan?.(latestPlan.brief)}>
+                  <Pencil size={14} aria-hidden="true" />Edit request
+                </button>}
+              </div>
+            </div>
+          </div>
+        </article>}
         </div>
-        {latest === latestPlan && planActions}
+        {!inProject && latest === latestPlan && planActions}
       </> : <p className="demo-chat-empty">Describe an app or ask a question to get a starter plan.</p>}
     </section>
   );

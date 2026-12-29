@@ -8,7 +8,7 @@ import type { buildUsage } from "../api/build/limits";
 
 export type Usage = ReturnType<typeof buildUsage>;
 
-type UsageProps = { busy: boolean; detailed?: boolean; profile?: boolean;
+type UsageProps = { busy: boolean; detailed?: boolean; profile?: boolean; meter?: boolean;
   onUsage?: (usage: Usage) => void; onStatus?: (status: "checking" | "ready" | "failed") => void };
 
 export function BuildUsage(props: UsageProps) {
@@ -17,7 +17,7 @@ export function BuildUsage(props: UsageProps) {
    return <AccountUsage key={userId} {...props} />;
  }
 
- function AccountUsage({ busy, detailed = false, profile = false, onUsage, onStatus }: UsageProps) {
+ function AccountUsage({ busy, detailed = false, profile = false, meter = false, onUsage, onStatus }: UsageProps) {
   const { userId } = useProjectStorage();
   const [usage, setUsage] = useState<Usage>();
   const [failed, setFailed] = useState(false);
@@ -94,6 +94,9 @@ export function BuildUsage(props: UsageProps) {
     </div>
     <p>A request reserves one place while it runs. If generation fails, your place is returned. The shared daily limit still applies.</p>
   </section>;
+  const remaining = usage && !failed && usage.limit > 0
+    ? usage.platformFull ? 0 : Math.min(100, Math.max(0, 100 * usage.remaining / usage.limit))
+    : undefined;
   const amount = failed ? (profile ? "Retry" : "Usage") : usage?.platformFull ? "Limit" : usage ? usage.remaining + "/" + usage.limit : "…";
   return <>
     <button data-low={!!low} type="button" className={profile ? "profile-menu-action profile-usage" : "build-balance"} aria-label={"AI usage. " + status} title={status}
@@ -101,7 +104,14 @@ export function BuildUsage(props: UsageProps) {
         dialog.current?.showModal();
         window.dispatchEvent(new Event("build-usage-change"));
       }}>
-      {profile ? <><Gauge size={17} aria-hidden="true" />AI requests today<span>{amount}</span></> : amount}
+      {profile ? <><Gauge size={17} aria-hidden="true" />AI requests today<span>{amount}</span></> :
+        !meter ? amount : remaining === undefined ? <Gauge size={18} aria-hidden="true" /> :
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" strokeWidth="2.25" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" stroke="var(--muted)" opacity=".32" />
+            <circle cx="12" cy="12" r="9.5" stroke="currentColor" transform="rotate(-90 12 12)" pathLength="100"
+              strokeLinecap="round" strokeDasharray={remaining + " 100"} visibility={remaining ? "visible" : "hidden"} />
+            {remaining === 0 && <text x="12" y="16" textAnchor="middle" fill="currentColor" stroke="none" fontSize="12" fontWeight="600">0</text>}
+          </svg>}
     </button>
     <dialog ref={dialog} className="build-allowance" aria-label="AI usage">
       <h3>AI usage today</h3>

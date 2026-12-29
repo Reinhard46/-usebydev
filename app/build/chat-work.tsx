@@ -1,6 +1,7 @@
 "use client";
 
 import { replyBlocks } from "./reply-blocks";
+import { ChevronDown } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { duration, elapsed, type BuildTiming } from "./build-time";
@@ -58,19 +59,30 @@ export function BuildTimer({ timing }: { timing: BuildTiming }) {
   return <span className="talk-time" role="timer" aria-live="off" aria-label={`Elapsed time ${value}`}>{value}</span>;
 }
 
-export function WorkSteps({ activity }: { activity: ConversationWork }) {
+export function WorkSteps({ activity, collapsible = false }: { activity: ConversationWork; collapsible?: boolean }) {
   if (activity.elapsedMs !== undefined) return null;
   const writing = activity.mode === "ask" || activity.mode === "chat" ? "Writing a reply"
     : activity.mode === "plan" ? "Preparing your plan" : activity.mode === "build" ? "Building the first preview" : "Preparing changes";
   const at = activity.saving ? 3 : activity.stage === "checking" ? 2 : activity.stage ? 1 : 0;
   const labels = ["Submit request", writing, "Check response", "Save changes"];
-  return <span className="build-events" aria-label="Build progress">
-    {labels.slice(0,at+1).map((name,i) => <span key={i} data-done={i<at}>
+  const total = activity.mode === "build" || activity.mode === "project" ? 4 : 3;
+  const steps = <span className="build-events" aria-label="Build progress">
+    {!collapsible && activity.mode !== "project" && <small>Step {Math.min(at + 1, total)} of {total}</small>}
+    {labels.slice(0, collapsible ? total : at + 1).map((name,i) => <span key={i} data-done={i > at ? "waiting" : i < at}
+      aria-current={i === at ? "step" : undefined}>
       <span aria-hidden="true">{i<at ? "✓" : ""}</span>
-      {i===0 && at>0 ? "Request accepted" : i===1 && at>1 ? "Response received" : i===2 && at>2 ? "Files checked" : name}
-      {i===1 && at===1 && !!activity.size && <small>{activity.size.toLocaleString()} characters received</small>}
+      {i===0 && at>0 ? "Request accepted" : i===1 && at>1 ? "Response received" : i===2 && at>2 ? "Response checked" : name}
+      {!collapsible && i===1 && at===1 && !!activity.size && <small>{activity.size.toLocaleString()} characters received</small>}
     </span>)}
   </span>;
+  if (!collapsible) return steps;
+  return <details className="project-progress" open>
+    <summary>
+      <ChatWork activity={activity} />
+      <span className="project-progress-count">{at} of {total} done <ChevronDown size={15} aria-hidden="true" /></span>
+    </summary>
+    {steps}
+  </details>;
 }
 
 export function ChatWork({ activity }: { activity: ConversationWork }) {
