@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import Image from "next/image";
-import { Check, ChevronRight, Copy, Ellipsis, ExternalLink, Mail, Pencil } from "lucide-react";
+import { Check, ChevronRight, Copy, Ellipsis, ExternalLink, Mail, Pencil, UsersRound } from "lucide-react";
 import ProjectShareOptions from "./project-share-options";
 import ProjectEmailOptions from "./project-email-options";
 
@@ -61,10 +61,11 @@ type Props = {
   onSaveLink: (link?: string) => boolean;
   onRename: (name: string) => boolean;
   onPublish: () => void;
+  onTeam: () => void;
   onQr: (trigger: HTMLButtonElement) => void;
 };
 
-export default function ProjectShare({ name, description, link, published, publicLink, view, moreButton, emailButton, onView, onSaveLink, onRename, onPublish, onQr }: Props) {
+export default function ProjectShare({ name, description, link, published, publicLink, view, moreButton, emailButton, onView, onSaveLink, onRename, onPublish, onTeam, onQr }: Props) {
   const linkField = useRef<HTMLInputElement>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
   const addressField = useRef<HTMLInputElement>(null);
@@ -273,6 +274,9 @@ export default function ProjectShare({ name, description, link, published, publi
       </div>}
       <button ref={emailButton} className="secondary project-share-more-button" type="button" onClick={() => onView("email")}>
         <Mail size={16} aria-hidden="true" />Email<ChevronRight size={15} aria-hidden="true" />
+      </button>
+      <button type="button" className="secondary project-share-more-button" onClick={onTeam}>
+        <UsersRound size={16} aria-hidden="true" />Team members<ChevronRight size={15} aria-hidden="true" />
       </button>
       <button ref={moreButton} className="secondary project-share-more-button" type="button" onClick={() => onView("more")}>
         <Ellipsis size={16} aria-hidden="true" />More sharing options<ChevronRight size={15} aria-hidden="true" />

@@ -57,30 +57,8 @@
   background:color-mix(in srgb,#d79d46 5%,var(--bg));
 }
 .project-editor .project-request-failure .project-chat-actions {margin-block:10px 0}
-.project-editor .project-workspace-views button.project-mobile-control,
-.project-editor .project-header-tool.mobile-share {display:none}
 @media(max-width:760px) {
-  .project-editor[data-pane=chat] {grid-template-rows:auto minmax(0,1fr)}
-  .project-editor[data-pane=chat] .project-pane-switch,
-  .project-editor[data-mobile-tools=false] :is(.project-header-integrations,.project-workspace-toolbar),
-  .project-editor[data-mobile-tools=false] .project-editor-header[data-code-active=false] .project-editor-platforms {display:none}
-  .project-editor .project-editor-header {min-height:52px; padding-block:6px}
-  .project-editor .project-workspace-views {gap:10px; padding-inline:10px; min-height:44px}
-  .project-editor .project-workspace-views button {gap:5px; font-size:.86rem}
-  .project-editor .project-workspace-views button.project-mobile-control {display:inline-flex}
-  .project-editor .project-workspace-views .project-tools-toggle {margin-inline-start:auto; padding-inline:7px}
-  .project-editor .project-workspace-views .project-tools-toggle[aria-expanded=true] {color:var(--preview-review-accent)}
-  .project-editor .project-workspace-views .chat-find {margin-inline-start:0}
-  .project-editor .project-header-publish {min-height:34px}
-  .project-editor .project-editor-title .project-tool-button {display:none}
-  .project-editor .project-header-tool.mobile-share {display:inline-flex}
-  .project-editor .project-pane-switch .project-tools-toggle {flex:0 0 36px; display:grid; place-items:center}
   .project-editor .project-editor-composer #project-message {font-size:1rem}
-}
-@media(max-width:365px) {
-  .project-editor .project-workspace-views {gap:6px; padding-inline:7px}
-  .project-editor .project-workspace-views > button:not(.chat-find,.project-tools-toggle) svg {display:none}
-  .project-editor .project-editor-title .project-brand-mark {width:24px}
 }
 @media(max-height:520px) {
   .project-editor .project-writing-space[data-expanded=true] #project-message {min-height:102px;max-height:102px}

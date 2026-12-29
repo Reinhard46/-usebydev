@@ -22,7 +22,7 @@ import type { ComponentProps, MouseEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams } from "next/navigation";
-import { Activity, ArrowLeft, ArrowUp, BrainCircuit, Check, ChevronDown, CodeXml, Ellipsis, Eye, Globe2, History, Image as ImageIcon, Layers3, ListChecks, Maximize2, Menu, MessageSquare, MessageSquareCode, Mic, Settings2, Minimize2, Monitor, MousePointer2, QrCode, Rocket, RotateCw, ScrollText, Server, Share2, SlidersHorizontal, Smartphone, Sparkles, Square, SquareDashedMousePointer, UserRoundPlus, X } from "lucide-react";
+import { Activity, ArrowLeft, ArrowUp, BrainCircuit, Check, ChevronDown, CodeXml, Ellipsis, Eye, Globe2, History, Image as ImageIcon, ListChecks, Maximize2, Menu, MessageSquare, MessageSquareCode, Mic, Settings2, Minimize2, Monitor, MousePointer2, QrCode, Rocket, RotateCw, ScrollText, Settings, Share2, SlidersHorizontal, Smartphone, Sparkles, Square, SquareDashedMousePointer, X } from "lucide-react";
 import { useAppearance } from "../../build/appearance";
 import { referencePhotoLimit } from "../../build/brief-images";
 import type { BriefImage } from "../../build/brief-images";
@@ -66,7 +66,6 @@ import ProjectWorkspaceSettings from "./project-workspace-settings";
 import type { WorkspaceSettingsTool } from "./project-workspace-settings";
 import { protectPhotos } from "../../build/managed-images";
 import StoreSetup from "./store-setup";
-import {ShoppingBag as StoreIcon} from "lucide-react";
 import ImageEditor from "./image-editor";
 import { SaveStatus } from "../../build/save-status";
 import "./workspace-updates.css";
@@ -81,6 +80,8 @@ import type { PreviewCaret, PreviewSelection, SectionTemplateChange, SelectionCh
 import "./project.css";
 import "./workspace-tools.css";
 import "./editor-improvements.css";
+import "./editor-header.css";
+import { EditorTools, type EditorAction } from "./editor-tools";
 
 function fitComposerMenu(menu: HTMLDetailsElement) {
   const pane = menu.closest(".project-conversation");
@@ -97,7 +98,6 @@ function fitComposerMenu(menu: HTMLDetailsElement) {
 const headerIntegrations = [
   { tool: "source", label: "Code", icon: CodeXml },
   { tool: "repository", label: "GitHub", icon: GitHubMark },
-  { tool: "storage", label: "App hosting", icon: Server },
 ] as const;
 
 type ElementAction = "copy" | "todo" | "duplicate" | "chat";
@@ -134,7 +134,8 @@ export default function ProjectPage() {
     question: string; mode: "project" | "plan" | "build" | "ask"; base?: DemoTurn; target?: PreviewSelection;
   }>();
   const [writingExpanded, setWritingExpanded] = useState(false);
-  const [mobileTools, setMobileTools] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLButtonElement>();
+  const closeEditorMenu = useCallback(() => setMenuAnchor(undefined), []);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [reference, setReference] = useState<{project: string; photo: BriefImage}>();
@@ -369,7 +370,7 @@ export default function ProjectPage() {
     const openChat = new URLSearchParams(window.location.search).get("view") === "chat";
     setWideChat(false);
     setWritingExpanded(false);
-    setMobileTools(false);
+    setMenuAnchor(undefined);
     setWorkspaceView(openChat || openedProject?.awaitingBuild || openedProject?.workspace?.generatedVersion
       ? "chat" : "activity");
     if (openedProject?.awaitingBuild) setPane("preview");
@@ -543,8 +544,6 @@ export default function ProjectPage() {
   const shortTargets = platforms.map(({ id }) => ({ web: "Web", native: "Native", ios: "iOS", android: "Android", desktop: "Desktop" })[id]);
   const targetSummary = shortTargets.length > 2 ? shortTargets[0] + " +" + (shortTargets.length - 1) : shortTargets.join(" + ");
   const primaryPlatform = platforms.find(({ id }) => id === project.target) ?? platforms[0];
-  const PlatformIcon = primaryPlatform?.id === "web" ? Monitor : primaryPlatform?.icon ?? Layers3;
-  const platformLabel = primaryPlatform?.id === "web" ? "Web" : primaryPlatform?.name ?? "Preview";
   const activePlan = planOptions.find(({ id }) => id === project.planMode);
   const failedRequest = lastRequest && builder.interrupted && builder.note && !busy &&
     !smartOpen && !previewReviewMode && !replaceRequest ? lastRequest : undefined;
@@ -556,6 +555,7 @@ export default function ProjectPage() {
   const latestPreviewChange = workspace.turns.findLast((turn) => !isPlanTurn(turn) && turn.previewChanged);
 
   const report = health && health.files === previewFiles && health.revision === previewRevision ? health.report : undefined;
+  const needsAttention = Boolean(previewFiles && (previewLoadFailed || report && (report.images || report.links || report.buttons || report.overflow)));
   const lastEdit = lastDraft && !isPlanTurn(lastDraft) && lastDraft.generatedSite && !lastDraft.undone ? lastDraft : undefined;
   const previousEdit = lastEdit?.beforeId ? project.checkpoints?.find(point => point.id === lastEdit.beforeId) : undefined;
   const editable = lastEdit && lastEdit.fileVersion && lastEdit.fileVersion === workspace.generatedVersion;
@@ -1479,18 +1479,45 @@ export default function ProjectPage() {
         return;
       }
       if (next === "share") setAccessAnchor(undefined);
-      setHeaderAnchor(anchor);
+      setHeaderAnchor(anchor?.offsetWidth ? anchor : undefined);
       setTool(next === headerTool ? undefined : next);
     });
   }
 
-  function openAccess(event: MouseEvent<HTMLButtonElement>, panel: "share" | "team") {
-    const anchor = event.currentTarget;
+  function openAccess(anchor: HTMLButtonElement | undefined, panel: "share" | "team") {
     switchPanel(() => {
+      setHeaderAnchor(undefined);
       setAccessAnchor(anchor);
       setTool(panel);
     });
   }
+
+  function toggleEditorMenu(event: MouseEvent<HTMLButtonElement>) {
+    const anchor = event.currentTarget;
+    anchor.focus({ preventScroll: true });
+    setMenuAnchor(previous => previous === anchor ? undefined : anchor);
+  }
+
+  function selectEditorAction(action: EditorAction) {
+    if (!menuAnchor) return;
+    switch (action) {
+      case "share":
+      case "team": return openAccess(menuAnchor, action);
+      case "store": return switchPanel(() => setStoreOpen(true));
+      case "restore": return openRestorePoints();
+      case "knowledge": return openProjectKnowledge();
+      case "settings": return openProjectSettings(menuAnchor);
+      case "preview": return showPlatformPreview();
+      default: return openTool(action);
+    }
+  }
+
+  const workspaceMenu = <button type="button" className="icon-button project-tools-toggle" aria-label="Workspace tools"
+    data-menu="workspace" aria-haspopup="dialog" aria-expanded={menuAnchor?.dataset.menu === "workspace"}
+    aria-controls={menuAnchor?.dataset.menu === "workspace" ? "editor-actions" : undefined} onClick={toggleEditorMenu}>
+    <SlidersHorizontal size={17} aria-hidden="true" />
+    {needsAttention && <span className="editor-alert" aria-label="Preview needs attention" />}
+  </button>;
 
   function openProjectSettings(anchor: HTMLButtonElement) {
     switchPanel(() => { setSettingsAnchor(anchor); setTool("settings"); });
@@ -1582,6 +1609,7 @@ export default function ProjectPage() {
     fileCount: previewFiles?.length,
     navigationWarning: codeDirty ? "Save your code changes before leaving this project." : textEditor ? "Finish editing the selected text before leaving this project." : undefined,
     onOpen: openTool,
+    onTeam: () => openAccess(accessAnchor, "team"),
     onPreview: () => switchPanel(() => {
       setTool(undefined);
       setExpanded(true);
@@ -1592,7 +1620,7 @@ export default function ProjectPage() {
     onChecklist: () => openChecklist(),
   } satisfies Omit<ComponentProps<typeof ProjectToolsPanel>, "tool" | "dialog" | "onClose">;
 
-  return <div className="project-editor" data-mobile-tools={mobileTools} data-pane={pane} data-preview-expanded={expanded}
+  return <div className="project-editor" data-pane={pane} data-preview-expanded={expanded}
     data-wide-chat={wideChat && workspaceView === "chat" && !expanded && !codeOpen && !templatesOpen && !previewReviewMode && !selecting} data-reviewing-preview={Boolean(previewReview || (preferences.showChecks && previewFiles))}
     data-page-reload-pending={(!previewReady && !previewLoadFailed) || undefined}>
     <header className="project-editor-header" data-code-active={codeActive} ref={editorHeader}>
@@ -1604,104 +1632,71 @@ export default function ProjectPage() {
           <Menu size={19} strokeWidth={1.75} aria-hidden="true" />
         </button>
         <Image className="project-brand-mark" src="/favicon.svg" alt="Usebydev" width={36} height={36} loading="eager" />
-        <h1 title={project.name}>{project.name}</h1>
-        <SaveStatus id={id} storageKey={projectStorageKey} account={draftOwner} warning={!!storageWarning || codeDirty} onClick={openRestorePoints}/>
-        <ToolButton label="Share website" onClick={(event) => openAccess(event, "share")}><Share2 size={17} aria-hidden="true" /></ToolButton>
+        <h1><button type="button" data-project-header-tool="more" aria-haspopup="dialog" aria-expanded={tool === "more"}
+          data-tooltip="Project info and rename" data-tooltip-placement="bottom" onClick={() => openTool("more")}>
+          <span>{project.name}</span><ChevronDown size={15} aria-hidden="true" />
+        </button></h1>
+        <SaveStatus key={id} id={id} storageKey={projectStorageKey} account={draftOwner} warning={!!storageWarning || codeDirty} onClick={openRestorePoints}/>
       </div>
-      <ul className="project-editor-platforms" aria-label="Project platforms">
-        {!platforms.length && <li className="project-platform-empty">No platform selected</li>}
-        {platforms.map(({ id, name, stack, icon }) => {
-          const isWeb = id === "web";
-          const Icon = isWeb ? Monitor : icon;
-          const description = isWeb ? `Web app (${stack.replaceAll(" · ", " + ")})` : stack;
-          return <li key={id}>
-            <button type="button" className="project-platform-badge" data-platform={id}
-              aria-pressed={id === primaryPlatform?.id} aria-description={description}
-              data-tooltip={description} data-tooltip-placement="bottom" onClick={() => changePlatforms(id, true)}>
-              <Icon className="project-platform-icon" size={15} aria-hidden="true" />{isWeb ? "Web" : name}
-            </button>
-          </li>;
-        })}
-      </ul>
       <div className="project-header-actions">
         {codeActive ? <div className="project-header-code-actions" role="group" aria-label="Code actions" ref={setCodeActions} />
           : <div className="project-header-integrations" role="group" aria-label="Project tools">
           {headerIntegrations.map(({ tool: item, label, icon: Icon }) => <button key={item} type="button" className="project-header-tool"
-            data-project-header-tool={item} disabled={awaitingBuild && (item === "source" || item === "storage")} aria-haspopup={item === "source" ? undefined : "dialog"}
+            data-project-header-tool={item} disabled={awaitingBuild && item === "source"} aria-haspopup={item === "source" ? undefined : "dialog"}
             aria-expanded={headerTool === item}
             aria-controls={item === "source" ? (codeVisited ? "project-code-workspace" : undefined) : headerTool === item ? "project-tool-panel" : undefined}
-            aria-description={item === "storage" ? (project.publishedSite ? "Published" : "Unpublished") : undefined}
             data-tooltip={item === "source" && codeDirty ? "Code · Unsaved changes" : undefined}
             data-tooltip-placement="bottom" onClick={() => openTool(item)}>
             <Icon size={17} aria-hidden="true" />
             <span>{label}</span>
             {item === "repository" && <ChevronDown className="project-header-caret" size={13} aria-hidden="true" />}
-            {item === "storage" && <span className="project-tool-dot" data-published={Boolean(project.publishedSite)} aria-hidden="true" />}
           </button>)}
-          <button type="button" className="project-header-tool mobile-share" aria-label="Share website"
-            onClick={event => openAccess(event, "share")}><Share2 size={17} aria-hidden="true" />Share</button>
+          <button type="button" className="project-header-tool editor-share" aria-label="Share website"
+            aria-haspopup="dialog" aria-expanded={tool === "share"} onClick={event => openAccess(event.currentTarget, "share")}>
+            <Share2 size={16} aria-hidden="true" />Share
+          </button>
         </div>}
         <div className="project-header-primary-actions">
           <button type="button" className="secondary project-publish-button project-header-publish" data-project-header-tool="publish" aria-haspopup="dialog" disabled={awaitingBuild || builder.pending || selectionPending || templatesOpen || codeDirty || Boolean(textEditor)} data-tooltip={textEditor ? "Finish editing the text before publishing" : codeDirty ? "Save your code changes before publishing" : undefined} aria-expanded={tool === "publish"}
             aria-controls={tool === "publish" ? "project-tool-panel" : undefined} data-tooltip-placement="bottom" onClick={() => openTool("publish")}><Rocket size={16} aria-hidden="true" />Publish</button>
-          <button type="button" className="icon-button" data-project-header-tool="more" aria-label="Project actions" aria-haspopup="dialog" aria-expanded={tool === "more"}
-            aria-controls={tool === "more" ? "project-tool-panel" : undefined} data-tooltip="Project info" data-tooltip-placement="bottom" onClick={() => openTool("more")}><Ellipsis size={18} aria-hidden="true" /></button>
+          <button type="button" className="icon-button" data-menu="project" aria-label="Project actions" aria-haspopup="dialog"
+            aria-expanded={menuAnchor?.dataset.menu === "project"} aria-controls={menuAnchor?.dataset.menu === "project" ? "editor-actions" : undefined}
+            data-tooltip-placement="bottom" onClick={toggleEditorMenu}><Ellipsis size={19} aria-hidden="true" /></button>
         </div>
       </div>
     </header>
     <div className="project-pane-switch" role="group" aria-label="Workspace view">
       <button type="button" aria-pressed={pane === "chat"} onClick={showConversation}>Workspace</button>
       <button type="button" aria-pressed={pane === "preview"} onClick={() => codeOpen ? setPane("preview") : showPlatformPreview()}>{codeOpen ? "Code" : "Preview"}</button>
-      {!codeActive && <button type="button" className="project-tools-toggle" aria-label="Project tools"
-        aria-expanded={mobileTools} onClick={() => setMobileTools(open => !open)}><SlidersHorizontal size={16} /></button>}
+      {workspaceMenu}
     </div>
     <ProjectSplit templatesRef={setTemplatesHost}>
       <section id="project-conversation-pane" className="project-conversation" aria-label="Project conversation" inert={templatesOpen}>
-        <div id="workspace-tools" ref={workspaceToolbar} className="project-workspace-toolbar" role="group" aria-label="Workspace tools">
-          <div className="project-workspace-tools" role="group" aria-label="Plan and history">
-            <ToolButton label="Restore points" onClick={openRestorePoints}><History size={18} aria-hidden="true" /></ToolButton>
-            <ToolButton label="Project knowledge" onClick={openProjectKnowledge}><BrainCircuit size={18} aria-hidden="true" /></ToolButton>
-            <AuditMenu onRun={runAudit} />
-            <ToolButton label="Store setup" onClick={()=>switchPanel(()=>setStoreOpen(true))}><StoreIcon size={18} aria-hidden="true" /></ToolButton>
+        <div ref={workspaceToolbar} className="project-workspace-toolbar" role="group" aria-label="Project workspace">
+          <div className="project-workspace-views" role="group" aria-label="Project workspace view">
+            <button type="button" aria-pressed={workspaceView === "chat"} aria-label={pendingPlan ? "Chat, new plan" : undefined}
+              onClick={() => setWorkspaceView("chat")}><MessageSquare size={16} aria-hidden="true" />Chat{pendingPlan && <span aria-hidden="true" className="project-pending-plan" />}</button>
+            <button type="button" aria-pressed={workspaceView === "activity"} onClick={() => setWorkspaceView("activity")}><Activity size={16} aria-hidden="true" />Activity</button>
+            <button type="button" className="project-mobile-control" onClick={() => codeOpen ? setPane("preview") : showPlatformPreview()}>
+              {codeOpen ? <CodeXml size={16} /> : <Monitor size={16} />}{codeOpen ? "Code" : "Preview"}
+            </button>
           </div>
-          <div className="project-workspace-controls">
-            <div className="project-workspace-people" role="group" aria-label="Team access">
-              <button type="button" className="project-workspace-identity" aria-label="Team members" onClick={(event) => openAccess(event, "team")}>
-                <span className="project-workspace-initial" aria-hidden="true">U</span><span className="project-workspace-name">You</span>
-              </button>
-              <ToolButton label="Team" onClick={(event) => openAccess(event, "team")}><UserRoundPlus size={17} aria-hidden="true" /></ToolButton>
-            </div>
-            <div className="project-workspace-platform-wrap">
-              <button type="button" className="project-workspace-platform" data-platform={primaryPlatform?.id} aria-label="Open website preview"
-                data-tooltip="Website preview"
-                aria-controls="project-preview-pane" onClick={showPlatformPreview}>
-                <PlatformIcon className="project-platform-icon" size={15} aria-hidden="true" />
-                <span className="project-workspace-platform-label">{platformLabel}{platforms.length > 1 && ` +${platforms.length - 1}`}</span>
-              </button>
-            </div>
-            <div className="project-workspace-tools" role="group" aria-label="Plan actions">
-              <button type="button" className="icon-button project-tool-button" aria-label="Smart Assistant" aria-pressed={smartOpen}
-                onClick={toggleSmartAssistant}><Sparkles size={18} aria-hidden="true" /></button>
-              <ToolButton label="Project settings" onClick={(event) => openProjectSettings(event.currentTarget)}><Ellipsis size={19} aria-hidden="true" /></ToolButton>
-            </div>
+          <div className="editor-shortcuts" role="group" aria-label="Project tools">
+            <ToolButton label="Version history & backup" onClick={openRestorePoints}><History size={16} aria-hidden="true" /><span className="editor-tool-label">History</span></ToolButton>
+            <ToolButton label="Project knowledge" onClick={openProjectKnowledge}><BrainCircuit size={16} aria-hidden="true" /><span className="editor-tool-label">Knowledge</span></ToolButton>
+            <AuditMenu onRun={runAudit} attention={needsAttention} />
           </div>
-        </div>
-        <div className="project-workspace-views" role="group" aria-label="Project workspace view">
-          <button type="button" aria-pressed={workspaceView === "chat"} aria-label={pendingPlan ? "Chat, new plan" : undefined} onClick={() => setWorkspaceView("chat")}><MessageSquare size={16} aria-hidden="true" />Chat{pendingPlan && <span aria-hidden="true" className="project-pending-plan" />}</button>
-          <button type="button" aria-pressed={workspaceView === "activity"} onClick={() => setWorkspaceView("activity")}><Activity size={16} aria-hidden="true" />Activity</button>
-          <button type="button" className="project-mobile-control" onClick={() => codeOpen ? setPane("preview") : showPlatformPreview()}>
-            {codeOpen ? <CodeXml size={16} /> : <Eye size={16} />}{codeOpen ? "Code" : "Preview"}
-          </button>
-          <button type="button" className="project-mobile-control project-tools-toggle" aria-label="Workspace tools"
-            aria-expanded={mobileTools} aria-controls="workspace-tools" onClick={() => setMobileTools(open => !open)}>
-            <SlidersHorizontal size={16} />
-          </button>
-          {workspaceView === "chat" && <ChatSearch key={id} turns={workspace.turns} />}
-          {workspaceView === "chat" && !codeOpen && !previewReviewMode && !selecting &&
-            <button type="button" className="talk-expand" onClick={() => setWideChat(open => !open)}
-              aria-label={wideChat ? "Show split view" : "Expand chat"} title={wideChat ? "Show split view" : "Expand chat"}>
-              {wideChat ? <Minimize2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
-            </button>}
+          <div className="editor-utilities">
+            {workspaceView === "chat" && <ChatSearch key={id} turns={workspace.turns} />}
+            {workspaceView === "chat" && !codeOpen && !previewReviewMode && !selecting &&
+              <button type="button" className="icon-button talk-expand" onClick={() => setWideChat(open => !open)}
+                aria-label={wideChat ? "Show split view" : "Expand chat"}>
+                {wideChat ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
+              </button>}
+            <button type="button" className="icon-button editor-settings" aria-label="Project settings" aria-haspopup="dialog"
+              onClick={event => openProjectSettings(event.currentTarget)}><Settings size={16} aria-hidden="true" /></button>
+            {workspaceMenu}
+          </div>
         </div>
         {workspaceView === "activity" && awaitingBuild
           ? <BuildBrief timing={firstJob} plan={workspace.plan} running={initial.running} preview={showPlatformPreview} />
@@ -1786,7 +1781,13 @@ export default function ProjectPage() {
               </summary>
               <fieldset className="platform-options composer-menu-panel" disabled={busy}>
                 <legend className="sr-only">Project platforms</legend>
-                {targets.map(({ id, name }) => <label key={id}><input type="checkbox" checked={selectedTargets.includes(id)} onChange={() => changeTarget(id)} />{name}</label>)}
+                {targets.map(({ id, name }) => <div className="editor-platform-choice" key={id}>
+                  <label><input type="checkbox" checked={selectedTargets.includes(id)} onChange={() => changeTarget(id)} />{name}</label>
+                  {selectedTargets.includes(id) && platforms.length > 1 && <button type="button" aria-pressed={primaryPlatform?.id === id}
+                    aria-label={`Make ${name} the primary platform`} onClick={() => changePlatforms(id, true)}>
+                    {primaryPlatform?.id === id ? "Primary" : "Set primary"}
+                  </button>}
+                </div>)}
               </fieldset>
             </details>
           </div>
@@ -1995,10 +1996,10 @@ export default function ProjectPage() {
             </div>
             <button type="button" className="icon-button project-preview-expand" aria-pressed={expanded} onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Restore split view" : "Expand preview"} title={expanded ? "Restore split view" : "Expand preview"}>{expanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}</button>
             <ToolButton label="Website QR code" onClick={() => openTool("qr")}><QrCode size={17} aria-hidden="true" /></ToolButton>
-            <button type="button" className="secondary project-select-button" aria-pressed={selecting}
+            <button type="button" className="secondary project-select-button" aria-label={selecting ? "Select on" : "Select"} aria-pressed={selecting}
               disabled={!previewReady || !previewFiles}
               data-tooltip={selecting ? "Turn element selection off" : "Select a website element"}
-              onClick={toggleElementSelection}><MousePointer2 size={16} aria-hidden="true" />{selecting ? "Select on" : "Select"}</button>
+              onClick={toggleElementSelection}><MousePointer2 size={16} aria-hidden="true" /><span>{selecting ? "Select on" : "Select"}</span></button>
           </div>
           <PreviewSelectionBar active={selecting && !codeActive} selected={selection} hovered={hovered} templatesHost={templatesHost} onTemplatesOpen={changeTemplatesVisibility}
             templatePreviewing={Boolean(templateDraft)} onTemplatePreview={previewTemplate} onTemplatesChat={() => { setWorkspaceView("chat"); showConversation(); }}
@@ -2088,6 +2089,8 @@ export default function ProjectPage() {
       onApply={async change=>{const saved=await changeSelection(change); if(saved)setPhotoPath(undefined); return saved;}}
       onAsk={()=>{ setPhotoPath(undefined); stopSelecting(); setWorkspaceView("chat"); showConversation(); setIntent("build");
         setMessage(current=>[current,"Redraw the "+selection.label.slice(0,100)+" illustration. Keep the rest of the page unchanged. "].filter(Boolean).join("\n").slice(0,4000)); field.current?.focus();}}/>}
+    {menuAnchor && <EditorTools anchor={menuAnchor} onClose={closeEditorMenu} onAction={selectEditorAction} onAudit={runAudit}
+      attention={needsAttention} awaitingBuild={awaitingBuild} published={Boolean(project.publishedSite)} codeActive={codeActive} />}
     <ControlTooltips />
   </div>;
 }

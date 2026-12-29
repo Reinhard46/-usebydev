@@ -96,6 +96,7 @@ type Props = {
   onOpen: (tool: ProjectTool) => void;
   onPreview: () => void;
   onUpdate: (changes: Partial<Pick<Project, "name" | "publishedSite" | "shareWebsiteUrl" | "favicon">>) => boolean;
+  onTeam: () => void;
   onChat: () => void;
   onChecklist: () => void;
 };
@@ -128,7 +129,7 @@ function ProjectRepository({ project, downloadAction, files, blocked }: {
   </section>;
 }
 
-export default function ProjectToolsPanel({ report, previewLoadFailed, preparePublish, tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist }: Props) {
+export default function ProjectToolsPanel({ report, previewLoadFailed, preparePublish, tool, project, site, viewport, dialog, previewPath, fileCount, shareAnchor, headerAnchor, navigationWarning, onClose, onOpen, onPreview, onUpdate, onChat, onChecklist, onTeam }: Props) {
   const { loadProjects } = useProjectStorage();
   const { scope: noticeScope } = useNotificationIdentity();
   const shareField = useRef<HTMLInputElement>(null);
@@ -409,7 +410,7 @@ export default function ProjectToolsPanel({ report, previewLoadFailed, preparePu
         <button type="button" className="icon-button" aria-label="Close panel" disabled={publishing} onClick={() => close()}><X size={18} aria-hidden="true" /></button>
       </header>
       <div className={tool === "share" ? "project-share-body" : "project-tool-content"}>
-        {tool === "share" && <ProjectShare name={project.name} description={siteDescription(site)} link={link} published={Boolean(publication)}
+        {tool === "share" && <ProjectShare onTeam={onTeam} name={project.name} description={siteDescription(site)} link={link} published={Boolean(publication)}
           publicLink={project.shareWebsiteUrl} view={shareView} moreButton={moreShareButton} emailButton={emailButton} onView={switchShareView} onSaveLink={(shareWebsiteUrl) => onUpdate({ shareWebsiteUrl })}
           onRename={(name) => onUpdate({ name })} onPublish={() => onOpen("publish")} onQr={(trigger) => {
             trigger.focus({ preventScroll: true });

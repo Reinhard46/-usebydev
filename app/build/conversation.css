@@ -205,13 +205,7 @@
 
 .talk-paused { font-size: .9375rem; color: var(--muted); margin: 8px 0 0 40px; }
 .talk-paused p { margin: 0; }
-.project-workspace-views .talk-expand { display: none; }
 @media (min-width: 841px) {
-  .project-editor .project-workspace-views .talk-expand {
-    display: inline-flex;
-    margin-inline-start: auto;
-    padding: 0 8px;
-  }
   .project-editor[data-wide-chat="true"] .project-editor-body {
     grid-template-columns: minmax(0, 1fr);
   }

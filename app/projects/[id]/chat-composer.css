@@ -78,7 +78,6 @@
   /* Keep the composer in view when the pane must scroll. */
   .project-editor .project-conversation:has(> .demo-chat) {flex-direction:column-reverse}
   .project-editor .project-conversation:has(> .demo-chat) > .project-workspace-toolbar {order:3}
-  .project-editor .project-conversation:has(> .demo-chat) > .project-workspace-views {order:2}
   .project-editor .project-conversation > .demo-chat {order:1; min-height:52px}
 }
 .project-editor .project-editor-composer .project-update-status {
@@ -230,8 +229,6 @@
 }
 html[data-motion="Reduced"] .project-progress .build-events > span > span {animation:none}
 
-.project-editor .project-workspace-views .chat-find {margin-inline-start:auto;padding-inline:7px}
-.project-editor .project-workspace-views .chat-find ~ .talk-expand {margin-inline-start:0}
 .project-editor .chat-history {
   width:min(92vw,520px);
   margin:auto;

@@ -1,0 +1,164 @@
+.project-editor-header {
+  grid-template-columns: minmax(0,1fr) auto;
+  gap:12px;
+}
+.project-editor-title { gap:11px }
+.project-editor-title h1 { min-width:0; font-size:16px; font-weight:675 }
+.project-editor-title h1 button {
+  display:flex; align-items:center; gap:9px; max-width:100%; min-height:34px;
+  border-radius:6px; letter-spacing:-.025em;
+}
+.project-editor-title h1 span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.project-editor-title h1 svg { flex:none; color:var(--muted) }
+.project-editor-title h1 button:hover svg { color:var(--text) }
+.project-editor-title .ub-saved {
+  justify-content:flex-start; width:138px; gap:7px; color:var(--muted); opacity:1;
+  font-size:13px; font-weight:450;
+}
+.project-editor-title .ub-saved::before { content:""; height:19px; width:1px; background:var(--line); margin-inline:4px 8px }
+.project-editor-title .ub-saved:hover { color:var(--text) }
+.project-editor-title .ub-saved span { display:inline }
+.project-editor-title .ub-saved[data-warning=true] { color:var(--error) }
+.project-header-integrations { display:flex; align-items:center; gap:5px }
+.project-header-tool { font-size:14px; font-weight:540; padding:6px 11px; min-height:35px }
+.project-header-integrations .editor-share {
+  color:var(--text); border:1px solid color-mix(in srgb,var(--line),var(--text) 12%);
+  background:var(--surface); margin-inline-start:14px; padding-inline:14px; position:relative;
+}
+.project-header-integrations .editor-share::before {
+  content:""; width:1px; height:21px; position:absolute; inset-inline-start:-16px; background:var(--line);
+}
+.project-header-integrations .editor-share:is(:hover,[aria-expanded=true]) { background:var(--selected) }
+.project-editor .project-header-publish {
+  background:#245deb; border-color:#406ffa; border-radius:8px; min-height:35px;
+  padding:6px 15px; font-size:14px; font-weight:600; gap:7px;
+}
+.project-editor .project-header-publish:enabled:hover { background:#1c50d0 }
+.project-editor .project-header-publish:disabled { opacity:.56 }
+
+/* Use the available pane width, including when the user resizes the split. */
+.project-editor .project-workspace-toolbar {
+  display:flex; align-items:center; flex:none; gap:16px; height:49px; padding:0 14px;
+  background:var(--rail); border-bottom:1px solid var(--line); white-space:nowrap;
+}
+.project-editor .project-preview-toolbar { min-height:49px; padding-block:4px }
+.project-preview-toolbar .project-preview-location { flex:1 1 0; min-width:0; max-width:360px; margin-inline-end:auto }
+.project-workspace-views, .editor-shortcuts, .editor-utilities { display:flex; align-items:center }
+.project-workspace-views { height:100%; gap:17px }
+.project-workspace-views button {
+  display:inline-flex; align-items:center; justify-content:center; position:relative; gap:6px;
+  height:100%; padding-inline:3px; color:var(--muted); font-size:14px; font-weight:550;
+}
+.project-workspace-views button:is(:hover,[aria-pressed=true]) { color:var(--text) }
+.project-workspace-views button[aria-pressed=true]::after {
+  content:""; position:absolute; inset:auto 0 -1px; height:2px; border-radius:3px 3px 0 0; background:#5986ff;
+}
+.project-workspace-views button:focus-visible { outline-offset:-3px }
+.project-workspace-views .project-mobile-control { display:none }
+.project-pending-plan { position:absolute; top:9px; inset-inline-end:-4px }
+.editor-shortcuts { gap:13px }
+.editor-shortcuts::before { content:""; width:1px; height:20px; background:var(--line) }
+.project-workspace-toolbar .editor-shortcuts .project-tool-button {
+  display:inline-flex; align-items:center; justify-content:center; padding:0 4px;
+  width:auto; height:34px; gap:6px; font-size:13.5px; font-weight:520;
+}
+.editor-utilities { gap:5px; margin-inline-start:auto }
+.project-workspace-toolbar .editor-utilities > button {
+  display:inline-grid; place-items:center; width:32px; height:34px; color:var(--muted); border-radius:8px;
+}
+.project-workspace-toolbar .editor-utilities > button:is(:hover,[aria-expanded=true]) { background:var(--selected); color:var(--text) }
+.project-workspace-toolbar .editor-utilities .project-tools-toggle { display:none }
+.project-tools-toggle { position:relative }
+.editor-alert { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--error) }
+button > .editor-alert { position:absolute; inset-block-start:3px; inset-inline-end:0 }
+.project-workspace-toolbar .workspace-audit-options { inset-inline-start:auto; inset-inline-end:8px; max-height:min(390px,calc(100dvh - 125px)) }
+.project-editor .chat-control-row .platform-options:has(.editor-platform-choice button) { width:min(275px,100%) }
+.editor-platform-choice { display:flex; align-items:center; gap:4px }
+.editor-platform-choice button {
+  flex:none; padding:6px; border:1px solid var(--line); border-radius:6px; font-size:.75rem; color:var(--muted);
+}
+.editor-platform-choice button:is(:hover,[aria-pressed=true]) { color:var(--text); background:var(--selected) }
+
+.editor-actions {
+  position:fixed; inset:auto; z-index:15; margin:0; padding:8px; overflow:auto; overscroll-behavior:contain;
+  border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--text); box-shadow:0 10px 30px #080c1745;
+}
+.editor-actions h2 { font-size:11px; letter-spacing:.055em; text-transform:uppercase; padding:8px 11px 4px; font-weight:650; color:var(--muted) }
+.editor-actions :is(button,summary) {
+  display:flex; align-items:center; gap:10px; min-height:40px; padding:6px 10px; text-align:start;
+  border-radius:7px; width:100%; font-size:13.5px; font-weight:490; cursor:pointer; list-style:none;
+}
+.editor-actions summary::-webkit-details-marker { display:none }
+.editor-actions :is(button:enabled,summary):hover { background:var(--selected) }
+.editor-actions :is(button,summary):focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
+.editor-actions svg { width:17px; height:17px; flex:none; color:var(--muted) }
+.editor-actions hr { border:0; border-top:1px solid var(--line); margin:5px 4px }
+.editor-actions :is(small,summary svg:last-child) { margin-inline-start:auto; color:var(--muted) }
+.editor-actions details[open] summary svg:last-child { transform:rotate(180deg) }
+.editor-actions details button { padding-inline-start:18px; font-size:13px }
+.editor-actions button:disabled { cursor:default; opacity:.55 }
+.project-editor:has(.project-header-integrations) .editor-compact-action { display:none }
+
+@container (max-width:625px) {
+  .project-editor .project-workspace-toolbar { gap:11px; padding-inline:10px }
+  .project-workspace-views { gap:10px }
+  .editor-shortcuts { gap:5px }
+  .editor-utilities { gap:1px }
+}
+@container (max-width:565px) {
+  .project-workspace-toolbar .editor-shortcuts .project-tool-button { font-size:13px; gap:4px; padding-inline:2px }
+}
+@container (max-width:530px) {
+  .editor-tool-label { display:none }
+  .project-workspace-toolbar .editor-shortcuts .project-tool-button { width:31px }
+  .editor-shortcuts { gap:2px }
+  .editor-shortcuts::before { margin-inline-end:3px }
+}
+@container (max-width:412px) {
+  .editor-shortcuts, .project-workspace-toolbar .editor-utilities .editor-settings { display:none }
+  .project-workspace-toolbar .editor-utilities .project-tools-toggle { display:inline-grid }
+}
+@container (max-width:395px) {
+  .project-preview-toolbar .project-select-button span { display:none }
+}
+@media (max-width:840px) {
+  .project-editor-header { padding-inline:10px; gap:7px }
+  .project-editor .project-header-integrations, .project-workspace-toolbar .editor-utilities .talk-expand { display:none }
+  .project-editor:has(.project-header-integrations) .editor-compact-action { display:flex }
+}
+@media (max-width:760px) {
+  .project-editor[data-pane=chat] { grid-template-rows:auto minmax(0,1fr) }
+  .project-editor[data-pane=chat] .project-pane-switch { display:none }
+  .project-editor .project-pane-switch .project-tools-toggle { flex:0 0 36px; display:grid; place-items:center }
+  .project-editor .project-editor-header { min-height:55px; padding:6px 9px }
+  .project-editor-title {
+    display:grid; grid-template-columns:31px 27px minmax(0,1fr); grid-template-rows:20px 16px; gap:0 8px;
+  }
+  .project-editor-title .project-navigation-button { grid-row:1/3; background:none; border:none; width:31px }
+  .project-editor-title .project-brand-mark { grid-row:1/3; width:27px; height:27px }
+  .project-editor-title h1 { font-size:14px }
+  .project-editor-title h1 button { min-height:20px; gap:5px }
+  .project-editor-title .ub-saved { width:max-content; min-height:16px; font-size:11px; gap:4px }
+  .project-editor-title .ub-saved::before { display:none }
+  .project-editor-title .ub-saved svg { width:12px }
+  .project-header-primary-actions { gap:5px }
+  .project-editor .project-header-publish { padding-inline:10px; min-height:33px; font-size:12.5px; gap:5px }
+  .project-header-primary-actions .icon-button { width:29px }
+  .project-editor .project-workspace-toolbar { height:46px; gap:6px; padding-inline:12px }
+  .project-workspace-views { gap:15px }
+  .project-workspace-views button { padding-inline:0; gap:5px; font-size:13.5px }
+  .project-workspace-views button svg { width:15px }
+  .project-workspace-views .project-mobile-control { display:inline-flex }
+  .editor-shortcuts, .project-workspace-toolbar .editor-utilities .editor-settings { display:none }
+  .project-workspace-toolbar .editor-utilities .project-tools-toggle { display:inline-grid }
+}
+@media (max-width:379px) {
+  .project-editor-title { grid-template-columns:30px minmax(0,1fr); gap:0 6px }
+  .project-editor-title .project-brand-mark, .project-workspace-views button svg, .project-header-publish svg { display:none }
+  .project-editor .project-workspace-toolbar { padding-inline:9px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion="Reduced"]) .project-editor :is(.project-editor-header,.project-workspace-toolbar,.editor-actions) :is(button,summary) {
+    transition:color 130ms ease, background-color 130ms ease;
+  }
+}

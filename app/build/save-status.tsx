@@ -7,17 +7,16 @@ type Props = {storageKey?: string | null; account?:string | null; id:string; war
 export function SaveStatus({storageKey:key,account,id,warning,onClick}:Props) {
   const [label, setLabel] = useState("On device");
   useEffect(()=>{
-    if(!key || !account) return;
     let sequence=0;
     function check(event?:Event){
       const detail=(event as CustomEvent | undefined)?.detail;
       if(detail && (detail.account ?? detail)!==account) return;
       const current=++sequence;
       try {
-        if(localStorage.getItem(option(key!))!=="yes") return setLabel("On device");
         if(!navigator.onLine) return setLabel("Offline");
+        if(!key || !account || localStorage.getItem(option(key))!=="yes") return setLabel("On device");
         if(detail?.text) return setLabel("Backup paused");
-        accountHasCopy(key!,id).then(saved=>{
+        accountHasCopy(key,id).then(saved=>{
           if(sequence===current) setLabel(saved?"Saved":event?.type==="usebydev:backup-complete"?"Backup pending":"Backing up");
         }).catch(()=>{if(sequence===current) setLabel("Check backup");});
       } catch {setLabel("Check storage");}
@@ -29,7 +28,7 @@ export function SaveStatus({storageKey:key,account,id,warning,onClick}:Props) {
   },[key,account,id,warning]);
   const Icon=warning?TriangleAlert:label==="Saved"?CloudCheck:label==="On device"?HardDrive:label==="Backing up"?CloudUpload:CloudOff;
   const text=warning?"Unsaved":label;
-  return <button type="button" className="ub-saved" data-ok={!warning && label==="Saved"} onClick={onClick}
+  return <button type="button" className="ub-saved" data-warning={warning || label.startsWith("Check") || label==="Backup paused"} data-ok={!warning && label==="Saved"} onClick={onClick}
     aria-label={text+" · Version history and backup"} title={text+" · Version history and backup"}><Icon size={15}/><span>{text}</span></button>;
 }
 

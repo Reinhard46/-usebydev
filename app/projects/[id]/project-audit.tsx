@@ -8,7 +8,7 @@ import { workspaceSteps } from "../../build/project-data";
 import WorkspaceDrawer from "./workspace-drawer";
 
 const auditLabel = "Audit & checks — platform, UI and database";
-const auditOptions = [
+export const auditOptions = [
   { id: "full", label: "Full platform audit", description: "Preview, build progress and integration status", icon: ShieldCheck },
   { id: "ui", label: "Check platform UI errors", description: "Headings, controls, images and layout", icon: Monitor },
   { id: "database-ui", label: "Check database UI errors", description: "Database interface and connection status", icon: Database },
@@ -19,7 +19,7 @@ export type AuditKind = typeof auditOptions[number]["id"];
 type Check = { title: string; detail: string; state: "Passed" | "Review" | "Unavailable" };
 export type AuditResults = { title: string; checks: Check[]; acceptance: string[] };
 
-export function AuditMenu({ onRun }: { onRun: (kind: AuditKind) => void }) {
+export function AuditMenu({ onRun, attention }: { onRun: (kind: AuditKind) => void; attention: boolean }) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -44,7 +44,10 @@ export function AuditMenu({ onRun }: { onRun: (kind: AuditKind) => void }) {
   }, [open]);
 
   return <div ref={container} className="workspace-audit">
-    <button ref={trigger} type="button" className="icon-button project-tool-button workspace-audit-trigger" aria-expanded={open} aria-controls="workspace-audit-options" aria-label={auditLabel} title={auditLabel} onClick={() => setOpen(!open)}><ShieldCheck size={18} aria-hidden="true" /></button>
+    <button ref={trigger} type="button" className="icon-button project-tool-button workspace-audit-trigger" aria-expanded={open} aria-controls="workspace-audit-options" aria-label={attention ? "Checks · Preview needs attention" : auditLabel} onClick={() => setOpen(!open)}>
+        <ShieldCheck size={16} aria-hidden="true" /><span className="editor-tool-label">Checks</span>
+        {attention && <span className="editor-alert" aria-hidden="true" />}
+      </button>
     <div id="workspace-audit-options" className="workspace-audit-options" role="group" aria-label="Audit options" data-open={open} inert={!open} onBlur={(event) => { if (event.relatedTarget && !container.current?.contains(event.relatedTarget)) setOpen(false); }}>
       {auditOptions.map(({ id, label, description, icon: Icon }) => <button type="button" key={id} onClick={() => { setOpen(false); trigger.current?.focus(); onRun(id); }}>
         <span className="workspace-audit-icon" data-kind={id}><Icon size={18} aria-hidden="true" /></span>

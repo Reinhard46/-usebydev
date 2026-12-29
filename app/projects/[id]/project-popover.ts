@@ -39,7 +39,7 @@ export function useProjectPopover(dialog: RefObject<HTMLDialogElement | null>, a
 
     const header = element.closest(".project-editor")?.querySelector<HTMLElement>(".project-editor-header");
     const composer = mode === "composer" ? anchor?.closest<HTMLElement>(".project-editor-composer") : undefined;
-    const toolbar = anchor?.closest<HTMLElement>(".project-workspace-toolbar, .project-editor-header")
+    const toolbar = anchor?.closest<HTMLElement>(".project-workspace-toolbar, .project-pane-switch, .project-editor-header")
       ?? composer?.closest(".project-conversation")?.querySelector<HTMLElement>(".project-workspace-toolbar");
     const viewport = window.visualViewport;
     const gap = 9;

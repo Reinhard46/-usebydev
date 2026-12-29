@@ -235,13 +235,13 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
         <button type="button" className="secondary" disabled={!canEdit && !editing} aria-pressed={editing} onClick={toggleEditing}>
           <Pencil size={15} aria-hidden="true" />{editing ? "Editing code" : "Edit code"}
         </button>
-        {dirty && <button type="button" className="secondary project-code-save" onClick={save}><Check size={16} aria-hidden="true" />Save changes</button>}
+        {dirty && <button type="button" className="secondary project-code-save" onClick={save}><Check size={16} aria-hidden="true" /><span>Save changes</span></button>}
         <button type="button" className="secondary project-code-copy-all" disabled={!hasFiles} data-copied={copiedAll} data-tooltip={copiedAll ? "Website code copied" : "Copy all code files"} data-tooltip-placement="bottom"
           onClick={() => void copy(files.flatMap((file) => "text" in file ? [`--- ${file.path} ---\n${file.text}`] : []).join("\n\n"), null)}>
-          {copiedAll ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}{copiedAll ? "Copied" : "Copy all"}
+          {copiedAll ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}<span>{copiedAll ? "Copied" : "Copy all"}</span>
         </button>
         <button type="button" className="secondary project-code-download" disabled={!hasFiles || downloading} onClick={() => void download()} data-tooltip="Download website ZIP" data-tooltip-placement="bottom">
-          <ArrowDownToLine size={16} aria-hidden="true" />{downloading ? "Preparing ZIP…" : "Download"}
+          <ArrowDownToLine size={16} aria-hidden="true" /><span>{downloading ? "Preparing ZIP…" : "Download"}</span>
         </button>
       </>, actions)}
     {!hasFiles ? <div className="project-code-empty">

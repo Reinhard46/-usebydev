@@ -347,6 +347,9 @@ try {
   const desktopTarget = platformOptions.getByLabel("Desktop", {exact:true});
   await desktopTarget.check();
   assert((await platforms.innerText()).includes("Desktop"));
+  const primaryDesktop = platformOptions.getByRole("button", {name:"Make Desktop the primary platform"});
+  await primaryDesktop.click();
+  assert.equal(await primaryDesktop.getAttribute("aria-pressed"), "true");
   await desktopTarget.uncheck();
   assert.equal((await platforms.innerText()).trim(), "Web");
   await page.keyboard.press("Escape");
@@ -408,12 +411,46 @@ try {
     await page.setViewportSize({width:390, height:844});
   }
 
+  step = "editor header";
+  const header = page.locator(".project-editor-header");
+  const bar = page.locator(".project-workspace-toolbar");
+  const actions = header.getByRole("button", {name:"Project actions"});
+  const menu = page.locator(".editor-actions");
+  const originalField = await text.boundingBox();
+  await text.fill("Keep my request.");
+  await actions.click();
+  await menu.waitFor();
+  assert.deepEqual(await text.boundingBox(), originalField);
+  for (const name of ["Project info", "Team members", "Store setup", "Open website preview"]) {
+    assert(await menu.getByRole("button", {name, exact:true}).isVisible());
+  }
+  for (const name of ["Code", "GitHub", "Share website"]) {
+    assert(await (mobile ? menu : header).getByRole("button", {name, exact:true}).isVisible());
+  }
+  await page.keyboard.press("End");
+  assert(await menu.getByRole("button", {name:"Store setup"}).evaluate(el => el === document.activeElement));
+  await page.keyboard.press("Escape");
+  assert(await actions.evaluate(el => el === document.activeElement));
+  await actions.click();
+  await text.click();
+  assert(await menu.isHidden());
+  if (mobile) await bar.getByRole("button", {name:"Workspace tools"}).click();
+  const shortcuts = mobile ? menu : bar;
+  await shortcuts.getByRole("button", {name:"Version history & backup", exact:true}).click();
+  const checkpoint = page.getByRole("button", {name:"Save checkpoint now"});
+  await checkpoint.waitFor();
+  await page.keyboard.press("Escape");
+  await checkpoint.waitFor({state:"hidden"});
+  assert.equal(await text.inputValue(), "Keep my request.");
+  assert.deepEqual(await text.boundingBox(), originalField);
+  await text.fill("");
+
   step = "editor toolbar";
   if (mobile) {
     const tools = page.getByRole("button", { name: "Workspace tools", exact: true });
     assert.equal(await tools.getAttribute("aria-expanded"), "false");
     await tools.click();
-    await page.getByRole("button", { name: "Restore points", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Version history & backup", exact: true }).waitFor();
     await tools.click();
     await page.getByRole("button", { name: "Activity", exact: true }).click();
     await page.getByRole("button", { name: "Chat", exact: true }).click();
