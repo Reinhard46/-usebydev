@@ -273,7 +273,7 @@ export default function DemoChat({ review, turns, activity, awaiting, retry, pau
   }, [autoScroll, !!activity, latest, waiting]);
   const planActions = latestPlan && (!inProject || (!activity && latest === latestPlan)) && (!awaiting || !activity || activity.elapsedMs !== undefined) && !(waiting && latest === latestPlan) && (<>
     <div className="demo-chat-actions">
-      <button type="button" className="secondary" onClick={() => { setCopyStatus(""); onImprove(latestPlan); }}><RotateCcw size={15} aria-hidden="true" />Improve again</button>
+      <button type="button" className="secondary" disabled={!inProject && !canCreate} onClick={() => { setCopyStatus(""); onImprove(latestPlan); }}><RotateCcw size={15} aria-hidden="true" />Improve again</button>
       <button type="button" className="secondary" onClick={() => onApply(formatPlan(latestPlan))}><Check size={15} aria-hidden="true" />Use in input</button>
       <button type="button" className="secondary demo-chat-primary" disabled={!canCreate} title={inProject ? "Apply this plan to the project preview" : "Open the project workspace with this plan"} onClick={() => onBuild(latestPlan)}><ArrowUp size={16} aria-hidden="true" />Build with this</button>
     </div>

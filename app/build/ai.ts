@@ -5,11 +5,13 @@ export type Mode = "ask" | "chat" | "plan" | "build" | "project";
 export type BuildInput = {
   mode: Mode;
   prompt: string;
+  reference?: string;
   brief?: string;
   platforms?: string[];
   detail?: string;
   history?: { question: string; answer: string }[];
   originalRequest?: string;
+  approvedSteps?: string[];
   previous?: { html: string; css: string };
 };
 export type BuildResult = {
@@ -23,10 +25,13 @@ export type BuildResult = {
 };
 
 // Preserve the first brief in long conversations without silently attaching private notes.
- export function originalRequest(turns: ChatTurn[]) {
-   const current = turns.filter(turn => !("undone" in turn && turn.undone));
-   return current.length > 6 ? current[0].question.slice(0, 1000) : undefined;
- }
+export function originalRequest(turns: ChatTurn[], initialBuildPrompt?: string) {
+  const current = turns.filter(turn => !("undone" in turn && turn.undone));
+  const first = current[0]?.question;
+  // Preserve a long original brief even when it was shortened in recentChat.
+  if (initialBuildPrompt !== undefined && first?.length > 1000 && first !== initialBuildPrompt) return first;
+  return current.length > 6 ? first.slice(0, 1000) : undefined;
+}
 
  export function recentChat(turns: ChatTurn[]) {
   return turns.filter(turn => !("undone" in turn && turn.undone)).slice(-6).map(turn => ({

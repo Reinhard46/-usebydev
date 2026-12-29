@@ -5,7 +5,10 @@ import type { BuildInput, BuildResult } from "./ai";
 
 // A new project outlives the composer that started it. The caller owns cancellation.
 const editTimeout = "The edit timed out. Your preview is unchanged. Send again to retry.";
-export class BuildProblem extends Error {}
+export class BuildProblem extends Error {
+  readonly dailyLimit: boolean;
+  constructor(message: string, dailyLimit = false) { super(message); this.dailyLimit = dailyLimit; }
+}
 export async function readBuildStream(body: ReadableStream<Uint8Array>, progress?: Progress, idleMs = 32_000) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -51,6 +54,22 @@ export async function readBuildStream(body: ReadableStream<Uint8Array>, progress
 }
 export async function requestBuild(user: string, input: BuildInput, signal: AbortSignal, progress?: Progress): Promise<BuildResult> {
   const editing = input.mode === "project" && input.previous;
+  if (input.reference && input.reference.length > 700_000) {
+    // Uploaded images already come from the local JPEG encoder. Re-scale unusually dense images.
+    if (!input.reference.startsWith("data:image/jpeg;base64,")) throw new BuildProblem("Choose a JPEG photo.");
+    const photo = new Image();
+    photo.src = input.reference;
+    await photo.decode();
+    signal.throwIfAborted();
+    const canvas = document.createElement("canvas");
+    const ratio = Math.min(1, 768 / Math.max(photo.naturalWidth, photo.naturalHeight));
+    canvas.width = Math.max(1, Math.round(photo.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(photo.naturalHeight * ratio));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new BuildProblem("Choose a smaller photo.");
+    ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
+    input = { ...input, reference: canvas.toDataURL("image/jpeg", 0.7) };
+  }
   const response = await fetch("/api/build", {
     method: "POST", cache: "no-store", redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(editing ? 50_000 : 110_000)]),
@@ -64,7 +83,7 @@ export async function requestBuild(user: string, input: BuildInput, signal: Abor
     result = await readBuildStream(response.body, progress);
   } else result = await response.json();
   if (!response.ok) {
-    throw new BuildProblem(typeof result?.error === "string" ? result.error : "Could not finish. Try again.");
+    throw new BuildProblem(typeof result?.error === "string" ? result.error : "Could not finish. Try again.", response.status === 429 && result?.code === "daily_limit");
   }
   if (!result || !["reply", "site", "plan"].includes(result.kind) || typeof result.message !== "string" ||
       (result.kind === "site" && !result.files?.length)) throw new Error();
@@ -106,6 +125,7 @@ export function useBuilder(user: string | null, scope: string, context: unknown[
   function cancel() {
     freeze();
     setInterrupted(true);
+    setBuilding(false);
     request.current?.abort();
     request.current = null;
     setPending(false);
@@ -145,7 +165,7 @@ export function useBuilder(user: string | null, scope: string, context: unknown[
         ? editTimeout : error instanceof BuildProblem ? error.message : "Could not finish. Your draft is here. Try again.");
     } finally {
       if (active()) {
-        if (stale) setBuilding(false);
+        setBuilding(false);
         if (stale) setNote("The draft changed. Send again when ready.");
         freeze();
         request.current = null;

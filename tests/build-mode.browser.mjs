@@ -18,7 +18,7 @@ try {
   page.setDefaultTimeout(6500);
   const errors = [];
   page.on("pageerror", () => errors.push(true));
-  const requests = [];
+  const requests = [], payloads = [];
   let fail = false, delay = 350, remaining = 20, failUsage = false, usageDelay = 0;
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
@@ -40,6 +40,7 @@ try {
       }
       const { mode } = route.request().postDataJSON();
       requests.push(mode);
+      payloads.push(route.request().postDataJSON());
       const shouldFail = fail;
       await pause(delay);
       if (shouldFail) return route.fulfill({ status: 503, json: { error: "Please retry this request." } }).catch(() => {});
@@ -162,6 +163,18 @@ try {
   await usage.waitFor({state:"hidden"});
   assert.equal(await field.inputValue(), idea);
 
+  step = "zero allowance";
+  remaining = 0;
+  await refresh();
+  const checkAgain = composer.getByRole("button", { name: "Check again" });
+  await checkAgain.waitFor();
+  assert(await send.isDisabled());
+  assert.equal(await field.inputValue(), idea);
+  assert.equal(requests.length, 0);
+  remaining = 20;
+  await checkAgain.click();
+  await checkAgain.waitFor({state:"hidden"});
+
   step = "ask failure";
   fail = true;
   await send.click();
@@ -205,6 +218,80 @@ try {
   await editor.waitFor();
   await editor.locator(".build-balance").waitFor();
   assert.deepEqual(requests, ["ask", "ask", "plan", "plan", "build"]);
+  step = "fresh brief and starter prompts";
+  const openBuild = async () => {
+    await page.goto(origin + "/build", {waitUntil:"domcontentloaded"});
+    await picker.waitFor();
+    assert.equal(await field.inputValue(), "");
+    assert.equal(await composer.locator(".brief-plan").count(), 0);
+  };
+  await openBuild();
+  const starters = page.locator(".ub-starters button");
+  assert.equal(await starters.count(), 8);
+  await starters.first().click();
+  const example = await field.inputValue();
+  await starters.first().click();
+  assert.equal(await field.inputValue(), example);
+  await starters.nth(1).click();
+  await page.getByRole("button", {name:"Add to brief"}).click();
+  assert((await field.inputValue()).startsWith(example + "\n\n"));
+  await field.fill("a".repeat(4001));
+  assert(await send.isDisabled());
+  assert.equal((await field.inputValue()).length, 4001);
+
+  step = "plan detail and photo selection";
+  await field.fill(idea);
+  await composer.locator(".plan-menu summary").click();
+  await composer.locator(".plan-menu .composer-menu-option").first().click();
+  assert.equal((await picker.innerText()).trim(), "Plan");
+  const image = await page.evaluate(() => document.createElement("canvas").toDataURL().split(",")[1]);
+  const attach = async () => {
+    await composer.locator('input[accept="image/*"]').setInputFiles({
+      name: "sample.png", mimeType: "image/png", buffer: Buffer.from(image,"base64"),
+    });
+    await composer.locator(".ub-ref-options button").first().waitFor();
+  };
+  await attach();
+  await page.reload({waitUntil:"domcontentloaded"});
+  await composer.getByText("Continue without").waitFor();
+  assert(await send.isDisabled());
+  await attach();
+  await composer.locator(".ub-ref-options button").first().click();
+  await send.click();
+  const buildPlan = composer.getByRole("button", {name:"Build with this"});
+  await buildPlan.waitFor();
+  assert.equal(payloads.at(-1).mode, "plan");
+  assert(payloads.at(-1).reference);
+  assert.deepEqual(payloads.at(-1).history, []);
+
+  step = "resume an unfinished plan";
+  const change = "Add a gallery of glazed cups.";
+  await field.fill(change);
+  await page.locator(".projects-heading").getByRole("button", {name:"New project"}).click();
+  assert.equal(await field.inputValue(), "");
+  assert.equal(await composer.locator(".brief-plan").count(), 0);
+  await page.getByRole("button", {name:"Messages", exact:true}).click();
+  await page.getByRole("button", {name:"Draft history"}).click();
+  await page.getByRole("dialog").getByRole("button", {name: /local artists/}).first().click();
+  await buildPlan.waitFor();
+  assert.equal(await field.inputValue(), change);
+  assert.equal(await composer.locator(".ub-ref-options [aria-pressed=true]").count(), 0);
+  step = "build with plan and latest edit";
+  if (mobile) {
+    await select("Build");
+    await send.click();
+  } else await buildPlan.click();
+  await page.waitForURL(/\/projects\//);
+  await page.frameLocator('iframe[title="Website preview"][data-inactive="false"]').getByText("Test shop").waitFor();
+  assert.equal(requests.length, 7);
+  const built = payloads.at(-1);
+  assert.equal(built.mode, "build");
+  assert.equal(built.brief, "A simple store");
+  assert.deepEqual(built.approvedSteps, ["Add a menu"]);
+  assert.equal(built.prompt, change);
+  assert.equal(built.reference, undefined);
+  assert.equal(built.history[0].question, idea);
+  await openBuild();
   assert.deepEqual(errors, []);
   console.log("pass");
 } catch (error) {

@@ -6,7 +6,7 @@ import { readBytes } from "../../connections/body";
 import { connection, Problem, throttle } from "../../connections/store";
 import { buildResponse, BuildProviderProblem } from "../../connections/providers";
 import { options, readInput, readOutput } from "./generate";
-import { buildUsage, takeBuild } from "./limits";
+import { buildUsage, takeBuild, settleBuild } from "./limits";
 
 export const runtime = "nodejs";
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     if (!user.emailVerified) return json({ error: "Verify your email to use AI Build." },403);
     if (request.headers.get("x-build-account") !== encodeURIComponent(user.id))
       return json({ error: "Your account changed. Reload the builder." },403);
-    const bytes = await readBytes(request, 100_000);
+    const bytes = await readBytes(request, 850_000);
     let body: unknown;
     try { body = JSON.parse(bytes.toString("utf8")); }
     catch { return json({ error: "Send a valid project message." },400); }
@@ -47,23 +47,29 @@ export async function POST(request: Request) {
     }
     if (request.signal.aborted) return json({ error: "Request cancelled." },499);
     const started = Date.now();
-     const remaining = takeBuild(db,user.id,started);
-     let usage: ReturnType<typeof tokenCounts>;
-    if (remaining === null) return json({ error: "Daily Build limit reached. Try again after midnight UTC." },429);
+    const hold = crypto.randomUUID();
+    const remaining = takeBuild(db,user.id,started,hold);
+    let usage: ReturnType<typeof tokenCounts>;
+    if (remaining === null) return json({ code: "daily_limit", error: buildUsage(db, user.id).platformFull
+      ? "Shared AI capacity is full today. Your draft is safe. Try again after midnight UTC."
+      : "Daily AI allowance reached. Your draft is safe. Try again after midnight UTC." },429);
     async function run(progress?: Progress, cancel?: AbortSignal) {
-       let status = 503;
-       try {
-         const result = await generate(progress, cancel);
-         status = result.status;
-         return result;
-       } finally {
-         // Observability must never turn a finished build into a failed edit.
-         try { recordBuild(db!, started, status, value!.model!, usage); } catch { /* unavailable */ }
-       }
-     }
-     async function generate(progress?: Progress, cancel?: AbortSignal) {
+      let status = 503;
+      try {
+        const result = await generate(progress, cancel);
+        status = result.status;
+        return result;
+      } finally {
+        settleBuild(db!, hold, status === 200 && !request.signal.aborted && !cancel?.aborted);
+        // Observability must never turn a finished build into a failed edit.
+        try { recordBuild(db!, started, status, value!.model!, usage); } catch { /* unavailable */ }
+      }
+    }
+
+    async function generate(progress?: Progress, cancel?: AbortSignal) {
       progress?.("accepted");
-      const lifetime = cancel ? AbortSignal.any([request.signal, cancel]) : request.signal;
+      const deadline = AbortSignal.timeout(100_000);
+      const lifetime = AbortSignal.any(cancel ? [request.signal, cancel, deadline] : [request.signal, deadline]);
       let result;
       try {
         const editing = input.mode === "project" && input.previous;
@@ -78,12 +84,13 @@ export async function POST(request: Request) {
           return json({ error: "OpenAI denied access. Check the key and model in Admin." },502);
         return json({ error: "OpenAI could not finish. Retry or check the selected model in Admin." },502);
       }
+      if (lifetime.aborted) return json({error:"The request stopped before completion. Try again."}, 504);
       const current = await account();
       if (!current?.emailVerified || current.id !== user!.id) return json({ error: "Sign in again to continue." },401);
       if (connection(db!,"openai").state.revision !== state.revision)
         return json({ error: "The OpenAI connection changed. Try again." },409);
       try {
-        return json({ ...readOutput(result, input.mode, input.previous), remaining });
+        return json({ ...readOutput(result, input.mode, input.previous), remaining: buildUsage(db!, user!.id).remaining });
       } catch (error) {
         if (error instanceof Problem && [400,502].includes(error.status)) return json({error:error.message},error.status);
         return json({error:"The response could not be applied. Your project is unchanged. Try again."},502);

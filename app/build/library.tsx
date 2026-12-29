@@ -13,10 +13,10 @@ export const shelves = [
 export type Shelf = typeof shelves[number][0];
 
 const starters = [
-  ["Online store", ShoppingBag, "Create a responsive online store with category filters, a product gallery and a shopping bag for "],
-  ["Portfolio", PanelsTopLeft, "Build a portfolio with a featured project, case studies and a contact section for "],
-  ["Booking site", CalendarDays, "Build a booking website with services, availability and an appointment request form for "],
-  ["Web app", Store, "Build a web app with a dashboard, search, filters and a detail view for "],
+  ["Online store", ShoppingBag, "Create a responsive online store for a home goods brand. Include product categories, a gallery and a shopping bag preview."],
+  ["Portfolio", PanelsTopLeft, "Build a portfolio for a designer with a featured project, case studies and a contact section."],
+  ["Booking site", CalendarDays, "Build a booking website for a local studio with services, available times and a preview of the appointment request flow."],
+  ["Web app", Store, "Build a web app for managing projects with a dashboard, search and filter controls, and a project detail view."],
   ["Restaurant", Utensils, "Build a mobile-first restaurant site with an illustrated seasonal menu grouped by course, dietary labels, opening hours, directions and clear reservation details. Keep contact information editable and do not invent reviews."],
    ["Property", House, "Build a property showcase with an editorial introduction, accessible property cards, price and amenities, visit information and an enquiry section. Clearly label sample listings."],
    ["Product launch", Presentation, "Build a responsive product landing page with original SVG product artwork, a benefit-led headline, feature comparisons, plans, FAQ and working links to each section. Do not invent endorsements."],

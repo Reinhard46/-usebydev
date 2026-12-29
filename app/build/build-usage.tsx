@@ -6,9 +6,10 @@ import { notifyLowAllowance } from "./workspace-notices";
 import { useProjectStorage } from "./project-scope";
 import type { buildUsage } from "../api/build/limits";
 
-type Usage = ReturnType<typeof buildUsage>;
+export type Usage = ReturnType<typeof buildUsage>;
 
-type UsageProps = { busy: boolean; detailed?: boolean; profile?: boolean };
+type UsageProps = { busy: boolean; detailed?: boolean; profile?: boolean;
+  onUsage?: (usage: Usage) => void; onStatus?: (status: "checking" | "ready" | "failed") => void };
 
 export function BuildUsage(props: UsageProps) {
    const { userId } = useProjectStorage();
@@ -16,7 +17,7 @@ export function BuildUsage(props: UsageProps) {
    return <AccountUsage key={userId} {...props} />;
  }
 
- function AccountUsage({ busy, detailed = false, profile = false }: UsageProps) {
+ function AccountUsage({ busy, detailed = false, profile = false, onUsage, onStatus }: UsageProps) {
   const { userId } = useProjectStorage();
   const [usage, setUsage] = useState<Usage>();
   const [failed, setFailed] = useState(false);
@@ -34,6 +35,7 @@ export function BuildUsage(props: UsageProps) {
       const controller = new AbortController();
       pending = controller;
       if (detailed) setRefreshing(true);
+      onStatus?.("checking");
       window.clearTimeout(timer);
       try {
         const response = await fetch("/api/build", {
@@ -46,11 +48,16 @@ export function BuildUsage(props: UsageProps) {
           !Number.isInteger(data.used) || !Number.isFinite(data.resetsAt)) throw new Error();
         if (controller.signal.aborted) return;
         setUsage(data);
+        onUsage?.(data);
+        onStatus?.("ready");
         if (userId && !data.platformFull) notifyLowAllowance(userId, data.remaining, data.resetsAt);
         setFailed(false);
         timer = window.setTimeout(refresh, Math.max(3000, data.resetsAt - Date.now() + 500));
       } catch {
-        if (!controller.signal.aborted) setFailed(true);
+        if (!controller.signal.aborted) {
+          setFailed(true);
+          onStatus?.("failed");
+        }
       } finally {
         if (detailed && !controller.signal.aborted) setRefreshing(false);
       }
@@ -66,7 +73,7 @@ export function BuildUsage(props: UsageProps) {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("build-usage-change", onFocus);
     };
-  }, [userId, busy, detailed]);
+  }, [userId, busy, detailed, onUsage, onStatus]);
 
   if (!userId) return null;
   const status = failed ? "Usage unavailable" : !usage ? "Checking usage…" :
@@ -85,7 +92,7 @@ export function BuildUsage(props: UsageProps) {
       {usage && !failed && <p>{usage.used} of {usage.limit} requests used. Resets at {new Date(usage.resetsAt).toLocaleTimeString([], {
         hour: "2-digit", minute: "2-digit", timeZoneName: "short" })}.</p>}
     </div>
-    <p>Each AI request counts towards your daily limit, including failed attempts.</p>
+    <p>A request reserves one place while it runs. If generation fails, your place is returned. The shared daily limit still applies.</p>
   </section>;
   const amount = failed ? (profile ? "Retry" : "Usage") : usage?.platformFull ? "Limit" : usage ? usage.remaining + "/" + usage.limit : "…";
   return <>
@@ -102,7 +109,7 @@ export function BuildUsage(props: UsageProps) {
       {usage && !failed && <p>{usage.used} used across your projects. Resets at {new Date(usage.resetsAt).toLocaleString([], {
         hour: "numeric", minute: "2-digit", timeZoneName: "short",
       })}.</p>}
-      <p>Each Ask, Plan or Build counts once when accepted. Each retry counts separately. Stopping a request after it starts still counts. Preview, undo and download use none.</p>
+      <p>Ask, Plan and Build reserve one request while running. Failed generations return it. Preview, undo and downloads use none.</p>
       <p>The shared daily limit can also pause AI requests. This counter shows your request allowance.</p>
       <button type="button" onClick={() => dialog.current?.close()}>Close</button>
     </dialog>

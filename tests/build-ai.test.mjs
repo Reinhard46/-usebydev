@@ -9,7 +9,7 @@ const resolver = registerHooks({
     return next(local.includes(name) ? name + ".ts" : name, context);
   },
 });
-const { buildUsage, takeBuild, dailyLimit, platformLimit } = await import("../app/api/build/limits.ts");
+const { buildUsage, takeBuild, settleBuild, dailyLimit, platformLimit } = await import("../app/api/build/limits.ts");
 const { readInput, options, readOutput } = await import("../app/api/build/generate.ts");
 const { websiteFiles } = await import("../app/api/build/website.ts");
 const { originalRequest, recentChat, buildPlan, generatedSource, websiteVersion } = await import("../app/build/ai.ts");
@@ -254,3 +254,66 @@ test("repair code fences around individual edits without charging for a second r
   const lost=guarded.restore(websiteFiles("New",'<main><h1>Other</h1></main>',css,true));
   assert.equal(lost,undefined);
  });
+
+test("failed, cancelled and abandoned generations release only that user's place", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    assert.equal(takeBuild(db, "a", 1000, "first"), dailyLimit - 1);
+    assert.equal(takeBuild(db, "a", 1000, "second"), dailyLimit - 2);
+    takeBuild(db, "b", 1000, "third");
+    settleBuild(db, "second", true, 1200);
+    settleBuild(db, "first", false, 1201);
+    settleBuild(db, "first", true, 1202);
+    settleBuild(db, "second", false, 1203);
+    assert.equal(buildUsage(db, "a", 1204).used, 1);
+    assert.equal(buildUsage(db, "b", 1204).used, 1);
+    assert.equal(buildUsage(db, "b", 181001).used, 0);
+    settleBuild(db, "third", true, 181002);
+    assert.equal(buildUsage(db, "b", 181003).used, 0);
+    assert.equal(buildUsage(db, "a", 181003).used, 1);
+    assert.equal(takeBuild(db, "a", 86400000, "next"), dailyLimit - 1);
+    assert.equal(buildUsage(db, "a", 86400000).used, 1);
+  } finally { db.close(); }
+});
+
+test("retries still consume the shared daily budget", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    for (let i=0; i<platformLimit; i++) {
+      assert.equal(takeBuild(db, "a", 10, String(i)), dailyLimit - 1);
+      settleBuild(db, String(i), false, 20);
+    }
+    assert.equal(buildUsage(db, "a", 21).remaining, dailyLimit);
+    assert.equal(takeBuild(db, "b", 21), null);
+  } finally { db.close(); }
+});
+
+test("send just the selected JPEG as a separate visual input without embedding it in text", () => {
+  const base = { mode:"build", prompt:"Design a salon", history:[] };
+  const prefix = "data:image/jpeg;base64,";
+  const reference = prefix + Buffer.from([255,216,255,...new Uint8Array(42),255,217]).toString("base64");
+  const request = options(readInput({ ...base, reference }));
+  assert.equal(request.input.length, 1);
+  const [text, image] = request.input[0].content;
+  assert.equal(text.type, "input_text");
+  assert.equal(text.text.includes(reference), false);
+  assert.equal(image.type, "input_image");
+  assert.equal(image.image_url, reference);
+  assert.equal(typeof options(readInput(base)).input, "string");
+  for (const invalid of ["https://example.test/file", "data:image/svg+xml,<svg/>", prefix+"x", reference+"=", prefix+"a".repeat(700000)]) {
+    assert.throws(() => readInput({...base, reference:invalid}));
+  }
+});
+
+test("first builds include the entire approved plan and the last edit within independent limits", () => {
+  const input = { mode: "build", history: [], prompt: "x".repeat(3996) + "edit",
+    brief: "y".repeat(3996) + "plan", approvedSteps: ["Keep the menu", "Add a gallery"] };
+  const body = JSON.parse(options(readInput(input)).input);
+  assert.equal(body.prompt, input.prompt);
+  assert.equal(body.brief, input.brief);
+  assert.deepEqual(body.approvedSteps, input.approvedSteps);
+  for (const approvedSteps of ["text", [null], Array(11).fill("x"), ["x".repeat(601)]]) {
+    assert.throws(() => readInput({ ...input, approvedSteps }));
+  }
+  assert.throws(() => readInput({ ...input, mode: "ask" }));
+});

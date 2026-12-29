@@ -39,7 +39,7 @@ export default function DraftHistory({ drafts, onPick, onClose }: {
             dialog.current?.close();
             onPick(index);
           }}>
-            <span>{title || prompt?.trim() || images?.[0]?.name}</span>
+            <span>{title || prompt?.trim() || images?.[0]?.name || "Photo draft · reattach photos"}</span>
             <small>{Number.isFinite(timestamp) && formatter.format(timestamp) + " · "}
               {!turns.length ? "Unsent" : turns.length === 1 ? "1 message" : turns.length + " messages"}</small>
             <ChevronRight size={16} aria-hidden="true" />

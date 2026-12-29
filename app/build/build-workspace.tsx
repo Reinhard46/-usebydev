@@ -1,8 +1,9 @@
 "use client";
 
-import { buildPlan, recentChat } from "./ai";
+import { buildPlan, originalRequest, recentChat } from "./ai";
 import { startInitialBuild } from "./initial-build";
 import { ChatWork } from "./chat-work";
+import { VisualReference } from "./visual-reference";
 import { useBuilder } from "./use-builder";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -28,7 +29,7 @@ import Appearance, { useAppearance } from "./appearance";
 import MicrophoneControls from "./microphone-controls";
 import { captureBriefImage, readBriefImage, referencePhotoLimit } from "./brief-images";
 import type { BriefImage } from "./brief-images";
-import { readBriefText } from "./brief-text";
+import { briefLimit, joinBrief, readBriefText } from "./brief-text";
 import SmartReview, { SmartHint, useSmartReview } from "./smart-review";
 import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "./demo-chat";
 import DraftHistory from "./draft-history";
@@ -41,7 +42,8 @@ import ProfileMenu from "./profile-menu";
 import { Library, Starters, shelves, type Shelf } from "./library";
 import { readMode } from "./chat-state";
 import { IntentPicker, type Intent } from "./intent";
-import { BuildUsage } from "./build-usage";
+import { BuildUsage, type Usage } from "./build-usage";
+import "./build-entry.css";
 import ProjectBackupControls from "./project-backup-controls";
 import { activeKnowledgeNotes } from "./knowledge";
 import { useProjectStorage } from "./project-scope";
@@ -84,6 +86,7 @@ type SavedDraft = {
   turns: ChatTurn[];
   prompt?: string;
   images?: BriefImage[];
+  missingPhotos?: number;
   chatOpen?: boolean;
   platforms?: Target[];
   mode?: PlanMode | null;
@@ -94,10 +97,6 @@ type SavedDraft = {
 type BuildChat = SavedDraft & { open: boolean; closedDrafts?: SavedDraft[] };
 const sidebarKey = "usebydev.sidebar";
 const imageLimit = referencePhotoLimit;
-function mergeBrief(current: string, addition: string) {
-  return [current, addition].filter(Boolean).join("\n\n").slice(0, 4000);
-}
-
 export default function StandaloneBuildWorkspace({ initialSettingsPage, knowledgeProjectId, addKnowledge }: {
   initialSettingsPage?: SettingsPage;
   knowledgeProjectId?: string;
@@ -147,6 +146,19 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const [pastedBrief, setPastedBrief] = useState("");
   const [showBriefFiles, setShowBriefFiles] = useState(false);
   const [briefImages, setBriefImages] = useState<BriefImage[]>([]);
+  const [reference, setReference] = useState<BriefImage>();
+  const selectedPhoto = briefImages.find(photo => photo === reference);
+  const [missingPhotos, setMissingPhotos] = useState(0);
+  const [readingBrief, setReadingBrief] = useState(false);
+  const [usage, setUsage] = useState<Usage>();
+  const [usageStatus, setUsageStatus] = useState<"checking" | "ready" | "failed">("checking");
+  const [starter, setStarter] = useState<string>();
+  const starterChoice = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!starter || !starterChoice.current) return;
+    starterChoice.current.querySelector("button")?.focus({ preventScroll: true });
+    starterChoice.current.scrollIntoView({ block: "nearest" });
+  }, [starter]);
   const [addingImages, setAddingImages] = useState(false);
   const [dictating, setDictating] = useState(false);
   const [spokenPreview, setSpokenPreview] = useState("");
@@ -177,8 +189,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const { workspace, navigate } = useSettingsNavigation(settingsPage);
   const smart = useSmartReview(Boolean(settingsPage) || dictating || addingImages);
   const { prompt, setPrompt, composer } = smart;
-  const visibleBrief = mergeBrief(prompt, spokenPreview);
-  const hasInput = Boolean(prompt.trim()) || briefImages.length > 0;
+  const visibleBrief = joinBrief(prompt, spokenPreview);
+  const overLimit = visibleBrief.length > briefLimit;
+  const hasInput = Boolean(prompt.trim()) || briefImages.length > 0 || missingPhotos > 0;
   const sidebarOpen = mobileLayout ? mobileSidebar : !sidebarHidden;
   const sidebarAction = sidebarOpen ? "Close sidebar" : "Open sidebar";
   const linkedProject = loadedProjects?.find(({ id }) => id === settingsProjectId);
@@ -227,7 +240,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   useLayoutEffect(() => {
     try {
       const saved = unsavedBriefKey && localStorage.getItem(unsavedBriefKey);
-      if (saved) setPrompt((current) => current || saved.slice(0, 4000));
+      if (saved) setPrompt((current) => current || saved);
     } catch {
       // The composer remains editable when browser storage is unavailable.
     }
@@ -236,13 +249,15 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       if (saved) {
         const chat: BuildChat = JSON.parse(saved);
         chooseMode(readMode(chat.intent));
+        if (typeof chat.prompt === "string") setPrompt(chat.prompt);
+        if (Number.isInteger(chat.missingPhotos)) setMissingPhotos(chat.missingPhotos ?? 0);
         if (Array.isArray(chat.closedDrafts)) {
           setClosedDrafts(chat.closedDrafts.filter((item) => Array.isArray(item?.turns) &&
-            (item.turns.length || (typeof item.prompt === "string" && item.prompt.trim()))));
+            (item.turns.length || item.missingPhotos || (typeof item.prompt === "string" && item.prompt.trim()))));
         }
-        if (Array.isArray(chat.turns) && chat.turns.length && !chat.open && !chat.closedDrafts) {
+        if (Array.isArray(chat.turns) && chat.turns.length && !chat.open) {
           // Older versions hid a closed conversation but left its turns active.
-          setClosedDrafts([chat]);
+          setClosedDrafts(previous => [{ turns: chat.turns, chatOpen: true, intent: chat.intent }, ...previous]);
         } else if (Array.isArray(chat.turns)) {
           setChatTurns(chat.turns);
           if (chat.feedback) setFeedback(chat.feedback);
@@ -263,22 +278,25 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   useLayoutEffect(() => {
     if (!briefRestored || !unsavedBriefKey) return;
     try {
-      if (visibleBrief) localStorage.setItem(unsavedBriefKey, visibleBrief);
+      if (prompt) localStorage.setItem(unsavedBriefKey, prompt);
       else localStorage.removeItem(unsavedBriefKey);
     } catch {
       // Keep the current text in the composer even if saving fails.
     }
-  }, [briefRestored, visibleBrief]);
+  }, [briefRestored, prompt, unsavedBriefKey]);
 
   useLayoutEffect(() => {
     if (!briefRestored || !demoChatKey) return;
     try {
       // Keep reference photos in memory, out of the tab's limited text storage.
       const chat: BuildChat = {
-        turns: chatTurns, open: chatOpen, intent: chosenMode,
-        closedDrafts: closedDrafts.map(({ images, ...draft }) => draft),
+        turns: chatTurns, open: chatOpen, intent: chosenMode, prompt,
+        missingPhotos: missingPhotos + briefImages.length,
+        closedDrafts: closedDrafts.map(({ images, ...draft }) => ({
+          ...draft, missingPhotos: (draft.missingPhotos ?? 0) + (images?.length ?? 0),
+        })),
       };
-      if (chatTurns.length || hasInput) {
+      if (chatTurns.length || hasInput || selectedTargets.length || planMode) {
         chat.platforms = selectedTargets;
         chat.mode = planMode;
         chat.feedback = feedback;
@@ -288,7 +306,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     } catch {
       // Keep the conversation available for the current page.
     }
-  }, [briefRestored, chatTurns, closedDrafts, chatOpen, hasInput, selectedTargets, planMode, feedback, draftContext, chosenMode]);
+  }, [briefRestored, prompt, briefImages.length, missingPhotos, chatTurns, closedDrafts, chatOpen, hasInput, selectedTargets, planMode, feedback, draftContext, chosenMode]);
 
   useLayoutEffect(() => {
     const field = composer.current;
@@ -403,13 +421,37 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   function newProject() {
+    if (composerBusy) return;
     showBuild();
+    switchDraft();
     requestAnimationFrame(() => composer.current?.focus());
   }
 
   function appendBrief(text: string) {
-    setPrompt((current) => mergeBrief(current, text));
+    setStarter(undefined);
+    setAttachmentError("");
+    setPrompt((current) => joinBrief(current, text));
     composer.current?.focus();
+  }
+
+  function pickStarter(text: string, action?: "add" | "replace") {
+    if (composerBusy) return;
+    if (prompt.includes(text)) {
+      setStarter(undefined);
+      composer.current?.focus();
+      return;
+    }
+    if (prompt.trim() && !action) {
+      setStarter(text);
+      return;
+    }
+    if (!selectedTargets.length) setSelectedTargets(["web"]);
+    if (action === "replace") {
+      setStarter(undefined);
+      setAttachmentError("");
+      setPrompt(text);
+      composer.current?.focus();
+    } else appendBrief(text);
   }
 
   function closeImportMenu() {
@@ -417,19 +459,23 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   async function importBrief(file: File | undefined) {
-    if (!file) return;
+    if (!file || composerBusy) return;
+    setReadingBrief(true);
     setAttachmentError("");
     try {
       const text = await readBriefText(file);
       closeImportMenu();
       appendBrief(text);
     } catch (error) {
+      closeImportMenu();
       setAttachmentError(error instanceof Error ? error.message : "The brief could not be read.");
+    } finally {
+      setReadingBrief(false);
     }
   }
 
   async function importPhotos(files: File[]) {
-    if (!files.length || addingImages) return;
+    if (!files.length || composerBusy) return;
     closeImportMenu();
     setAddingImages(true);
     setAttachmentError("");
@@ -438,6 +484,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       const results = await Promise.allSettled(files.slice(0, remaining).map(readBriefImage));
       const images = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
       setBriefImages((current) => [...current, ...images]);
+      setMissingPhotos(count => Math.max(0, count - images.length));
       if (images.length !== results.length) setAttachmentError("Some images could not be opened.");
       else if (files.length > remaining) setAttachmentError(`You can add up to ${imageLimit} images per draft.`);
       composer.current?.focus();
@@ -447,7 +494,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   async function addScreenshot() {
-    if (addingImages || briefImages.length >= imageLimit) return;
+    if (composerBusy || briefImages.length >= imageLimit) return;
     if (!navigator.mediaDevices?.getDisplayMedia) {
       photoFiles.current?.click();
       return;
@@ -458,6 +505,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     try {
       const screenshot = await captureBriefImage();
       setBriefImages((current) => [...current, screenshot]);
+      setMissingPhotos(count => Math.max(0, count - 1));
       composer.current?.focus();
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "NotAllowedError")) {
@@ -469,12 +517,12 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   function toggleTarget(id: Target) {
-    changePlanOptions(toggleTargetSelection(selectedTargets, id), planMode);
+    if (!composerBusy) changePlanOptions(toggleTargetSelection(selectedTargets, id), planMode);
   }
 
   function createProject(description: string, plan?: DemoTurn) {
     const brief = description.trim();
-    if (!brief || composerBusy || opening.current) return;
+    if (!brief || !canRun || opening.current) return;
     opening.current = true;
     setNavigating(true);
     const platforms: Target[] = selectedTargets.length ? selectedTargets : ["web"];
@@ -491,30 +539,38 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       ...(briefImages.length && { images: briefImages }),
       ...(planMode && { planMode }),
     };
-    const initialPlan = plan ?? (userId ? {
+    // Keep the full plan and the customer's last instruction in separate bounded fields.
+    const followUp = userId && plan && brief !== plan.brief;
+    const initialPlan = followUp ? { ...plan, question: brief, createdAt: new Date().toISOString() } : plan ?? (userId ? {
       question: brief, brief, revision: 0, createdAt: new Date().toISOString(),
       sections: [{ title: "Project brief", items: [brief] }],
       deploymentTarget: project.deploymentTarget, stackPreferences: project.stackPreferences,
     } : undefined);
-    const prepared = ensureProjectWorkspace(project, initialPlan, plan ? chatTurns : undefined, projectStorageKey);
+    const turns = userId && chatTurns.length && initialPlan
+      ? (plan && !followUp ? chatTurns : [...chatTurns, initialPlan])
+      : plan ? chatTurns : undefined;
+    const prepared = ensureProjectWorkspace(project, initialPlan, turns, projectStorageKey);
     if (userId) prepared.awaitingBuild = true;
     const saved = saveProject(prepared, { create: true });
-    if (userId) startInitialBuild(store, prepared);
+    if (userId) startInitialBuild(store, prepared, selectedPhoto?.src);
     setError(saved.persisted ? "" : "Browser storage is unavailable. This project will last until you reload.");
     if (saved.persisted) {
       setPrompt("");
       setDraftContext(undefined);
-      if (plan) {
-        setChatTurns([]);
-        setFeedback({});
-      }
+      setChatTurns([]);
+      setFeedback({});
+      setSelectedTargets([]);
+      setPlanMode(null);
+      chooseMode(undefined);
+      setChatOpen(false);
+      setReference(undefined);
+      setBriefImages([]);
+      setAttachmentError("");
+      setStarter(undefined);
     }
     setProjects(saved.projects);
     addWorkspaceNotice(notifications.scope, { topic: "projects", title: "Project draft created", detail: project.name, projectId: project.id }, "generationSound");
     router.push(`/projects/${encodeURIComponent(project.id)}`);
-    setChatOpen(false);
-    setBriefImages([]);
-    setAttachmentError("");
   }
 
   const inSettings = Boolean(settingsPage);
@@ -529,8 +585,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       if (!panel) return;
       const bounds = viewport.getBoundingClientRect();
       if (panel.matches(".mic-panel") && panel.offsetParent) {
-        // All menus drop below the composer. Only adjust horizontal alignment
-        // for the right-hand trigger, leaving New project clear when possible.
+        // Align the right-hand trigger away from New project when possible.
         const form = panel.offsetParent;
         const button = panel.parentElement.getBoundingClientRect();
         const bar = footer.getBoundingClientRect();
@@ -540,23 +595,38 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
         const origin = form.getBoundingClientRect().left + form.clientLeft;
         panel.style.right = `${Math.max(0, origin + form.clientWidth - right)}px`;
       }
-      // Keep the toolbar still and scroll inside the menu. On very short
-      // screens, reveal just enough of the panel to reach the first two rows.
-      const room = Math.floor(bounds.bottom - panel.getBoundingClientRect().top - 6);
-      panel.style.setProperty("--menu-room", `${Math.max(88, room)}px`);
-      if (room < 88) {
-        const reduced = document.documentElement.dataset.motion === "Reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
-        panel.scrollIntoView({ block: "nearest", behavior: reduced ? "instant" : "smooth" });
-      }
+      const form = footer.closest("form")!.getBoundingClientRect();
+      const visible = window.visualViewport;
+      const top = Math.max(bounds.top, visible?.offsetTop ?? 0);
+      const bottom = Math.min(bounds.bottom, visible ? visible.offsetTop + visible.height : window.innerHeight);
+      const above = Math.floor(footer.getBoundingClientRect().top - top - 14);
+      const below = Math.floor(bottom - form.bottom - 14);
+      const up = below < Math.min(panel.scrollHeight + 2, 280) && above > below;
+      panel.toggleAttribute("data-up", up);
+      if (up) panel.style.bottom = `${form.bottom - footer.getBoundingClientRect().top + 6}px`;
+      else panel.style.removeProperty("bottom");
+      panel.style.setProperty("--menu-room", `${Math.max(60, up ? above : below)}px`);
+      if (!panel.dataset.placed) panel.scrollTop = 0;
+      panel.dataset.placed = "true";
     }
 
     // Native toggle events can arrive one paint after the menu first appears.
-    const menus = new MutationObserver(sizeBuildMenu);
-    menus.observe(footer, { subtree: true, attributes: true, attributeFilter: ["open"] });
+    const menus = new MutationObserver(records => {
+      for (const record of records) {
+        if (record.attributeName === "open" && record.target instanceof HTMLDetailsElement) {
+          const list = record.target.querySelector<HTMLElement>(".composer-menu-panel, .platform-options");
+          if (list) delete list.dataset.placed;
+        }
+      }
+      sizeBuildMenu();
+    });
+    menus.observe(footer, { subtree: true, attributes: true, attributeFilter: ["open", "hidden"] });
     const layout = new ResizeObserver(sizeBuildMenu);
     layout.observe(viewport);
     layout.observe(footer.closest("form"));
+    window.visualViewport?.addEventListener("resize", sizeBuildMenu);
     return () => {
+      window.visualViewport?.removeEventListener("resize", sizeBuildMenu);
       menus.disconnect();
       layout.disconnect();
     };
@@ -576,9 +646,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const replying = replyStage === "waiting";
   const builder = useBuilder(userId, "new", [
     chosenMode, chatOpen, chatTurns.length, latestTurn?.createdAt, draftContext, selectedTargets,
-    planMode, briefImages.length, inSettings, dictating, smartRunning,
+    planMode, briefImages.length, selectedPhoto?.id, inSettings, dictating, smartRunning,
   ]);
-  const composerBusy = navigating || builder.pending || addingImages || dictating || Boolean(spokenPreview) || smartRunning || replying;
+  const composerBusy = navigating || builder.pending || readingBrief || addingImages || dictating || Boolean(spokenPreview) || smartRunning || replying;
 
   // Block a second submit even if both events arrive before React commits.
   useLayoutEffect(() => {
@@ -611,9 +681,13 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const submitLabel = userId
     ? { ask: "Ask a question", plan: "Create a plan", build: "Build project" }[effectiveIntent]
     : sendToChat ? "Send message" : "Create draft";
-  const canSubmit = Boolean(prompt.trim()) && !composerBusy;
+  const currentPlan = chatTurns.findLast(isPlanTurn);
+  const blocked = userId && usage && (usage.platformFull || usage.remaining === 0);
+  const needsPhoto = missingPhotos > 0;
+  const canRun = !composerBusy && !overLimit && !blocked && !needsPhoto;
+  const canSubmit = Boolean(prompt.trim() || (userId && (selectedPhoto || (currentPlan && !sendToChat)))) && canRun;
   const planLabel = userId ? "Plan detail" : "Plan mode";
-  const activePlan = planOptions.find(({ id }) => id === planMode);
+  const activePlan = (!userId || effectiveIntent === "plan") ? planOptions.find(({ id }) => id === planMode) : undefined;
   const allProjects = loadedProjects ?? [];
   const projects = allProjects.filter(p=>!p.trashed);
 
@@ -641,21 +715,28 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   // Closing always starts fresh. Only a selection in Messages loads a saved draft.
   function switchDraft(index?: number) {
+    smart.close();
     const next = index === undefined ? undefined : closedDrafts[index];
     chooseMode(readMode(next?.intent));
     const current: SavedDraft | undefined = chatTurns.length || hasInput ? {
       turns: chatTurns, feedback, platforms: selectedTargets, mode: planMode, intent: effectiveIntent,
-      context: draftContext, prompt, images: briefImages, chatOpen,
+      context: draftContext, prompt, images: briefImages, missingPhotos, chatOpen,
     } : undefined;
     setClosedDrafts((drafts) => {
       const remaining = index === undefined ? drafts : drafts.filter((_, i) => i !== index);
       return current ? [current, ...remaining] : remaining;
     });
     setShowDrafts(false);
+    setMissingPhotos(next?.missingPhotos ?? 0);
+    setPastedBrief("");
+    setStarter(undefined);
+    setEditingNext(false);
+    builder.setNote("");
     setReplyStage(undefined);
     setChatTurns(next?.turns ?? []);
     setFeedback(next?.feedback ?? {});
     setPrompt(next?.prompt ?? next?.contextPrompt ?? "");
+    setReference(undefined);
     setBriefImages(next?.images ?? []);
     setAttachmentError("");
     setDraftContext(next?.context);
@@ -692,12 +773,12 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   async function askBuilder(question: string, mode: "ask" | "chat" | "plan", base?: DemoTurn, improving=false) {
-    if (composerBusy) return;
+    if (!canRun) return;
     setEditingNext(false);
     const platforms = selectedTargets.length ? selectedTargets : ["web"];
     await builder.send({
-      mode, prompt: question.slice(0,4000), brief: base?.brief.slice(0,4000),
-      platforms, detail: planMode ?? undefined, history: recentChat(chatTurns),
+      mode, prompt: question, brief: base?.brief, originalRequest: originalRequest(chatTurns),
+      platforms, detail: planMode ?? undefined, history: recentChat(chatTurns), reference: selectedPhoto?.src,
     }, (result) => {
       const plan = result.kind === "reply" ? undefined : buildPlan(result, base && improving ? base.question : question, base);
       if (mode === "plan" && base && plan && improving) {
@@ -712,14 +793,19 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       setPrompt(value=>value!==prompt ? value : draftContext?.kind === "restore" ? draftContext.previous : "");
       if (composer.current?.form?.contains(document.activeElement)) composer.current.focus({ preventScroll: true });
     });
+    // A reference stays selected for this draft until removed or the draft is closed.
+  }
+
+  function buildFromDraft(plan?: DemoTurn) {
+    createProject(prompt.trim() || plan?.brief || "", plan);
   }
 
   function submitBrief(description: string) {
     const question = description.trim();
-    if (!question || composerBusy || submitLock.current) return;
+    if (!question || !canRun || submitLock.current) return;
     if (userId) {
       const base = draftContext ? chatTurns[draftContext.index] : chatTurns.findLast(isPlanTurn);
-      if (!sendToChat) return createProject(question);
+      if (!sendToChat) return currentPlan ? buildFromDraft(currentPlan) : createProject(question);
       void askBuilder(question, effectiveIntent === "ask" ? "ask" : "plan",
         base && isPlanTurn(base) && draftContext?.kind !== "restore" ? base : undefined);
       return;
@@ -730,7 +816,12 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     const reply = conversationReply(question, "build");
     const base = draftContext ? chatTurns[draftContext.index] : chatTurns.findLast(isPlanTurn);
     const priorBrief = draftContext?.kind !== "restore" && base && isPlanTurn(base) ? base.brief : undefined;
-    const brief = [priorBrief, question].filter(Boolean).join("\n").slice(-4000);
+    const brief = [priorBrief, question].filter(Boolean).join("\n");
+    if (!reply && brief.length > briefLimit) {
+      submitLock.current = false;
+      setAttachmentError("This plan and follow-up exceed 4,000 characters. Shorten the text or start a new draft.");
+      return;
+    }
     const turn = reply ? { question, reply, createdAt: new Date().toISOString() }
       : planDraft(question, brief);
     setChatTurns((previous) => [...previous, turn]);
@@ -808,7 +899,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 setPanel(panel === id ? null : id);
               }}><Icon size={19} aria-hidden="true" /></button>)}
             <ProfileMenu profile={profile}
-              usage={!inSettings && userId ? <BuildUsage profile busy={builder.pending} /> : undefined}
+              usage={!inSettings && userId ? <BuildUsage profile busy={builder.pending} onUsage={setUsage} onStatus={setUsageStatus} /> : undefined}
               onOpen={() => setPanel(null)} onProfileSettings={openSettings} onSecurity={() => openSettingsPage("security")} />
           </div>
           {panel && <div ref={headerPanel} className="popover" tabIndex={-1} role="region" aria-label={panelActions.find(({ id }) => id === panel)?.label}>
@@ -839,7 +930,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               <button type="button" className="secondary" disabled={composerBusy}
                 onClick={() => { setPanel(null); toggleDraft(); }}><Bot size={16} />AI Chat</button>}
             {panel === "messages" && !inSettings && closedDrafts.length > 0 && (
-              <button type="button" className="secondary" aria-haspopup="dialog" disabled={dictating || addingImages}
+              <button type="button" className="secondary" aria-haspopup="dialog" disabled={composerBusy}
                 onClick={() => {
                   headerPanelTrigger.current?.focus({ preventScroll: true });
                   setPanel(null);
@@ -893,7 +984,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             </section>
             <div className="targets" role="group" aria-label="Build target">
               {targets.filter((item) => "action" in item).map(({ id, action, icon: Icon }) => (
-                <button className="target" aria-label={action} data-platform={id} type="button" key={id} aria-pressed={selectedTargets.includes(id)} onClick={() => toggleTarget(id)}>
+                <button className="target" aria-label={action} data-platform={id} type="button" key={id} disabled={composerBusy} aria-pressed={selectedTargets.includes(id)} onClick={() => toggleTarget(id)}>
                   <span className="target-icon"><Icon size={17} aria-hidden="true" /></span>
                 <span className="ub-target-full">{action}</span><span className="ub-target-short" aria-hidden="true">{id==="web"?"Website":id==="native"?"Native app":id==="ios"?"iOS · Swift":"Android · Kotlin"}</span>
                 </button>
@@ -907,7 +998,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               }}
               onSubmit={(event) => {
                 event.preventDefault();
-                if (canSubmit) submitBrief(prompt);
+                if (canSubmit) submitBrief(prompt.trim() || (effectiveIntent === "ask"
+                  ? "Describe this design and suggest improvements."
+                  : "Create a responsive website inspired by the selected photo."));
               }}>
               {smart.panel && <div className="smart-edge" aria-hidden="true" />}
               {(chatOpen || reviewing) && <div className="smart-space">
@@ -922,14 +1015,15 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                     onFeedback: (index, value) => setFeedback((old) => ({ ...old, [index]: value })),
                     onPrompt: preparePrompt,
                   }}
-                  canCreate={!composerBusy}
+                  canCreate={canRun}
                   onImprove={() => changePlanOptions(selectedTargets, planMode, true)}
                   onApply={(text) => {
+                    if (composerBusy) return;
                     appendBrief(text);
-                    setChatOpen(false);
+                    if (!userId) setChatOpen(false);
                   }}
                   onBuild={(turn) => userId
-                    ? createProject(turn.brief, turn)
+                    ? buildFromDraft(turn)
                     : createProject(`${turn.brief}\n\n${formatPlan(turn)}`, turn)}
                 />}
                 {reviewing && <SmartReview review={smart} onClose={dismissSmart} />}
@@ -938,20 +1032,29 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 {activeTargets.map((platform) => <span key={platform.id} className="composer-target" data-platform={platform.id}>
                   <span className="target-icon"><platform.icon size={13} aria-hidden="true" /></span>
                   {"action" in platform ? platform.action : platform.name}
-                  <button type="button" className="remove-target" aria-label={`Remove ${platform.name}`} title={`Remove ${platform.name}`} onClick={() => {
+                  <button type="button" className="remove-target" disabled={composerBusy} aria-label={`Remove ${platform.name}`} title={`Remove ${platform.name}`} onClick={() => {
                     toggleTarget(platform.id);
                     composer.current?.focus();
                   }}><X size={13} aria-hidden="true" /></button>
                 </span>)}
               </div>
+              {userId && currentPlan && <div className="brief-plan" title={currentPlan.brief}>
+                <ListChecks size={15} aria-hidden="true" />
+                <span>Current plan · {currentPlan.brief}</span>
+              </div>}
               {draftContext && <div className="draft-context">
                 <span>{draftContext.kind === "restore" ? "Editing" : "Following up on"} “{chatTurns[draftContext.index].question}”</span>
                 <button type="button" className="remove-target" aria-label="Cancel message action" onClick={cancelContext}><X size={14} /></button>
               </div>}
               <label className="sr-only" htmlFor="brief">Project description</label>
               <textarea ref={composer} id="brief" value={!editingNext && chatOpen && builder.pending && builder.activity && visibleBrief.trim() === builder.activity.prompt ? "" : visibleBrief} readOnly={dictating || Boolean(spokenPreview)}
-                onChange={(event) => {if(builder.pending)setEditingNext(true);setPrompt(event.target.value);}} maxLength={4000}
-                aria-describedby={smart.panel === "hint" ? "brief-hint" : undefined}
+                onChange={(event) => {
+                  if (builder.pending) setEditingNext(true);
+                  setStarter(undefined);
+                  setAttachmentError("");
+                  setPrompt(event.target.value);
+                }} aria-invalid={overLimit}
+                aria-describedby={smart.panel === "hint" ? "brief-hint" : "brief-status"}
                 placeholder={smart.panel === "hint" ? "Start with a rough idea, like “a booking website for my barbershop”…"
                   : draftContext?.kind === "follow" ? "Ask a follow-up question…"
                   : !userId ? "Describe the app you want to build…"
@@ -963,7 +1066,12 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                   event.preventDefault();
                   if (canSubmit && !event.repeat) event.currentTarget.form?.requestSubmit();
                 }} />
-              {briefImages.length > 0 && <ul className="brief-images" aria-label="Attached images">
+              {userId ? <VisualReference draft photos={briefImages} chosen={selectedPhoto} busy={composerBusy} onChange={setReference}
+                remove={id => {
+                  if (id === selectedPhoto?.id) setReference(undefined);
+                  setBriefImages(current => current.filter(image => image.id !== id));
+                  composer.current?.focus({ preventScroll: true });
+                }} /> : briefImages.length > 0 && <ul className="brief-images" aria-label="Attached images">
                 {briefImages.map((image) => <li key={image.id}>
                   <Image src={image.src} alt={image.name} width={44} height={44} unoptimized />
                   <button type="button" className="remove-target" aria-label={`Remove ${image.name}`} onClick={() => {
@@ -973,11 +1081,28 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 </li>)}
               </ul>}
               {smart.panel === "hint" && <SmartHint onClose={dismissSmart} />}
+              {needsPhoto && <div className="brief-warning" role="status">
+                <span>Reattach {missingPhotos === 1 ? "the missing photo" : `the ${missingPhotos} missing photos`} after reload. Select a photo again to share it with AI.</span>
+                <button type="button" onClick={() => setMissingPhotos(0)}>Continue without</button>
+              </div>}
+              {blocked && usage && <div className="brief-warning" role="status">
+                <span>{usage.platformFull ? "Shared daily AI limit reached." : "No AI requests left today."} Resets at {new Date(usage.resetsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZoneName: "short" })}. Your draft is safe.</span>
+                <button type="button" aria-disabled={usageStatus === "checking"} onClick={() => {
+                  if (usageStatus !== "checking") window.dispatchEvent(new Event("build-usage-change"));
+                }}>{usageStatus === "checking" ? "Checking…" : usageStatus === "failed" ? "Check failed. Retry" : "Check again"}</button>
+              </div>}
               <div className="brief-feedback">
-                <div role="status" aria-live="polite">
+                <div id="brief-status" role="status" aria-live="polite">
                   {builder.pending && builder.activity ? (chatOpen ? null : <ChatWork activity={builder.activity} />)
-                    : navigating ? "Opening your project…" : builder.note || (!userId && "Sign in for AI builds.")}
+                    : navigating ? "Opening your project…"
+                    : overLimit ? `Remove ${visibleBrief.length - briefLimit} more ${visibleBrief.length === briefLimit + 1 ? "character" : "characters"}.`
+                    : readingBrief ? "Reading your file…"
+                    : builder.note || (!userId ? "Sign in for AI builds."
+                      : currentPlan && prompt.trim() ? "Building will include the plan and your new text."
+                      : !blocked && usage && usage.remaining <= 3 ? `${usage.remaining} AI ${usage.remaining === 1 ? "request" : "requests"} left today.`
+                      : null)}
                 </div>
+                {visibleBrief.length >= 3500 && <span className="brief-count" data-over={overLimit}>{visibleBrief.length} / {briefLimit}</span>}
                 {userId && activeDraft &&
                   <button type="button" className="brief-close" disabled={composerBusy}
                     onClick={toggleDraft}><X size={14} aria-hidden="true" />Close draft</button>}
@@ -1006,11 +1131,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                   }}>
                     <summary className="icon-button" aria-label="Add attachments" title="Add attachments"><Plus size={19} aria-hidden="true" /></summary>
                     <div className="composer-menu-panel import-panel" aria-label="Attachment options">
-                      <button type="button" className="composer-menu-option" disabled={addingImages || briefImages.length >= imageLimit} onClick={() => photoFiles.current?.click()}>
+                      <button type="button" className="composer-menu-option" disabled={composerBusy || briefImages.length >= imageLimit} onClick={() => photoFiles.current?.click()}>
                         <ImageIcon size={18} aria-hidden="true" />
                         <span>Photos<small>Up to {imageLimit} per draft</small></span>
                       </button>
-                      <button type="button" className="composer-menu-option" disabled={addingImages || briefImages.length >= imageLimit} onClick={() => void addScreenshot()}>
+                      <button type="button" className="composer-menu-option" disabled={composerBusy || briefImages.length >= imageLimit} onClick={() => void addScreenshot()}>
                         <Camera size={18} aria-hidden="true" /><span>Screenshot</span>
                       </button>
                       <button type="button" className="composer-menu-option" aria-expanded={showBriefFiles} aria-controls="brief-file-options" onClick={() => setShowBriefFiles(!showBriefFiles)}>
@@ -1026,10 +1151,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                         void importBrief(event.dataTransfer.files[0]);
                       }}>
                         <label htmlFor="paste-brief">Import a brief</label>
-                        <textarea id="paste-brief" rows={2} maxLength={4000} placeholder="Drop a file or paste text…" value={pastedBrief} onChange={(event) => setPastedBrief(event.target.value)} />
+                        <textarea id="paste-brief" rows={2} placeholder="Drop a file or paste text…" value={pastedBrief} onChange={(event) => setPastedBrief(event.target.value)} />
                         <div className="import-actions">
-                          <button type="button" className="secondary" onClick={() => briefFile.current?.click()}>Browse files</button>
-                          <button type="button" className="secondary" disabled={!pastedBrief.trim()} onClick={() => {
+                          <button type="button" className="secondary" disabled={composerBusy} onClick={() => briefFile.current?.click()}>Browse files</button>
+                          <button type="button" className="secondary" disabled={composerBusy || !pastedBrief.trim()} onClick={() => {
                             closeImportMenu();
                             appendBrief(pastedBrief.trim());
                             setPastedBrief("");
@@ -1040,8 +1165,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                     </div>
                   </details>
                   <details name="builder-tools" className="composer-menu platform-picker">
-                    <summary className="icon-button" aria-label="Project platforms" title="Project platforms"><Globe2 size={19} aria-hidden="true" /></summary>
-                    <fieldset className="platform-options">
+                    <summary className="icon-button" aria-label="More platforms" title="More platforms"><Globe2 size={19} aria-hidden="true" /></summary>
+                    <fieldset className="platform-options" disabled={composerBusy}>
                       <legend className="sr-only">Project platforms</legend>
                       {targets.map(({ id, name }) => <label key={id}><input type="checkbox" checked={selectedTargets.includes(id)} onChange={() => toggleTarget(id)} />{name}</label>)}
                     </fieldset>
@@ -1054,8 +1179,15 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                     </summary>
                     <div className="composer-menu-panel plan-panel" role="group" aria-labelledby="plan-mode-heading">
                       <h2 id="plan-mode-heading">{planLabel}</h2>
+                      {userId && <p>Choose a detail level to switch to Plan. Review the steps before building.</p>}
                       {planOptions.map(({ id, label, description, icon: Icon }) => (
-                        <button key={id} type="button" className="composer-menu-option" aria-pressed={planMode === id} onClick={() => changePlanOptions(selectedTargets, id)}>
+                        <button key={id} type="button" className="composer-menu-option" aria-pressed={planMode === id} disabled={composerBusy} onClick={event => {
+                          if (userId) chooseMode("plan");
+                          changePlanOptions(selectedTargets, id);
+                          const menu = event.currentTarget.closest("details");
+                          if (menu) menu.open = false;
+                          composer.current?.focus({ preventScroll: true });
+                        }}>
                           <Icon size={18} aria-hidden="true" />
                           <span>{label}<small>{description}</small></span>
                           {planMode === id && <Check className="plan-check" size={17} aria-hidden="true" />}
@@ -1069,8 +1201,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                       </div>}
                     </div>
                   </details>
-                  <button type="button" className="icon-button smart-toggle" aria-label="Smart"
-                    disabled={dictating || Boolean(spokenPreview) || addingImages}
+                  <button type="button" className="icon-button smart-toggle" aria-label="Smart" title="Suggest clearer wording without using an AI request"
+                    disabled={dictating || Boolean(spokenPreview) || addingImages || readingBrief || builder.pending || overLimit}
                     aria-expanded={Boolean(smart.panel)}
                     aria-controls={reviewing ? "brief-review" : smart.panel === "hint" ? "brief-hint" : undefined}
                     onClick={smart.toggle}>
@@ -1105,14 +1237,27 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               {addingImages && <p className="stack" role="status">Adding images…</p>}
               {attachmentError && <p className="import-error" role="status">{attachmentError}</p>}
             </form>
-            <Starters busy={composerBusy} pick={brief=>{
-            if (!selectedTargets.length) setSelectedTargets(["web"]);
-            appendBrief(brief);
-          }}/>
+            {userId && <p className="brief-preview-note">
+              {selectedTargets.some(target => target !== "web")
+                ? "Web preview first. Native builds, app releases and live services need separate setup."
+                : "Start with a web preview. Live payments, bookings and data connections need separate setup."}
+            </p>}
+            <Starters busy={composerBusy} pick={pickStarter} />
+            {starter && <div className="starter-choice" ref={starterChoice} role="group" aria-label="Use starter"
+              onKeyDown={event => {
+                if (event.key !== "Escape") return;
+                setStarter(undefined);
+                composer.current?.focus();
+              }}>
+              <p>{starter}</p>
+              <button type="button" disabled={composerBusy} onClick={() => pickStarter(starter, "add")}>Add to brief</button>
+              <button type="button" disabled={composerBusy} onClick={() => pickStarter(starter, "replace")}>Replace text</button>
+              <button type="button" onClick={() => { setStarter(undefined); composer.current?.focus(); }}>Cancel</button>
+            </div>}
           </div>
           {error && <p className="error" role="status">{error}</p>}
           <section className="projects" id="build-projects" aria-busy={!loadedProjects}>
-            <div className="projects-heading"><h2><Grid2X2 size={16} />{shelf} <span className="project-count">{shelf==="Trash"?allProjects.length-projects.length:shelf==="Favorites"?projects.filter(p=>p.favorite).length:projects.length}</span></h2><button className="secondary" onClick={newProject}><Plus size={16} />New project</button></div>
+            <div className="projects-heading"><h2><Grid2X2 size={16} />{shelf} <span className="project-count">{shelf==="Trash"?allProjects.length-projects.length:shelf==="Favorites"?projects.filter(p=>p.favorite).length:projects.length}</span></h2><button className="secondary" disabled={composerBusy} onClick={newProject}><Plus size={16} />New project</button></div>
             {loadedProjects && <Library key={shelf} shelf={shelf} projects={allProjects} update={setProjects} />}
             {loadedProjects && <ProjectBackupControls projectCount={projects.length} onProjectsRestored={setProjects} />}
           </section>

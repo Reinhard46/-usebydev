@@ -141,3 +141,57 @@ test("a stale retry never starts a new generation or revives a trashed project",
     assert.equal(current(), update);
   }
 });
+
+test("attaching a photo is separate from explicitly choosing to send it", async t => {
+  const {draft, store, requests, result} = setup(t);
+  const src = "data:image/jpeg;base64,fixture";
+  draft.images = [{id:crypto.randomUUID(),src,name:"sample.jpg"}];
+  const job = startInitialBuild(store,draft);
+  assert.equal(requests.length,1);
+  assert.ok(!("reference" in requests[0].input));
+  requests[0].resolve(Response.json(result));
+  await job;
+});
+
+test("an initial build sends the chosen image once and never sends its filename", async t => {
+  const {draft, store, requests, result} = setup(t);
+  const src = "data:image/jpeg;base64,fixture";
+  draft.images = [{id:crypto.randomUUID(),src,name:"sample.jpg"}];
+  const job = startInitialBuild(store,draft,src);
+  startInitialBuild(store,draft,src);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].input.reference,src);
+  assert.ok(!JSON.stringify(requests[0].input).includes("sample.jpg"));
+  requests[0].resolve(Response.json(result));
+  await job;
+});
+
+test("an extra requirement preserves the plan, its steps and the original request through retry", async t => {
+  const { draft, store, requests, result, current } = setup(t);
+  draft.prompt = "Include a potter biography";
+  draft.workspace.plan.sections.push({ title: "Build order", items: ["Add a menu"] });
+  draft.workspace.turns.unshift(...Array.from({ length: 7 }, (_, i) => ({ question: "Idea " + i, reply: "Thanks" })));
+  const first = startInitialBuild(store, draft);
+  assert.equal(requests[0].input.prompt, draft.prompt);
+  assert.equal(requests[0].input.brief, draft.workspace.plan.brief);
+  assert.deepEqual(requests[0].input.approvedSteps, ["Add a menu"]);
+  assert.equal(requests[0].input.originalRequest, "Idea 0");
+  requests[0].resolve(Response.json({ error: "Limit reached", code: "daily_limit" }, { status: 429 }));
+  await first;
+  const retry = startInitialBuild(store, current());
+  assert.deepEqual(requests[1].input, requests[0].input);
+  requests[1].resolve(Response.json(result));
+  await retry;
+  assert.equal(current().id, draft.id);
+  assert.equal(current().awaitingBuild, undefined);
+});
+
+test("a long first message keeps its ending after planning, even with a short conversation", async t => {
+  const { draft, store, requests, result } = setup(t);
+  const full = "a".repeat(3996) + "Last";
+  draft.workspace.turns.unshift({ question: full, reply: "Thanks" });
+  const job = startInitialBuild(store, draft);
+  assert.equal(requests[0].input.originalRequest, full);
+  requests[0].resolve(Response.json(result));
+  await job;
+});
