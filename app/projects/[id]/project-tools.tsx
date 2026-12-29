@@ -279,7 +279,7 @@ export default function ProjectToolsPanel({ report, previewLoadFailed, preparePu
     setFeedback("");
     try {
       const bundle = project.websiteCode ?? await loadWebsiteFiles(site, viewport.current?.querySelector("article") ?? null);
-      await downloadWebsiteFiles(project.name, bundle, project.favicon);
+      await downloadWebsiteFiles(project.name, bundle, project.favicon, project.websiteFolders);
       setFeedback("Website ZIP ready.");
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "The website ZIP could not be created.");

@@ -1,6 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { matchesText } from "./chat-state";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { workspaceDateFormatter } from "../settings/workspace-region";
 import { isPlanTurn, type ChatTurn } from "./demo-chat";
@@ -11,6 +12,11 @@ export default function DraftHistory({ drafts, onPick, onClose }: {
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState("");
+  const matches = drafts.map(({ turns, prompt, images }) => matchesText(query, [
+    prompt ?? "", ...(images ?? []).map(item => item.name), ...turns.map(turn =>
+      turn.question + " " + (isPlanTurn(turn) ? turn.brief + " " + turn.sections.flatMap(s => s.items).join(" ") : turn.reply)),
+  ]));
   const formatter = workspaceDateFormatter({ dateStyle: "short", timeStyle: "medium" });
   useLayoutEffect(() => {
     const panel = dialog.current;
@@ -29,9 +35,12 @@ export default function DraftHistory({ drafts, onPick, onClose }: {
         <X size={18} aria-hidden="true" />
       </button>
     </header>
-    <p>Choose a draft saved in this tab.</p>
+    <input type="search" value={query} aria-label="Search draft history" placeholder="Find a draft in this tab…"
+      onChange={event => setQuery(event.target.value)} />
+    {!matches.some(Boolean) && <p role="status">No matching drafts.</p>}
     <ul>
       {drafts.map(({ turns, prompt, images }, index) => {
+        if (!matches[index]) return null;
         const title = turns.find(isPlanTurn)?.question ?? turns[0]?.question;
         const timestamp = Date.parse(turns.at(-1)?.createdAt ?? "");
         return <li key={index}>

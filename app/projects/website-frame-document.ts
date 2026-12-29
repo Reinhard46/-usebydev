@@ -1,7 +1,7 @@
 import { parse, parseFragment, serialize } from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import type { WebsiteFile } from "./website-code-data";
-import { selectionScript, selectionStyles } from "./website-selection-bridge";
+import { layoutReport, selectionScript, selectionStyles } from "./website-selection-bridge";
 import { documentBody, markPreviewTargets } from "./website-selection-source";
 import { templateAddress } from "./website-selection";
 
@@ -67,10 +67,11 @@ function hasCoverContent(node: DefaultTreeAdapterTypes.ParentNode): boolean {
   });
 }
 
-export function websiteFrameDocument(files: WebsiteFile[], assets: Map<string, string>, { selectable, preventOverscroll, thumbnail }: {
+export function websiteFrameDocument(files: WebsiteFile[], assets: Map<string, string>, { selectable, preventOverscroll, thumbnail, probe }: {
   selectable: boolean;
   preventOverscroll?: boolean;
   thumbnail?: boolean;
+  probe?: boolean;
 }) {
   const sources = new Map(files.flatMap((file) => "text" in file ? [[file.path, file.text] as const] : []));
   const document = parse(sources.get("index.html") ?? "");
@@ -85,7 +86,8 @@ export function websiteFrameDocument(files: WebsiteFile[], assets: Map<string, s
       if (!("tagName" in child)) return true;
       if (child.tagName === "base" || child.tagName === "meta" && child.attrs.some(({ name }) => name === "http-equiv")) return false;
 
-      if (thumbnail) {
+      if (thumbnail || probe) {
+        if (probe && child.tagName === "img") child.attrs = child.attrs.filter(attr => attr.name !== "loading");
         if (["script", "iframe", "embed", "object", "audio", "video", "portal", "template", "noscript"].includes(child.tagName)) return false;
         child.attrs = child.attrs.filter(({ name }) => name !== "autofocus" && !name.startsWith("on"));
       }
@@ -136,6 +138,20 @@ export function websiteFrameDocument(files: WebsiteFile[], assets: Map<string, s
   const selector = selectable ? `<style>${selectionStyles}</style>${selectionScript}` : "";
   const images = ["data:", ...templateImageOrigins].join(" ");
   const policy = `default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src ${images}; font-src data:; media-src data:; base-uri 'none'; form-action 'none'`;
+  if (probe) {
+    // Measure static content with the same assets and styles, without starting another copy of the app.
+    const check = `<script>(() => {
+      ${layoutReport}
+      addEventListener("message", event => {
+        if (event.source !== parent || event.data?.type !== "usebydev-request-report") return;
+        if (document.readyState !== "complete" || !document.documentElement.clientWidth) return;
+        if (document.fonts?.status !== "loading") reportLayout();
+      });
+    })()</script>`;
+    const guard = parseFragment(`<meta http-equiv="Content-Security-Policy" content="${policy}">${scrollStyle}<style>${selectionStyles}</style>${check}`);
+    head.childNodes.unshift(...guard.childNodes);
+    return serialize(document);
+  }
   const frameHead = parseFragment(`<meta http-equiv="Content-Security-Policy" content="${policy}">${scrollStyle}${navigationScript}${selector}`);
   head.childNodes.unshift(...frameHead.childNodes);
   return serialize(document);

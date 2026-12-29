@@ -19,7 +19,7 @@ async function checksum(data: Snapshot) {
 
 export async function accountHasCopy(key:string,id:string) {
   const saved = JSON.parse(localStorage.getItem(marker(key,id)) ?? "null") as BackupInfo | null;
-  if (!saved) return false;
+  if (!saved || saved.id !== id || !Number.isSafeInteger(saved.version) || saved.version < 1) return false;
   const rows = JSON.parse(localStorage.getItem(key) ?? "[]");
   const project = inspectProjects(rows).projects.find(item => item.id === id);
   return !!project && await checksum({project,draft:localStorage.getItem(draftFor(key,id)) || ""}) === saved.digest;
@@ -33,7 +33,9 @@ function locked<T>(key: string, run: () => Promise<T>) {
 export function backupNow(account: string, key: string, signal?: AbortSignal) {
   return locked(key,async () => {
     signal?.throwIfAborted();
-    const rows = JSON.parse(localStorage.getItem(key) ?? "[]");
+    const original = localStorage.getItem(key);
+    const drafts: [string, string][] = [];
+    const rows = JSON.parse(original ?? "[]");
     if (!Array.isArray(rows)) throw new Issue("The project list couldn’t be read.");
     const { projects, damaged } = inspectProjects(rows);
     let warning = damaged ? "Some projects need repair. Keep a local recovery copy." : "";
@@ -43,17 +45,32 @@ export function backupNow(account: string, key: string, signal?: AbortSignal) {
       const mark = marker(key,project.id);
       const saved = JSON.parse(localStorage.getItem(mark) ?? "null") as BackupInfo | null;
       const data = { project, draft: localStorage.getItem(draftFor(key,project.id)) || "" };
-      if (signal && saved && await checksum(data) === saved.digest) continue;
+      drafts.push([draftFor(key,project.id), data.draft]);
+      const digest = await checksum(data);
+      signal?.throwIfAborted();
+      if (signal && saved?.id === project.id && saved.version > 0 && saved.digest === digest) continue;
       try {
         const result = await call<BackupInfo>(account,"backup",{data,version:saved?.version || 0},signal);
         signal?.throwIfAborted();
+        if (result.id !== project.id || result.digest !== digest ||
+            !Number.isSafeInteger(result.version) || result.version < 1 || result.version < (saved?.version ?? 0) ||
+            (result.version === saved?.version && saved.digest !== digest)) {
+          warning = "Backup could not be verified. Your local project is unchanged. Retry the backup.";
+          continue;
+        }
         localStorage.setItem(mark, JSON.stringify(result));
       } catch(error) {
         if (!(error instanceof Issue) || ![400,409,413].includes(error.status)) throw error;
         warning = error.status===409 ? "A newer backup exists. Restore it as a separate copy to review the differences." : error.message;
       }
     }
+    // The saved snapshot must still match the current device before reporting success.
     if (warning) throw new Issue(warning);
+    if (signal && (localStorage.getItem(key) !== original ||
+        drafts.some(([key,text]) => (localStorage.getItem(key) || "") !== text))) {
+      window.dispatchEvent(new Event("usebydev:backup-request"));
+      return;
+    }
     return projects.length;
   });
 }

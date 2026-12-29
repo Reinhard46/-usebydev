@@ -7,6 +7,7 @@ import { VisualReference } from "./visual-reference";
 import { useBuilder } from "./use-builder";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { cleaningBrief, cleaningFiles } from "./examples/cleaning";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -50,6 +51,7 @@ import { useProjectStorage } from "./project-scope";
 import { repositoryChanged } from "../github/repository-url";
 import { planOptions, targets, toggleTargetSelection } from "./project-data";
 import type { PlanMode, Project, Target } from "./project-data";
+import { SharedProjects } from "./shared-projects";
 import { ensureProjectWorkspace } from "./project-workspace";
 import { addWorkspaceNotice } from "./workspace-notices";
 import { useWorkspaceNotifications } from "../settings/use-workspace-notifications";
@@ -520,6 +522,23 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     if (!composerBusy) changePlanOptions(toggleTargetSelection(selectedTargets, id), planMode);
   }
 
+  function createCleaningDemo() {
+    const project = ensureProjectWorkspace({
+      id: crypto.randomUUID(),
+      name: "Brightnest Cleaning",
+      prompt: cleaningBrief,
+      target: "web",
+      targets: ["web"],
+      deploymentTarget: readDeploymentTarget(projectStorageKey).value,
+      stackPreferences: loadStackPreferences(projectStorageKey),
+      websiteCode: cleaningFiles,
+    });
+    const saved = saveProject(project, { create: true });
+    setProjects(saved.projects);
+    setError(saved.persisted ? "" : "Browser storage is unavailable. This demo will last until you reload.");
+    router.push(`/projects/${project.id}`);
+  }
+
   function createProject(description: string, plan?: DemoTurn) {
     const brief = description.trim();
     if (!brief || !canRun || opening.current) return;
@@ -589,7 +608,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
         const form = panel.offsetParent;
         const button = panel.parentElement.getBoundingClientRect();
         const bar = footer.getBoundingClientRect();
-        const action = viewport.querySelector(".projects-heading button")?.getBoundingClientRect();
+        const action = viewport.querySelector(".projects-heading button:last-child")?.getBoundingClientRect();
         const end = action ? Math.min(button.right, action.left - 8) : button.right;
         const right = end - panel.offsetWidth >= bar.left ? end : Math.max(bar.right, bar.left + panel.offsetWidth);
         const origin = form.getBoundingClientRect().left + form.clientLeft;
@@ -1264,10 +1283,22 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               <button type="button" disabled={composerBusy} onClick={() => pickStarter(starter, "replace")}>Replace text</button>
               <button type="button" onClick={() => { setStarter(undefined); composer.current?.focus(); }}>Cancel</button>
             </div>}
+          {!chatOpen && !prompt && !briefImages.length && !dictating && !addingImages && (
+              <div style={{ textAlign: "center", marginTop: 16 }}>
+                <button type="button" className="secondary" onClick={createCleaningDemo}>
+                  <Plus size={15} aria-hidden="true" /> Create cleaning demo
+                </button>
+              </div>
+            )}
           </div>
           {error && <p className="error" role="status">{error}</p>}
           <section className="projects" id="build-projects" aria-busy={!loadedProjects}>
-            <div className="projects-heading"><h2><Grid2X2 size={16} />{shelf} <span className="project-count">{shelf==="Trash"?allProjects.length-projects.length:shelf==="Favorites"?projects.filter(p=>p.favorite).length:projects.length}</span></h2><button className="secondary" disabled={composerBusy} onClick={newProject}><Plus size={16} />New project</button></div>
+            <div className="projects-heading"><h2><Grid2X2 size={16} />{shelf} <span className="project-count">{shelf==="Trash"?allProjects.length-projects.length:shelf==="Favorites"?projects.filter(p=>p.favorite).length:projects.length}</span></h2>
+              <div className="shelf-actions">
+                {userId && <SharedProjects key={userId} store={store} update={setProjects} disabled={composerBusy || !loadedProjects} />}
+                <button className="secondary" disabled={composerBusy} onClick={newProject}><Plus size={16} />New project</button>
+              </div>
+            </div>
             {loadedProjects && <Library key={shelf} shelf={shelf} projects={allProjects} update={setProjects} />}
             {loadedProjects && <ProjectBackupControls projectCount={projects.length} onProjectsRestored={setProjects} />}
           </section>

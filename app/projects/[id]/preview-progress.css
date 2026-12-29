@@ -1,0 +1,134 @@
+/* Keep preview feedback in one stable row, outside the page and its selection tools. */
+.project-editor .preview-strip {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding-inline:14px;
+  flex:0 0 39px;
+  font-size:.8125rem;
+  color:var(--muted);
+  background:var(--surface);
+  border-bottom:1px solid var(--line);
+}
+.preview-strip span, .preview-strip button, .project-editor .progress-link, .preview-progress .check-title {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+}
+.preview-strip svg, .check-title svg { flex:none }
+.preview-strip[data-level="ready"] span > svg { color:var(--project-ready) }
+.preview-strip[data-level="issue"] span > svg, .check-title > svg:first-child { color:#d89638 }
+.preview-strip button {
+  color:var(--text);
+  border:1px solid var(--line);
+  background:var(--inset);
+  padding:4px 9px;
+  border-radius:7px;
+  white-space:nowrap;
+  font-size:.78rem;
+  min-height:28px;
+}
+.preview-strip button:hover { background:var(--selected) }
+.project-editor .progress-link {
+  margin:6px 10px 0 0;
+  color:var(--muted);
+  font-weight:500;
+  font-size:.84rem;
+  min-height:28px;
+  white-space:nowrap;
+}
+.project-editor .progress-link:hover { color:var(--text); text-decoration:underline; text-underline-offset:4px }
+.project-editor .live-build { margin-top:18px }
+.project-editor .live-build .project-progress { margin:0 }
+.project-editor .live-build .project-progress > .chat-work { min-height:32px }
+.project-editor .live-build .project-progress summary { align-items:center }
+.project-editor .preview-progress p > svg { vertical-align:middle }
+.project-editor .live-build .talk-body > p { margin:0 0 15px }
+.project-editor .live-build .project-progress summary, .project-editor .preview-progress .check-title {
+  display:flex;
+  width:fit-content;
+  min-height:32px;
+  gap:8px;
+  color:var(--text);
+  font-size:.9rem;
+  font-weight:600;
+  line-height:1.4;
+  list-style:none;
+}
+.project-editor .live-build .chat-work { font-size:inherit; gap:9px; }
+.live-build .project-progress summary { flex-wrap:nowrap }
+.live-build summary > svg, .preview-progress summary > svg:last-child { color:var(--muted) }
+.live-build details[open] summary > svg, .preview-progress[open] summary > svg:last-child { transform:rotate(180deg) }
+.project-editor .preview-progress { margin:12px 0 6px }
+.preview-progress summary::-webkit-details-marker { display:none }
+.preview-progress p { margin:5px 0; color:var(--muted) }
+.project-editor .check-title .talk-time { font-weight:400; margin-inline-start:4px }
+.project-editor .build-timeline {
+  display:grid;
+  gap:0;
+  list-style:none;
+  margin:5px 0 6px;
+  padding:0 0 0 15px;
+  font-size:.85rem;
+  color:var(--text);
+}
+.project-editor .build-timeline > li {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-height:34px;
+  line-height:1.5;
+  padding-block:4px;
+}
+.build-timeline li:not(:last-child)::after {
+  content:"";
+  position:absolute;
+  left:7px;
+  top:calc(50% + 11px);
+  height:calc(50% - 6px);
+  border-left:1px solid var(--line);
+}
+.project-editor .step-icon {
+  display:inline-grid;
+  place-items:center;
+  flex:none;
+  width:16px;
+  height:16px;
+  border-radius:50%;
+  background:var(--project-ready);
+  color:var(--bg);
+}
+.project-editor .build-timeline [data-pass=true] .step-icon { color:var(--bg) }
+.step-icon svg { stroke-width:3 }
+.project-editor .build-timeline [data-pass=false] .step-icon {
+  background:#eab05c;
+  color:#23262b;
+  font-weight:700;
+}
+.project-editor :is(.live-build .chat-work, .build-timeline [aria-current=step], div.check-title) .step-icon {
+  border:2px solid color-mix(in srgb, #5795ff 26%, transparent);
+  border-top-color:#5795ff;
+  border-left-color:#5795ff;
+  background:none;
+  animation:talk-orbit 1.05s linear infinite;
+}
+.project-editor .edit-review {
+  padding:0;
+  border:0;
+  margin:8px 0;
+  background:none;
+}
+.project-editor .edit-review-bar button { white-space:nowrap }
+.project-editor .compare-host { display:contents }
+.project-activity-scroll > .preview-progress { margin-block:0 16px }
+@media (max-width:420px) {
+  .project-editor .preview-strip { padding-inline:8px; gap:4px; font-size:.76rem }
+  .preview-strip button { padding-inline:7px }
+  .preview-strip button svg { display:none }
+}
+@media (prefers-reduced-motion:reduce) {
+  .project-editor .step-icon { animation:none !important }
+}
+html[data-motion="Reduced" i] .project-editor .step-icon { animation:none !important }

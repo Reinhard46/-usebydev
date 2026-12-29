@@ -118,13 +118,23 @@ try {
   await nearToolbar(plan);
   await platforms.click();
   await options.waitFor();
+  // The picker opens above the toolbar when the space below is limited.
+  // It only needs to scroll when it cannot fit in the available space.
+  await frame();
+  assert(await options.evaluate(menu => {
+    const area = menu.closest(".build").getBoundingClientRect();
+    const bar = menu.closest(".composer-footer").getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    return menu.hasAttribute("data-up") && box.top >= area.top && box.bottom <= bar.top &&
+      bar.top - box.bottom <= 9 && box.right <= area.right && box.left >= area.left;
+  }));
+  await page.setViewportSize({ width: 1024, height: 320 });
+  await platforms.scrollIntoViewIfNeeded();
+  await frame();
   await page.waitForFunction(() => {
     const menu = document.querySelector(".platform-options");
-    // Wait until the menu has cleared the scroll container's bottom margin.
-    const bottom = menu.closest(".build").getBoundingClientRect().bottom;
-    return menu.getBoundingClientRect().bottom <= bottom - 5 && menu.scrollHeight > menu.clientHeight;
+    return menu.scrollHeight > menu.clientHeight && menu.getBoundingClientRect().bottom <= window.innerHeight;
   });
-  await belowComposer(options);
   await options.locator("label").last().scrollIntoViewIfNeeded();
   assert(await options.locator("label").last().evaluate(el => el.getBoundingClientRect().bottom <= window.innerHeight));
   await page.keyboard.press("Escape");

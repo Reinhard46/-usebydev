@@ -32,6 +32,8 @@ export default function PushControl({ project, repository, blocked, files }: Pro
   const [notice, setNotice] = useState("");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
+  const [acknowledged, setAcknowledged] = useState<Review>();
+  const changedRemotely = !!review && (last ? last.commit !== review.target.head : !!review.target.head);
   const active = useRef<AbortController | null>(null);
   const picker = "/projects/" + encodeURIComponent(project.id) + "/github";
   useLayoutEffect(() => {
@@ -57,6 +59,7 @@ export default function PushControl({ project, repository, blocked, files }: Pro
 
   async function run(confirmed?: Review) {
     if (!userId || !repository || blocked || active.current) return;
+    if (confirmed && (confirmed !== review || (changedRemotely && confirmed !== acknowledged))) return;
     const controller = new AbortController();
     active.current = controller;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(50_000)]);
@@ -91,7 +94,7 @@ export default function PushControl({ project, repository, blocked, files }: Pro
         setNotice(result.error || "Check your GitHub access and try again.");
       } else if (confirmed) {
         setReview(undefined);
-        setNotice(result.changed ? "Files pushed to GitHub." : "Your files are up to date.");
+        setNotice(result.changed ? "Files pushed. GitHub branch verified." : "Your files are up to date. Branch verified.");
         setLink(result.url);
         if (typeof result.commit === "string" && /^[0-9a-f]{40}$/.test(result.commit)) {
           const receipt = { commit: result.commit, version };
@@ -126,8 +129,11 @@ export default function PushControl({ project, repository, blocked, files }: Pro
       target="_blank" rel="noopener noreferrer">View commit {last.commit.slice(0, 7)}</a></p>}
     {review && <div className="gh-push-review">
       <strong>{review.target.name} · {review.target.private ? "Private" : "Public"}</strong>
-      {last && last.commit !== review.target.head && <p role="alert">The project branch changed since your last push.
-        Review GitHub before replacing any matching files.</p>}
+      {changedRemotely && <>
+        <p role="alert">Check the existing branch before replacing matching files.</p>
+        <label><input type="checkbox" checked={acknowledged === review} disabled={busy}
+          onChange={event=>setAcknowledged(event.target.checked ? review : undefined)}/> I reviewed the branch changes</label>
+      </>}
       {last && last.commit === review.target.head && last.version === review.version &&
         <p>This bundle matches your last confirmed push.</p>}
       {review.target.head && <p><a href={repository + "/commit/" + review.target.head} target="_blank"
@@ -137,7 +143,7 @@ export default function PushControl({ project, repository, blocked, files }: Pro
       <p>Matching files on this branch will be updated. Other files stay in place. Check for private data before pushing.</p>
       <ul>{review.files.map(file => <li key={file.path}>{file.path}</li>)}</ul>
       <div className="gh-push-row">
-        <button type="button" className="secondary" disabled={busy} onClick={() => void run(review)}>Confirm push</button>
+        <button type="button" className="secondary" disabled={busy || (changedRemotely && acknowledged !== review)} onClick={() => void run(review)}>Confirm push</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => setReview(undefined)}>Cancel</button>
       </div>
     </div>}

@@ -16,7 +16,7 @@ export function PreviewChecks({ report, failed, retry, onFix }: {
       pending ? "Waiting for images" : "", waiting: !!pending && !images },
     { title: "Section links checked", issue: links ? links + (links === 1 ? " missing link target" : " missing link targets") : "" },
     { title: "Button labels checked", issue: buttons ? buttons + (buttons === 1 ? " unnamed button" : " unnamed buttons") : "" },
-    { title: "Content fits this width", issue: overflow ? "Content extends past the screen" : "" },
+    { title: "Content fits the checked widths", issue: overflow ? "Content extends past the screen" : "" },
   ];
   const issues = checks.filter(check => check.issue && !check.waiting);
   const passed = checks.filter(check => !check.issue).length;
@@ -29,7 +29,7 @@ export function PreviewChecks({ report, failed, retry, onFix }: {
     {issues.length > 0 && onFix && <button className="talk-preview" type="button" onClick={() =>
       onFix("Fix these preview issues and preserve the rest of the page. " + issues.map(check => check.issue).join(". ") + ".")
     }>Add fixes to chat</button>}
-    <p>Checks cover the current preview width. Try the main actions before publishing.</p>
+    <p>Try the main actions before publishing.</p>
   </details>;
 }
 
@@ -47,11 +47,11 @@ function excerpt(previous: string, next: string) {
   return { before: extract(previous), after: extract(next) };
 }
 
-export function EditReview({ before, after, disabled, undo }: {
+export function EditReview({ before, after, disabled, undo, compare, close }: {
+  compare?: () => void; close?: () => void;
   before: WebsiteFile[]; after: WebsiteFile[]; disabled: boolean;
   undo: () => Promise<string>;
 }) {
-  const [comparing, setComparing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const changes = useMemo(() => Array.from(new Set([...before, ...after].map(f => f.path))).flatMap(path => {
@@ -70,24 +70,24 @@ export function EditReview({ before, after, disabled, undo }: {
     try {
       const issue = await undo();
       setError(issue);
-      if (!issue) setComparing(false);
+      if (!issue) close?.();
     } catch {
       setError("Could not check this version. Reopen the project and try again.");
     } finally {
       setBusy(false);
     }
   }
-  return <div className="edit-review">
-    <div className="edit-review-bar">
+  return <div className={close ? "edit-review compare-host" : "edit-review"}>
+    {!close && <div className="edit-review-bar">
       <span><Files size={16} aria-hidden="true" />Edited {count}</span>
-      <button type="button" className="compare-trigger" aria-haspopup="dialog" onClick={() => setComparing(true)}>
-        <Columns2 size={14} aria-hidden="true" />Compare
+      <button type="button" className="compare-trigger" aria-haspopup="dialog" onClick={compare}>
+        <Columns2 size={14} aria-hidden="true" />View changes
       </button>
       <button type="button" aria-label="Undo last edit" disabled={busy || disabled} onClick={restore}>
         <Undo2 size={14} aria-hidden="true" />{busy ? "Checking…" : "Undo"}</button>
-    </div>
-    {comparing ? <CompareChanges before={before} after={after} count={count} busy={busy}
-      disabled={disabled} error={error} restore={restore} close={() => setComparing(false)}>
+    </div>}
+    {close ? <CompareChanges before={before} after={after} count={count} busy={busy}
+      disabled={disabled} error={error} restore={restore} close={close}>
       <div className="edit-excerpts">
         {changes.map(change => <section key={change.path}>
           <strong>{change.status} · {change.path}</strong>

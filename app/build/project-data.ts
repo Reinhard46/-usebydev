@@ -28,7 +28,7 @@ export const planOptions = [
 export type Target = typeof targets[number]["id"];
 export type PlanMode = typeof planOptions[number]["id"];
 export type ProjectWorkspace = { generatedVersion?: string; turns: ChatTurn[]; plan: DemoTurn; completedSteps?: string[]; additionalSteps?: string[] };
-export type Project = { catalogue?: import("./catalog").Catalogue; favorite?: boolean; trashed?: boolean; folder?: string; editedAt?: number; awaitingBuild?: boolean; id: string; name: string; prompt: string; target: Target; targets?: Target[]; images?: BriefImage[]; planMode?: PlanMode; deploymentTarget?: DeploymentTarget; stackPreferences?: StackPreferences; workspace?: ProjectWorkspace; repository?: string; publishedSite?: string; shareWebsiteUrl?: string; favicon?: string; checkpoints?: ProjectCheckpoint[]; knowledge?: ProjectKnowledge; skills?: ProjectSkills; websiteCode?: WebsiteFile[] };
+export type Project = { teamCopy?: { id: string; version: number }; catalogue?: import("./catalog").Catalogue; favorite?: boolean; trashed?: boolean; folder?: string; editedAt?: number; awaitingBuild?: boolean; id: string; name: string; prompt: string; target: Target; targets?: Target[]; images?: BriefImage[]; planMode?: PlanMode; deploymentTarget?: DeploymentTarget; stackPreferences?: StackPreferences; workspace?: ProjectWorkspace; repository?: string; publishedSite?: string; shareWebsiteUrl?: string; favicon?: string; checkpoints?: ProjectCheckpoint[]; knowledge?: ProjectKnowledge; skills?: ProjectSkills; websiteCode?: WebsiteFile[]; websiteFolders?: string[] };
 export type WorkspaceProject = Project & { workspace: ProjectWorkspace };
 
 export function workspaceSteps(workspace: ProjectWorkspace) {
@@ -37,16 +37,18 @@ export function workspaceSteps(workspace: ProjectWorkspace) {
 export type ProjectCheckpoint = {
   id: string;
   createdAt: string;
-  kind: "initial" | "manual" | "chat" | "before-build" | "build" | "before-restore" | "before-clear";
+  kind: "initial" | "manual" | "chat" | "before-build" | "build" | "before-restore" | "before-clear" | "before-code";
   prompt: string;
   workspace: ProjectWorkspace;
   websiteCode?: WebsiteFile[] | null;
+  websiteFolders?: string[];
 };
 
-export function createCheckpoint(project: Pick<WorkspaceProject, "prompt" | "workspace" | "websiteCode">, kind: ProjectCheckpoint["kind"]): ProjectCheckpoint {
-  const includesCode = kind === "initial" || kind === "manual" || kind === "before-restore";
+export function createCheckpoint(project: Pick<WorkspaceProject, "prompt" | "workspace" | "websiteCode" | "websiteFolders">, kind: ProjectCheckpoint["kind"]): ProjectCheckpoint {
+  const includesCode = kind === "initial" || kind === "manual" || kind === "before-restore" || kind === "before-code";
   return {
     id: crypto.randomUUID(), createdAt: new Date().toISOString(), kind, prompt: project.prompt, workspace: project.workspace,
+    websiteFolders: project.websiteFolders,
     websiteCode: includesCode ? project.websiteCode ?? null : undefined,
   };
 }
@@ -91,7 +93,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     return { ...stored, projects };
   }
 
-  function saveProject(project: Project, options?: { knowledgeOnly?: boolean; changeMemory?: boolean; create?: boolean }) {
+  function saveProject(project: Project, options?: { knowledgeOnly?: boolean; changeMemory?: boolean; create?: boolean; codeOnly?: boolean }) {
     const stored = readDisk();
     const existing = stored.projects.find(item => item.id === project.id);
     const entry = unsaved.get(project.id);
@@ -129,7 +131,9 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
         if (options?.knowledgeOnly) throw new Error("Project write failed.");
       }
     }
-    if (!entry || entry.original === original) unsaved.set(project.id, { project, original });
+    // Code has its own recoverable draft. A failed write must not become the
+    // saved baseline, or get committed by a subsequent unrelated change.
+    if (!options?.codeOnly && (!entry || entry.original === original)) unsaved.set(project.id, { project, original });
     return { projects: loadProjects().projects, persisted: false };
   }
 

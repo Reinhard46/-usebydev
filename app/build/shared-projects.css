@@ -1,0 +1,28 @@
+.shelf-actions {display:flex;gap:8px;align-items:center}
+.shared-list {
+  margin:auto;
+  padding:20px;
+  border:1px solid var(--line);
+  border-radius:16px;
+  background:var(--surface);
+  color:var(--text);
+  max-height:85dvh;
+  width:min(490px,92vw);
+  font-size:.9rem;
+  text-align:left;
+}
+.shared-list::backdrop {background:#05070985}
+.shared-list header {display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.shared-list header strong {margin-right:auto}
+.shared-items {overflow:auto;max-height:45dvh;overscroll-behavior:contain}
+.shared-items section {padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.shared-items button {margin:10px 6px 0 0}
+.shared-list p,.team-revision p {line-height:1.5;font-size:.84rem;color:var(--muted)}
+.shared-list [role=status],.team-revision [role=status] {min-height:1.5em;margin-block:4px}
+.team-revision {width:100%;min-width:0;display:grid;gap:6px;overflow-wrap:anywhere}
+.team-revision input {min-width:0;width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:inherit;background:var(--bg);font-size:1rem}
+@media (max-width:740px) {
+  .shelf-actions .shared-open span {display:none}
+  .shelf-actions .shared-open {padding:8px}
+  .projects-heading:has(.shared-open) {flex-wrap:wrap}
+}

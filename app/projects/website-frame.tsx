@@ -6,7 +6,9 @@ import type { WebsiteFile } from "./website-code-data";
 import { maxRichTextLength, readPreviewJump, readPreviewSelection } from "./website-selection";
 import type { PreviewCaret, PreviewSelection, SelectionEvent, TextControl, TextEditorEvent } from "./website-selection";
 
-export type PreviewReport = { images: number; pending: number; links: number; buttons: number; overflow: number };
+import { readReport, verifyLayouts, type PreviewReport, type PreviewRetry, type Verification } from "./preview-layout";
+export type { PreviewReport } from "./preview-layout";
+
 type Props = {
   files: WebsiteFile[];
   refreshRevision?: number;
@@ -20,6 +22,7 @@ type Props = {
   restoreScroll?: number;
   onSelection?: (kind: SelectionEvent, selection?: PreviewSelection) => void;
   onNavigate?: (section: string) => void;
+  onVerification?: (state: Verification) => void;
   onPreviewReady?: () => void;
   onPreviewError?: () => void;
   onReport?: (report: PreviewReport) => void;
@@ -31,13 +34,16 @@ type Props = {
 
 type FrameDocument = { id: number; files: WebsiteFile[]; revision: number; document: string };
 
-export default function WebsiteFrame({ files, refreshRevision = 0, section, sectionRevision, mobile, preventOverscroll, selecting, canUndoSelection, selectedPath, restoreScroll, onSelection, onNavigate, onPreviewReady, onPreviewError, onReport, editPath, editCaret, textCommand, onTextEditor }: Props) {
+export default function WebsiteFrame({ files, refreshRevision = 0, section, sectionRevision, mobile, preventOverscroll, selecting, canUndoSelection, selectedPath, restoreScroll, onSelection, onNavigate, onVerification, onPreviewReady, onPreviewError, onReport, editPath, editCaret, textCommand, onTextEditor }: Props) {
   const [result, setResult] = useState<FrameDocument>();
   const [visible, setVisible] = useState<FrameDocument>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const frameNumber = useRef(0);
-  const watchdog = useRef<number | undefined>(undefined);
+  const loading = useRef<{ id: number; ready: () => void } | undefined>(undefined);
+  const position = useRef<number | undefined>(undefined);
+  const verify = Boolean(onVerification);
+  const reportVerification = useEffectEvent((state: Verification) => onVerification?.(state));
   const frames = useRef(new Map<number, HTMLIFrameElement>());
   const selectable = Boolean(onSelection);
   const currentId = visible?.files === files && visible.revision === refreshRevision ? visible.id : undefined;
@@ -47,23 +53,27 @@ export default function WebsiteFrame({ files, refreshRevision = 0, section, sect
     onTextEditor?.({ kind: "error", message: "The updated preview couldn’t load. Refresh the preview to try again." });
   });
 
-  function showDocument(prepared: FrameDocument) {
-    window.clearTimeout(watchdog.current);
+  const reveal = useEffectEvent((prepared: FrameDocument) => {
+    if (prepared.files !== files || prepared.revision !== refreshRevision) return;
     setVisible(prepared);
     onPreviewReady?.();
-  }
+  });
 
   const receiveMessage = useEffectEvent((event: MessageEvent) => {
     if (!event.data || typeof event.data !== "object") return;
     if (event.data.type === "usebydev-preview-ready" && pending && event.source === frames.current.get(pending.id)?.contentWindow) {
-      showDocument(pending);
+      if (loading.current?.id === pending.id) loading.current.ready();
       return;
     }
-    if (currentId === undefined || event.source !== frames.current.get(currentId)?.contentWindow) return;
-    if (event.data.type === "usebydev-preview-report") {
-      const { images, pending, links, buttons, overflow } = event.data;
-      if ([images, pending, links, buttons, overflow].every(n => Number.isSafeInteger(n) && n >= 0))
-        onReport?.({ images, pending, links, buttons, overflow });
+    if (!visible || event.source !== frames.current.get(visible.id)?.contentWindow) return;
+    if (event.data.type === "usebydev-preview-position" && Number.isFinite(event.data.top)) {
+      position.current = Math.max(0, event.data.top);
+      return;
+    }
+    if (currentId === undefined) return;
+    const report = readReport(event.data);
+    if (report) {
+      onReport?.(report);
       return;
     }
     if (event.data.type === "usebydev-preview-navigation" && !selecting) {
@@ -101,34 +111,69 @@ export default function WebsiteFrame({ files, refreshRevision = 0, section, sect
     frames.current.get(currentId)?.contentWindow?.postMessage({ type: "usebydev-request-report" }, "*");
   }, [currentId, selectable]);
   useEffect(() => {
-    const controller = new AbortController();
+    let disposed = false;
+    let controller: AbortController;
+    let watchdog: number;
     setError(false);
-    // Recover if assets stall or the replacement frame never acknowledges setup.
-    watchdog.current = window.setTimeout(() => {
+    function cleanup() {
+      window.clearTimeout(watchdog);
       controller.abort();
-      setResult(undefined);
-      setError(true);
-      reportPreparationError();
-    }, 20_000);
-    async function prepare() {
-      const [{ websiteFrameDocument }, assets] = await Promise.all([
-        import("./website-frame-document"),
-        loadWebsiteAssets(files, controller.signal),
-      ]);
-      if (!controller.signal.aborted) {
-        const document = websiteFrameDocument(files, assets, { selectable, preventOverscroll });
-        setResult({ id: ++frameNumber.current, files, revision: refreshRevision, document });
-        setError(false);
-      }
+      loading.current = undefined;
     }
-    prepare().catch(() => {
-      if (controller.signal.aborted) return;
-      window.clearTimeout(watchdog.current);
-      setError(true);
-      reportPreparationError();
-    });
-    return () => { window.clearTimeout(watchdog.current); controller.abort(); };
-  }, [files, refreshRevision, attempt, selectable, preventOverscroll]);
+    // Only the project editor verifies generated sites. Retrying here reuses
+    // the saved files, never the generation endpoint or another AI request.
+    function prepare(retry?: PreviewRetry) {
+      controller = new AbortController();
+      const { signal } = controller;
+      const id = ++frameNumber.current;
+      if (verify) reportVerification({ retry });
+      function fail(reason: PreviewRetry) {
+        if (disposed || signal.aborted) return;
+        cleanup();
+        setResult(undefined);
+        if (verify && !retry) prepare(reason);
+        else {
+          setError(true);
+          reportPreparationError();
+        }
+      }
+      watchdog = window.setTimeout(() => fail("load"), verify ? 10_000 : 20_000);
+      async function load() {
+        const [{ websiteFrameDocument }, assets] = await Promise.all([
+          import("./website-frame-document"),
+          loadWebsiteAssets(files, signal),
+        ]);
+        if (signal.aborted) return;
+        const options = { selectable, preventOverscroll };
+        const document = websiteFrameDocument(files, assets, options);
+        // Load the interactive frame and measure both widths in parallel. Keep the
+        // current page visible until this exact attempt has passed both gates.
+        const next = { id, files, revision: refreshRevision, document };
+        let loaded = false;
+        let checked = !verify;
+        function commit() {
+          if (!loaded || !checked || signal.aborted || loading.current?.id !== id) return;
+          cleanup();
+          reveal(next);
+        }
+        loading.current = { id, ready: () => { loaded = true; commit(); } };
+        setResult(next);
+        if (verify) {
+          const source = websiteFrameDocument(files, assets, { ...options, probe: true });
+          const checks = await verifyLayouts(source, signal);
+          if (signal.aborted) return;
+          const { desktop, mobile } = checks;
+          if (!retry && (desktop.images || mobile.images)) return fail("image");
+          reportVerification({ checks, retry });
+          checked = true;
+          commit();
+        }
+      }
+      void load().catch(() => fail("load"));
+    }
+    prepare();
+    return () => { disposed = true; cleanup(); };
+  }, [files, refreshRevision, attempt, selectable, preventOverscroll, verify]);
 
   useEffect(() => {
     if (!selectable) return;
@@ -138,13 +183,13 @@ export default function WebsiteFrame({ files, refreshRevision = 0, section, sect
   }, [selectable]);
 
   function prepareFrame(prepared: FrameDocument, frame: HTMLIFrameElement) {
-    if (prepared !== pending) return;
+    if (prepared !== pending || loading.current?.id !== prepared.id) return;
     const id = section ?? window.location.hash.slice(1);
     const preview = frame.contentWindow;
-    if (selectable) preview?.postMessage({ type: "usebydev-prepare-preview", id, top: restoreScroll, selecting, path: selectedPath }, "*");
+    if (selectable) preview?.postMessage({ type: "usebydev-prepare-preview", id, top: restoreScroll ?? (verify ? position.current : undefined), selecting, path: selectedPath }, "*");
     else {
       preview?.postMessage({ type: "usebydev-section", id }, "*");
-      showDocument(prepared);
+      loading.current.ready();
     }
   }
 

@@ -23,6 +23,7 @@ const checkpointActions: Record<ProjectCheckpoint["kind"], string> = {
   "before-build": "Checkpoint saved before build",
   build: "Build plan applied",
   "before-restore": "Undo checkpoint created",
+  "before-code": "Files recovery point created",
   "before-clear": "Checkpoint saved before clearing chat",
 };
 const pageSize = 20;

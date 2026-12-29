@@ -5,7 +5,10 @@ import type {WebsiteFile} from "../projects/website-code-data";
 // every marker exactly once or the entire response is discarded.
 export function protectPhotos(source:{html:string;css:string}) {
   const photos=new Map<string,string>();
-  const masked=source.html.replace(/<img\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi,tag=>{
+  // The server regenerates the built-in actions on every accepted edit.
+  // Keep the runtime out of image masking, provider context and edit size limits.
+  const markup = source.html.replace(/<script data-usebydev-actions(?:="")?>[\s\S]*?<\/script>/, "");
+  const masked=markup.replace(/<img\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi,tag=>{
      // The visual editor and HTML serializers can order the attributes differently.
      if (!/\ssrc="data:image\/jpeg;base64,[A-Za-z0-9+/=]+"/i.test(tag)) return tag;
     const placeholder='<span class="ub-preserve-photo-'+photos.size+'"></span>';

@@ -12,7 +12,6 @@ export function closeAnimatedPanel(element: HTMLDialogElement | null, onClose: (
   const { transform, opacity } = getComputedStyle(element);
   element.style.setProperty("--panel-exit-transform", transform);
   element.style.setProperty("--panel-exit-opacity", opacity);
-  element.style.setProperty("--panel-exit-backdrop-opacity", getComputedStyle(element, "::backdrop").opacity);
   element.dataset.closing = "true";
 
   const animations = element.getAnimations();
@@ -83,7 +82,14 @@ export function useProjectPopover(dialog: RefObject<HTMLDialogElement | null>, a
     }
 
     placeCard();
-    if (mode === "toolbar") element.show();
+    let reveal: number | undefined;
+    if (mode === "toolbar" && anchor?.dataset.menu === "project" && element.id === "editor-actions") {
+      // Let the browser paint the inert preview before placing clickable actions
+      // over its iframe. Otherwise a quick Code click can land inside the site.
+      reveal = requestAnimationFrame(() => {
+        reveal = requestAnimationFrame(() => element.show());
+      });
+    } else if (mode === "toolbar") element.show();
     else element.showModal();
     const observer = new ResizeObserver(placeCard);
     if (toolbar) observer.observe(toolbar);
@@ -94,6 +100,7 @@ export function useProjectPopover(dialog: RefObject<HTMLDialogElement | null>, a
     viewport?.addEventListener("resize", placeCard);
     viewport?.addEventListener("scroll", placeCard);
     return () => {
+      if (reveal !== undefined) cancelAnimationFrame(reveal);
       observer.disconnect();
       window.removeEventListener("resize", placeCard);
       viewport?.removeEventListener("resize", placeCard);

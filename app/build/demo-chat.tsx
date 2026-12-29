@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, Copy, Eye, Hammer, Pencil, TriangleAlert, ListChecks, LoaderCircle, MessageSquarePlus, RotateCcw, Sparkles } from "lucide-react";
-import { WorkSteps, Brand, ChatText, ChatWork, SavedDuration, type ConversationWork } from "./chat-work";
+import { ActivityLink, WorkSteps, Brand, ChatText, ChatWork, SavedDuration, type ConversationWork } from "./chat-work";
 import { DraftMessage, CopyAction, useDraftReader, type DraftActions } from "./draft-message";
 import { findBriefQuestions, getBriefType } from "./brief-checklist";
 import { deploymentTargets, isDeploymentTarget } from "../settings/deployment/preferences";
@@ -195,7 +195,7 @@ function ConversationPlan({ turn, showChecks, reveal, project }: { turn: DemoTur
   </>;
 }
 
-export default function DemoChat({ review, onEditPlan, failedRequest, turns, activity, awaiting, retry, pausedReason, canCreate, onImprove, onApply, onBuild, onFollowUp, onIssueAnswer, readingTurn, assistantDraft, previewReview, onShowPreview, draft, inProject, autoScroll = true, showChecks = true, showTimestamps = false }: {
+export default function DemoChat({ review, onActivity, onEditPlan, failedRequest, turns, activity, awaiting, retry, pausedReason, canCreate, onImprove, onApply, onBuild, onFollowUp, onIssueAnswer, readingTurn, assistantDraft, previewReview, onShowPreview, draft, inProject, autoScroll = true, showChecks = true, showTimestamps = false }: {
   turns: ChatTurn[];
   activity?: ConversationWork;
   retry?: () => void;
@@ -213,6 +213,7 @@ export default function DemoChat({ review, onEditPlan, failedRequest, turns, act
   assistantDraft?: { turn: ChatReply; onDraft: () => void };
   previewReview?: ChatReply;
   review?: React.ReactNode;
+  onActivity?: () => void;
   onShowPreview?: () => void;
   draft?: DraftActions;
   inProject?: boolean;
@@ -241,7 +242,7 @@ export default function DemoChat({ review, onEditPlan, failedRequest, turns, act
   const latest = visibleTurns.at(-1);
   const lastDraft = turns.findLast(turn => isPlanTurn(turn) || turn.generatedSite);
   const latestPlan = lastDraft && isPlanTurn(lastDraft) && lastDraft.buildMs === undefined ? lastDraft : undefined;
-  const pendingQuestion = activity && (activity.mode !== "build") ? activity.prompt : undefined;
+  const pendingQuestion = activity?.prompt && (activity.mode !== "build" || inProject && !awaiting) ? activity.prompt : undefined;
   const lastSite = turns.findLast(turn => turn.buildMs !== undefined || (!isPlanTurn(turn) && turn.generatedSite));
   const followNew = useRef(true);
   const [awayFromEnd, setAwayFromEnd] = useState(false);
@@ -352,7 +353,7 @@ export default function DemoChat({ review, onEditPlan, failedRequest, turns, act
             <Brand />
             <div className="talk-body">
             {isPlanTurn(turn) && typeof turn.originalReply === "string" && <ChatText project text={turn.originalReply} />}
-            {turn.buildMs !== undefined && <SavedDuration ms={turn.buildMs} />}
+            {turn.buildMs !== undefined && !(turn === lastSite && review && showChecks && !awaiting) && <SavedDuration ms={turn.buildMs} />}
             {turn === previewReview ? null : !isPlanTurn(turn) && turn.previewSteps && !turn.generatedSite ? (
               <PreviewReviewCard turn={turn}
                 onShowPreview={turn === latest && turn.previewChanged ? onShowPreview : undefined} />
@@ -384,6 +385,7 @@ export default function DemoChat({ review, onEditPlan, failedRequest, turns, act
               </details>}
               {!isPlanTurn(turn) && turn.undone && <p className="ub-changes">Edit undone. The previous version is back in the preview.</p>}
               {turn === lastSite && !awaiting && review}
+              {turn === lastSite && !awaiting && onActivity && !running && <ActivityLink open={onActivity} />}
             {turn === lastSite && onShowPreview && !awaiting &&
               <button type="button" className="talk-preview" onClick={onShowPreview}>Open preview</button>}
             {inProject && !isPlanTurn(turn) && turn !== readingTurn && <div className="chat-shortcuts">
@@ -400,7 +402,7 @@ export default function DemoChat({ review, onEditPlan, failedRequest, turns, act
         })}
         {activity && (!inProject || running) && <article className="talk-pending">
           {pendingQuestion && <p className="demo-chat-question">{pendingQuestion}</p>}
-          {showChecks && inProject ? <WorkSteps activity={activity} collapsible /> : <>
+          {showChecks && inProject ? <WorkSteps activity={activity} collapsible onActivity={onActivity} /> : <>
             <ChatWork activity={activity} />
             {showChecks && <WorkSteps activity={activity} />}
           </>}

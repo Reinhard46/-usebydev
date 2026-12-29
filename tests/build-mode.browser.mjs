@@ -434,15 +434,46 @@ try {
   await actions.click();
   await text.click();
   assert(await menu.isHidden());
-  if (mobile) await bar.getByRole("button", {name:"Workspace tools"}).click();
-  const shortcuts = mobile ? menu : bar;
-  await shortcuts.getByRole("button", {name:"Version history & backup", exact:true}).click();
-  const checkpoint = page.getByRole("button", {name:"Save checkpoint now"});
-  await checkpoint.waitFor();
-  await page.keyboard.press("Escape");
-  await checkpoint.waitFor({state:"hidden"});
-  assert.equal(await text.inputValue(), "Keep my request.");
-  assert.deepEqual(await text.boundingBox(), originalField);
+  step = "workspace drawers preserve the live preview";
+  const liveBody = page.frameLocator('#project-preview-viewport iframe[title="Website preview"][data-inactive="false"]').locator("body");
+  // This input exists only in the running document. Reloading identical files would lose it.
+  const scrollBefore = await liveBody.evaluate(body => {
+    const input = document.createElement("input");
+    input.id = "unsent-order";
+    input.value = "Two cups";
+    body.append(input);
+    body.style.minHeight = "200vh";
+    window.scrollTo(0, 160);
+    return window.scrollY;
+  });
+  if (!mobile) assert(scrollBefore > 0);
+  const drawer = page.locator(".workspace-drawer");
+  const workspaceTools = bar.getByRole("button", {name:"Workspace tools"});
+  for (const name of ["Project knowledge", "Version history & backup", "Project knowledge"]) {
+    if (mobile) await workspaceTools.click();
+    const shortcut = (mobile ? menu : bar).getByRole("button", {name, exact:true});
+    await shortcut.click();
+    await drawer.waitFor();
+    assert.equal(await drawer.evaluate(el => getComputedStyle(el, "::backdrop").backgroundColor), "rgba(0, 0, 0, 0)");
+    if (name === "Version history & backup") {
+      await drawer.getByRole("button", {name:"Save checkpoint now"}).click();
+      await drawer.getByText("Checkpoint saved.", {exact:true}).waitFor();
+    } else {
+      await drawer.getByRole("button", {name:"Add knowledge"}).waitFor();
+    }
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({state:"hidden"});
+    assert(await (mobile ? workspaceTools : shortcut).evaluate(el => el === document.activeElement));
+    assert.equal(await text.inputValue(), "Keep my request.");
+    assert.deepEqual(await text.boundingBox(), originalField);
+    assert.deepEqual(await liveBody.evaluate(() => [
+      document.getElementById("unsent-order")?.value, window.scrollY
+    ]), ["Two cups", scrollBefore]);
+  }
+  await liveBody.evaluate(body => {
+    document.getElementById("unsent-order").remove();
+    body.style.removeProperty("min-height");
+  });
   await text.fill("");
 
   step = "editor toolbar";
@@ -488,17 +519,70 @@ try {
   assert((await text.inputValue()).includes("Add a menu"));
   await text.fill("");
   delay = 750;
+  // Keep the real fetch, but hold the final fixture behind explicit stream events.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (url, options) => {
+      if (url !== "/api/build" || options?.method !== "POST") return original(url, options);
+      window.fetch = original;
+      const response = original(url, options);
+      const stream = new ReadableStream({
+        start(controller) {
+          const send = event => controller.enqueue(new TextEncoder().encode(JSON.stringify(event) + "\n"));
+          send({stage: "accepted"});
+          window.writeUpdate = () => send({stage: "writing", size: 450});
+          window.finishUpdate = async () => {
+            send({stage: "checking"});
+            send({status: 200, result: await (await response).json()});
+            controller.close();
+          };
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson" } });
+    };
+  });
   await thread.getByRole("button", {name:"Build this plan"}).click();
   await thread.locator(".project-progress").waitFor();
   assert(await btn("Stop generating").isVisible());
+  const progress = thread.locator(".live-build");
+  await progress.getByText("Request accepted").waitFor();
+  await page.evaluate(() => window.writeUpdate());
+  await progress.getByText("Receiving your update…").waitFor();
+  await progress.getByRole("timer").waitFor();
+  assert.equal(await progress.locator('[aria-current="step"]').count(), 1);
+  await page.locator(".preview-strip").filter({hasText: "Showing last working version"}).waitFor({state:"attached"});
+  assert.equal(await page.frameLocator('#project-preview-viewport iframe[data-inactive=false]').locator("h1").textContent(), "Test shop");
+  await progress.getByRole("button", {name: "View activity"}).click();
+  await page.locator(".project-activity-scroll").getByText("450 characters received").waitFor();
+  await page.getByRole("button", {name: "Chat, new plan", exact:true}).click();
+  await page.evaluate(() => window.finishUpdate());
   const review = thread.locator(".edit-review");
   await review.waitFor();
   assert.equal(payloads.at(-1).mode, "project");
   assert.deepEqual(payloads.at(-1).approvedSteps, ["Add a menu"]);
   assert.equal((await mode.innerText()).trim(), "Build");
 
+  const summary = thread.locator(".preview-progress").last();
+  await summary.getByText("Preview ready").waitFor();
+  assert.equal(await summary.evaluate(node => node.open), false);
+  await summary.locator("summary").click();
+  await summary.getByText("Desktop layout fits at 1280 px").waitFor();
+  await summary.getByText("Mobile layout fits at 390 px").waitFor();
+  await summary.locator("summary").click();
+  await thread.getByRole("button", {name: "Open preview", exact: true}).click();
+  const strip = page.locator(".preview-strip");
+  await strip.getByText("Latest preview").waitFor();
+  const compareInPreview = strip.getByRole("button", {name: "Compare"});
+  await compareInPreview.click();
+  const previewDialog = page.getByRole("dialog", {name: "Compare changes"});
+  await previewDialog.waitFor();
+  await page.keyboard.press("Escape");
+  await previewDialog.waitFor({state: "hidden"});
+  if (mobile) await page.getByRole("button", {name:"Workspace", exact:true}).click();
+  else assert(await compareInPreview.evaluate(el => el === document.activeElement));
+
   step = "compare versions and undo";
-  const compare = review.getByRole("button", {name: "Compare"});
+  const compare = review.getByRole("button", {name: "View changes"});
   await compare.click();
   const comparison = page.getByRole("dialog", {name: "Compare changes"});
   const control = name => comparison.getByRole("button", {name, exact: true});
@@ -557,6 +641,26 @@ try {
   const failure = thread.locator(".project-request-failure");
   await failure.waitFor();
   fail = false;
+  // Fault injection applies only to the isolated, inert layout frames.
+  const simulatePreview = faultType => {
+    if (window !== window.top) return;
+    window.layoutAttempts = 0;
+    window.layoutFault = faultType;
+    const append = HTMLBodyElement.prototype.appendChild;
+    HTMLBodyElement.prototype.appendChild = function (node) {
+      if (node instanceof HTMLIFrameElement && node.inert && node.srcdoc.includes("usebydev-request-report")) {
+        window.layoutAttempts++;
+        const fault = window.previewRecovered ? "" : window.layoutFault;
+        if (fault === "permanent" || (fault === "once" && window.layoutAttempts <= 2)) {
+          const overflow = fault === "permanent" ? "<style>@media(max-width:440px){h1{width:640px}}</style>" : "";
+          node.srcdoc = node.srcdoc.replace("</body>", overflow + '<img src="data:image/png;base64,AA=="></body>');
+        }
+      }
+      return append.call(this, node);
+    };
+  };
+  await page.evaluate(simulatePreview, "once");
+  const beforeRecovery = requests.length;
   await failure.getByRole("button",{name:"Retry"}).click();
   await review.waitFor();
   assert.equal(await text.inputValue(),"Keep this for later.");
@@ -567,6 +671,41 @@ try {
   await thread.evaluate(el => { el.scrollTop = 0; });
   await page.getByRole("button", {name:"Jump to latest"}).click();
   assert(await thread.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop < 4));
+  step = "automatic preview recovery";
+  await summary.getByText("Preview ready").waitFor();
+  assert(!(await summary.evaluate(el => el.open)));
+  await summary.locator("summary").click();
+  await summary.getByText("Images loaded after one retry").waitFor();
+  assert.equal(await page.evaluate(() => window.layoutAttempts), 4);
+  assert.equal(requests.length, beforeRecovery + 1);
+  await summary.locator("summary").click();
+
+  step = "persistent preview issue";
+  await page.addInitScript(simulatePreview, "permanent");
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.frameLocator('#project-preview-viewport iframe[data-inactive="false"]').locator("h1").waitFor({state:"attached"});
+  if (mobile && !await text.isVisible()) await page.getByRole("button", {name:"Workspace", exact:true}).click();
+  await summary.getByText("Preview needs attention").waitFor();
+  await summary.getByText("Mobile content is too wide at 390 px").waitFor();
+  await summary.getByText("Desktop layout fits at 1280 px").waitFor();
+  await summary.getByText("1 image failed to load").waitFor();
+  assert.equal(await page.evaluate(() => window.layoutAttempts), 4);
+  await summary.getByRole("button", {name:"Add fixes to chat"}).click();
+  assert((await text.inputValue()).includes("Keep this for later."));
+  assert((await text.inputValue()).includes("1 image failed to load"));
+  await page.evaluate(() => { window.layoutFault = ""; });
+  await summary.getByRole("button", {name:"Retry preview"}).click();
+  await summary.getByText("Preview ready").waitFor();
+  assert.equal(await page.evaluate(() => window.layoutAttempts), 6);
+  assert.equal(requests.length, beforeRecovery + 1);
+  const savedDraft = await text.inputValue();
+  await page.addInitScript(() => { window.previewRecovered = true; });
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.frameLocator('#project-preview-viewport iframe[data-inactive="false"]').locator("h1").waitFor({state:"attached"});
+  if (mobile && !await text.isVisible()) await page.getByRole("button", {name:"Workspace", exact:true}).click();
+  await summary.getByText("Preview ready").waitFor();
+  assert.equal(await text.inputValue(), savedDraft);
+  assert.equal(requests.length, beforeRecovery + 1);
   await openBuild();
   assert.deepEqual(errors, []);
   console.log("pass");

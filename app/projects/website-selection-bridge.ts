@@ -33,6 +33,34 @@ export const selectionStyles = `
   [data-usebydev-editing]:empty { min-height: 1em; }
 `;
 
+export const layoutReport = `
+  // Report counts only. No preview content or addresses leave the frame.
+  const reportLayout = () => {
+    const root = document.documentElement;
+    if (!root.clientWidth) return;
+    const images = Array.from(document.images);
+    const links = Array.from(document.querySelectorAll('a[href]'));
+    const brokenLinks = links.filter(link => {
+      const href = link.getAttribute('href').trim();
+      if (!href || href === '#') return true;
+      if (!href.startsWith('#')) return false;
+      try { return !document.getElementById(decodeURIComponent(href.slice(1))); }
+      catch { return true; }
+    }).length;
+    const buttons = Array.from(document.querySelectorAll('button, [role="button"]'));
+    const unnamed = buttons.filter(button => !button.textContent.trim() &&
+      !button.getAttribute('aria-label')?.trim() && !button.getAttribute('title')?.trim() &&
+      !button.querySelector('img[alt]:not([alt=""])') &&
+      !document.getElementById(button.getAttribute('aria-labelledby'))?.textContent?.trim()).length;
+    parent.postMessage({type:"usebydev-preview-report",
+      images: images.filter(image => image.complete && !image.naturalWidth).length,
+      pending: images.filter(image => !image.complete).length,
+      links: brokenLinks, buttons: unnamed,
+      overflow: Math.max(0, root.scrollWidth - root.clientWidth - 1),
+    }, "*");
+  };
+`;
+
 export const selectionScript = `<script>
   (() => {
     let enabled = false, canUndo = false, hovered, picked, edit, range;
@@ -341,31 +369,16 @@ export const selectionScript = `<script>
         else editorEvent({ kind: "error", message: "Select the words you want to link in the preview." });
       }
     };
-  // Report counts only. No preview content or addresses leave the frame.
-  const reportLayout = () => {
-    const root = document.documentElement;
-    if (!root.clientWidth) return;
-    const images = Array.from(document.images);
-    const links = Array.from(document.querySelectorAll('a[href]'));
-    const brokenLinks = links.filter(link => {
-      const href = link.getAttribute('href').trim();
-      if (!href || href === '#') return true;
-      if (!href.startsWith('#')) return false;
-      try { return !document.getElementById(decodeURIComponent(href.slice(1))); }
-      catch { return true; }
-    }).length;
-    const buttons = Array.from(document.querySelectorAll('button, [role="button"]'));
-    const unnamed = buttons.filter(button => !button.textContent.trim() &&
-      !button.getAttribute('aria-label')?.trim() && !button.getAttribute('title')?.trim() &&
-      !button.querySelector('img[alt]:not([alt=""])') &&
-      !document.getElementById(button.getAttribute('aria-labelledby'))?.textContent?.trim()).length;
-    parent.postMessage({type:"usebydev-preview-report",
-      images: images.filter(image => image.complete && !image.naturalWidth).length,
-      pending: images.filter(image => !image.complete).length,
-      links: brokenLinks, buttons: unnamed,
-      overflow: Math.max(0, root.scrollWidth - root.clientWidth - 1),
-    }, "*");
-  };
+  ${layoutReport}
+  let positionScheduled = false;
+  addEventListener("scroll", () => {
+    if (positionScheduled) return;
+    positionScheduled = true;
+    requestAnimationFrame(() => {
+      positionScheduled = false;
+      parent.postMessage({type: "usebydev-preview-position", top: scrollY}, "*");
+    });
+  }, {passive:true});
   let scheduled = 0;
   const scheduleReport = () => {
     // The chat can cover a measurable preview. Browsers pause animation

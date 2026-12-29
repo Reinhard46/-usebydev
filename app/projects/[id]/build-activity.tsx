@@ -1,4 +1,5 @@
 import { ArrowRight, Check, ChevronDown, ClipboardList, ScanEye } from "lucide-react";
+import { cleaningBrief } from "../../build/examples/cleaning";
 import { getBriefType } from "../../build/brief-checklist";
 import { DemoPlanSections } from "../../build/demo-chat";
 import type { DemoTurn } from "../../build/demo-chat";
@@ -10,7 +11,9 @@ const previewFeatures = {
   general: ["A starter page with an introduction and the first version of your project outline."],
 };
 
-export default function BuildActivity({ plan, saved, nextStep, pendingPlan, previewUpdate, generatedBrief, onReview }: {
+export default function BuildActivity({ children, status, plan, saved, nextStep, pendingPlan, previewUpdate, generatedBrief, onReview }: {
+  children?: React.ReactNode;
+  status?: string;
   plan: DemoTurn;
   saved: boolean;
   nextStep?: string;
@@ -19,11 +22,15 @@ export default function BuildActivity({ plan, saved, nextStep, pendingPlan, prev
   generatedBrief?: string;
   onReview: () => void;
 }) {
+  const features = plan.brief === cleaningBrief
+    ? ["Change the room counts and extras to update the estimate.", "Pick a date and send a sample request. Open Demo inbox before reloading to see it."]
+    : previewFeatures[getBriefType(plan.brief)];
   return <div className="project-activity-scroll" tabIndex={0} aria-label="Build activity">
+    {children}
     <section className="project-build-summary" aria-labelledby="project-build-summary-title">
       <div className="project-build-heading">
         <span className="project-build-icon"><ScanEye size={21} aria-hidden="true" /></span>
-        <div><h2 id="project-build-summary-title">{previewUpdate ? "Website preview updated" : "Preview ready"}</h2><p>{previewUpdate ?? "Review the website preview beside your applied plan."}</p></div>
+        <div><h2 id="project-build-summary-title">{status ?? (previewUpdate ? "Website preview updated" : "Preview ready")}</h2><p>{previewUpdate ?? "Review the website preview beside your applied plan."}</p></div>
       </div>
       <ul className="project-build-status" aria-label="Build status">
         <li><Check size={13} aria-hidden="true" />Plan applied</li>
@@ -35,7 +42,7 @@ export default function BuildActivity({ plan, saved, nextStep, pendingPlan, prev
     </button>}
     <section className="project-build-details" aria-labelledby="project-preview-features-title">
       <h3 id="project-preview-features-title">What’s in the preview</h3>
-      <ul>{(generatedBrief ? [generatedBrief] : previewFeatures[getBriefType(plan.brief)]).map((feature) => <li key={feature}>{feature}</li>)}</ul>
+      <ul>{(generatedBrief ? [generatedBrief] : features).map((feature) => <li key={feature}>{feature}</li>)}</ul>
     </section>
     {nextStep && <section className="project-build-details" aria-labelledby="project-next-step-title">
       <h3 id="project-next-step-title">Next on your list</h3>

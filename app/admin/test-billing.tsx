@@ -22,7 +22,15 @@ export function TestBilling({account}:{account:string}) {
           headers:{"x-build-account":encodeURIComponent(account)},
           signal:AbortSignal.any([controller.signal,AbortSignal.timeout(21000)]),
         });
-        if (!response.ok) throw new Error();
+        if (!response.ok) {
+          if (controller.signal.aborted) return;
+          setState(undefined);
+          setNotice(response.status === 404 ? "Add a recurring Stripe test price to enable checkout testing."
+            : response.status === 409 ? "Check the Stripe test connection and recurring price."
+            : response.status === 429 ? "Too many checks. Wait a minute and try again."
+            : "Could not check Stripe. Try again.");
+          return;
+        }
         const data = await response.json();
         if (controller.signal.aborted) return;
         if (start) {
@@ -34,7 +42,8 @@ export function TestBilling({account}:{account:string}) {
         if (!["ready","active","review"].includes(data.state)) throw new Error();
         setState(data.state);
         setNotice(data.state === "active" ? "Test subscription active." :
-          data.state === "review" ? "Review the test subscription in Stripe." : "Ready for a test checkout.");
+          data.state === "review" ? "Review the test subscription in Stripe." : "Ready for a test checkout." +
+            (typeof data.priceLabel === "string" ? " " + data.priceLabel + "." : " Review pricing at Stripe."));
       } catch {
         if (controller.signal.aborted) return;
         setState(undefined);

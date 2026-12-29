@@ -18,6 +18,7 @@ const checkpointNames: Record<ProjectCheckpoint["kind"], string> = {
   "before-build": "Before build",
   build: "Plan applied",
   "before-restore": "Undo checkpoint",
+  "before-code": "Before file changes",
   "before-clear": "Before clearing conversation",
 };
 

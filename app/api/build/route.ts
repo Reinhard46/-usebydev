@@ -90,7 +90,7 @@ export async function POST(request: Request) {
       if (connection(db!,"openai").state.revision !== state.revision)
         return json({ error: "The OpenAI connection changed. Try again." },409);
       try {
-        return json({ ...readOutput(result, input.mode, input.previous), remaining: buildUsage(db!, user!.id).remaining });
+        return json({ ...readOutput(result, input.mode, input.previous, input), remaining: buildUsage(db!, user!.id).remaining });
       } catch (error) {
         if (error instanceof Problem && [400,502].includes(error.status)) return json({error:error.message},error.status);
         return json({error:"The response could not be applied. Your project is unchanged. Try again."},502);

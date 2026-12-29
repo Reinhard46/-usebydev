@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import type { FormEvent, RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDownToLine, Check, Copy, FileCode, FileImage, FolderOpen, Monitor, Pencil, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, Check, Copy, Ellipsis, Monitor, Pencil, RotateCcw, Search, Trash2, Undo2 } from "lucide-react";
 import { openSearchPanel } from "@codemirror/search";
 import type { SearchQuery } from "@codemirror/search";
 import { ChangeSet, Text } from "@codemirror/state";
 import type { ChangeSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import type { SiteContent } from "../site-content";
-import { isWebsiteTextPath, maxWebsiteCodeBytes, parseWebsiteFiles, sameWebsiteFile, sameWebsiteFiles } from "../website-code-data";
-import type { WebsiteFile } from "../website-code-data";
-import { downloadWebsiteFiles, loadWebsiteFiles } from "../website-files";
+import { maxWebsiteCodeBytes, parseWebsiteFiles, sameWebsiteFile, sameWebsiteFiles, validWebsiteFolders, type WebsiteFile } from "../website-code-data";
+import { downloadWebsiteFiles } from "../website-files";
+import FileBrowser, { fileKind } from "./file-browser";
+import { FileTools, type FileAction } from "./file-tools";
+import { parseFileSet, sizeIssue, validateDestination, type FileSet } from "./file-operations";
 import ProjectCodeEditor from "./project-code-editor";
 import "./project-code.css";
 
@@ -18,47 +18,72 @@ type Props = {
   open: boolean;
   actions: HTMLDivElement | null;
   name: string;
-  site: SiteContent;
+  storageKey: string | null;
   savedFiles?: WebsiteFile[];
+  savedFolders?: string[];
   favicon?: string;
-  viewport: RefObject<HTMLDivElement | null>;
   light: boolean;
-  onSave: (files: WebsiteFile[] | undefined) => boolean;
+  failed: boolean;
+  onRetry: () => void;
+  onSave: (files: WebsiteFile[], folders: string[]) => string | undefined;
   onPreview: () => void;
   onDirty: (dirty: boolean) => void;
 };
 
-function fileKind(file: WebsiteFile) {
-  return "asset" in file ? "Image" : file.path.split(".").at(-1)?.toUpperCase();
+type Draft = { base: FileSet; data: FileSet };
+
+function sameSet(a: FileSet, b: FileSet) {
+  return sameWebsiteFiles(a.files, b.files) && JSON.stringify(a.folders) === JSON.stringify(b.folders);
 }
 
-export default function ProjectCode({ open, actions, name, site, savedFiles, favicon, viewport, light, onSave, onPreview, onDirty }: Props) {
-  const [generated, setGenerated] = useState<WebsiteFile[]>();
-  const [draft, setDraft] = useState<WebsiteFile[]>();
+function readDraft(key: string | null): Draft | undefined {
+  if (!key) return;
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    const base = parseFileSet(value?.base);
+    const data = parseFileSet(value?.data);
+    if (base && data && !sameSet(base, data)) return {base, data};
+  } catch { /* The saved project is still available without tab storage. */ }
+}
+
+export default function ProjectCode(props: Props) {
+  if (!props.savedFiles?.length) return <section id="project-code-workspace" className="project-code-workspace" data-open={props.open} inert={!props.open}>
+    <div className="project-code-empty">
+      <p role={props.failed ? "alert" : "status"}>{props.failed ? "Website files couldn’t load." : "Loading website files…"}</p>
+      {props.failed && <button type="button" className="secondary" onClick={props.onRetry}>Retry</button>}
+      <button type="button" className="secondary" onClick={props.onPreview}>Preview</button>
+    </div>
+  </section>;
+  return <CodeWorkspace {...props} baseline={{files:props.savedFiles, folders:validWebsiteFolders(props.savedFolders) ? props.savedFolders : []}}/>;
+}
+
+function CodeWorkspace({open, actions, name, baseline, storageKey, favicon, light, onSave, onPreview, onDirty}: Props & {baseline: FileSet}) {
+  const [draft, setDraft] = useState(() => readDraft(storageKey));
+  const [undo, setUndo] = useState<{draft: Draft; path: string}>();
   const [path, setPath] = useState("index.html");
+  const [expanded, setExpanded] = useState(false);
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [action, setAction] = useState<FileAction>();
+  const [recoveryError, setRecoveryError] = useState(false);
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState("");
-  const [changedOnly, setChangedOnly] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [newPath, setNewPath] = useState("");
-  const [feedback, setFeedback] = useState("");
+  const [feedback, setFeedback] = useState(draft ? "Recovered your draft." : "");
   const [copyConfirmation, setCopyConfirmation] = useState<{ path: string | null; message: string }>();
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const copying = useRef(false);
   const editor = useRef<EditorView>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const configuration = JSON.stringify(site);
-  const baseline = savedFiles ?? generated;
-  const files = draft ?? baseline ?? [];
-  const dirty = Boolean(draft && baseline && !sameWebsiteFiles(draft, baseline));
-  const originals = new Map(generated?.map((file) => [file.path, file]));
-  const changed = new Set((generated ? files : []).filter((file) => !sameWebsiteFile(file, originals.get(file.path))).map((file) => file.path));
-  const needle = query.trim().toLowerCase();
-  const visible = files.filter((file) => (!changedOnly || changed.has(file.path))
-    && (file.path.toLowerCase().includes(needle) || ("text" in file && file.text.toLowerCase().includes(needle))));
-  const active = files.find((file) => file.path === path) ?? files[0];
+  const current = draft?.data ?? baseline;
+  const {files, folders} = current;
+  const base = draft?.base ?? baseline;
+  const stale = Boolean(draft && !sameSet(base, baseline));
+  const originals = new Map(base.files.map(file => [file.path, file]));
+  const changed = new Set(files.filter(file => !sameWebsiteFile(file, originals.get(file.path))).map(file => file.path));
+  const removed = base.files.filter(file => !files.some(f => f.path === file.path));
+  const foldersChanged = folders.filter(folder => !base.folders.includes(folder));
+  const removedFolders = base.folders.filter(folder => !folders.includes(folder));
+  const dirty = stale || !!(changed.size || removed.length || foldersChanged.length || removedFolders.length);
+  const active = files.find(file => file.path === path) ?? files[0];
   const copiedAll = copyConfirmation?.path === null;
   const copiedFile = active && copyConfirmation?.path === active.path;
   const isText = active && "text" in active;
@@ -67,16 +92,35 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
   const lines = isText ? active.text.split("\n").length : 0;
   const bytes = isText ? new TextEncoder().encode(active.text).byteLength : 0;
 
+  // A resolved draft must not mask a later build or version restore.
   useEffect(() => {
-    const controller = new AbortController();
-    const preview = viewport.current?.querySelector("article") ?? null;
-    loadWebsiteFiles(JSON.parse(configuration) as SiteContent, preview, controller.signal).then((result) => {
-      if (!controller.signal.aborted) { setGenerated(result); setError(""); }
-    }, (reason) => {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Website files couldn’t load.");
-    });
-    return () => controller.abort();
-  }, [attempt, configuration, viewport]);
+    if (draft && !dirty) setDraft(undefined);
+  }, [dirty, draft]);
+
+  // A dialog is bound to the file set it opened on, even during slow imports.
+  useLayoutEffect(() => {
+    setAction(undefined);
+  }, [open, files]);
+
+  // The draft belongs to this tab and account. Only Save advances the baseline.
+  useEffect(() => {
+    if (!storageKey) { setRecoveryError(dirty); return; }
+    if (!dirty || !draft) {
+      try { sessionStorage.removeItem(storageKey); } catch { /* Storage disabled. */ }
+      setRecoveryError(false);
+      return;
+    }
+    const persist = () => {
+      try {
+        if (!parseWebsiteFiles(draft.data.files)) { setRecoveryError(true); return; }
+        sessionStorage.setItem(storageKey, JSON.stringify(draft));
+        setRecoveryError(false);
+      } catch { setRecoveryError(true); }
+    };
+    const timer = setTimeout(persist, 250);
+    window.addEventListener("pagehide", persist);
+    return () => { clearTimeout(timer); window.removeEventListener("pagehide", persist); };
+  }, [dirty, draft, storageKey]);
 
   useEffect(() => {
     onDirty(dirty);
@@ -98,58 +142,53 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
 
   function changeCode(text: string) {
     if (!active) return;
-    setDraft((current) => (current ?? files).map((file) => file.path === active.path ? { path: file.path, text } : file));
+    setUndo(undefined);
+    setFeedback("");
+    setDraft({base, data:{folders,files:files.map(file => file.path === active.path ? {path:file.path,text} : file)}});
+  }
+
+  function apply(data: FileSet, message: string, selected?: string, edit?: boolean) {
+    setUndo({draft:{base,data:current},path:active.path});
+    setDraft({base,data});
+    setFeedback(message);
+    setAction(undefined);
+    if (selected) {
+      setQuery("");
+      setCollapsed(collapsed.filter(folder => !selected.startsWith(folder + "/")));
+      setExpanded(selected.endsWith("/"));
+      if (!selected.endsWith("/")) setPath(selected);
+    } else if (!data.files.some(file => file.path === active.path)) setPath("index.html");
+    if (edit) {
+      setEditing(true);
+      requestAnimationFrame(() => editor.current?.focus());
+    }
+  }
+
+  function restore(file: WebsiteFile) {
+    if (files.some(f => f.path.toLowerCase() === file.path.toLowerCase())) return setFeedback("Rename the conflicting file before restoring.");
+    const next = [...files];
+    const following = new Set(base.files.slice(base.files.indexOf(file) + 1).map(item => item.path));
+    const position = next.findIndex(item => following.has(item.path));
+    next.splice(position < 0 ? next.length : position, 0, file);
+    const issue = sizeIssue(next);
+    if (issue) return setFeedback(issue);
+    apply({files:next,folders}, "File restored.", file.path);
   }
 
   function save() {
-    if (!dirty) return;
+    if (!dirty || stale) return;
     const validated = parseWebsiteFiles(files);
-    if (!validated) {
-      setFeedback("Use up to 32 website files and 384 KB of code to save this project.");
-      return;
-    }
-    const saved = onSave(generated && sameWebsiteFiles(validated, generated) ? undefined : validated);
+    if (!validated) return setFeedback(sizeIssue(files) ?? "Check the file names before saving.");
+    const error = onSave(validated, folders);
+    if (error) return setFeedback(error);
     setDraft(undefined);
-    setFeedback(saved ? "Changes saved." : "Saved for this visit. Browser storage is unavailable.");
+    setUndo(undefined);
+    setFeedback("Changes saved.");
   }
 
   function toggleEditing() {
     setEditing(!editing);
     if (!editing) requestAnimationFrame(() => editor.current?.focus());
-  }
-
-  function addFile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const nextPath = newPath.trim();
-    if (!isWebsiteTextPath(nextPath)) {
-      setFeedback("Enter a relative .html, .css, .js, or .json file path.");
-      return;
-    }
-    if (files.some((file) => file.path.toLowerCase() === nextPath.toLowerCase())) {
-      setFeedback("That file already exists.");
-      return;
-    }
-    if (files.length >= 32) {
-      setFeedback("This project already has 32 website files.");
-      return;
-    }
-    setDraft([...files, { path: nextPath, text: "" }]);
-    setPath(nextPath);
-    setNewPath("");
-    setAdding(false);
-    setQuery("");
-    setEditing(true);
-    setFeedback("");
-    requestAnimationFrame(() => editor.current?.focus());
-  }
-
-  function revertFile() {
-    if (!active) return;
-    const original = originals.get(active.path);
-    setDraft(original
-      ? files.map((file) => file.path === active.path ? original : file)
-      : files.filter((file) => file.path !== active.path));
-    setFeedback(original ? "File restored in draft." : "File removed from draft.");
   }
 
   function replaceInFiles(search: SearchQuery, view: EditorView) {
@@ -192,7 +231,7 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
       return "No matches in editable files.";
     }
     if (activeChanges) view.dispatch({ changes: activeChanges, userEvent: "input.replace.all" });
-    setDraft(updatedFiles);
+    apply({files:updatedFiles, folders}, "Replaced matches.");
     return `Replaced ${matchCount} ${matchCount === 1 ? "match" : "matches"} in ${fileCount} ${fileCount === 1 ? "file" : "files"}.`;
   }
 
@@ -216,7 +255,7 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
   async function download() {
     setDownloading(true);
     try {
-      await downloadWebsiteFiles(name, files, favicon);
+      await downloadWebsiteFiles(name, files, favicon, folders);
       setFeedback("Website ZIP ready.");
     } catch (reason) {
       setFeedback(reason instanceof Error ? reason.message : "The ZIP couldn’t be created.");
@@ -227,7 +266,13 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
 
   return <section id="project-code-workspace" className="project-code-workspace" data-open={open} inert={!open} aria-label="Code workspace"
     onKeyDown={(event) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !adding && event.target instanceof Element && !event.target.closest("input, .cm-editor")) onPreview();
+      if (event.key !== "Escape" || event.defaultPrevented || action || !(event.target instanceof Element)) return;
+      const toggle = event.currentTarget.querySelector<HTMLButtonElement>(".file-browser-toggle");
+      if (expanded && toggle?.offsetWidth) {
+        event.preventDefault();
+        setExpanded(false);
+        toggle.focus({preventScroll:true});
+      } else if (!event.target.closest("input, .cm-editor")) onPreview();
     }}>
     <h2 ref={heading} className="sr-only" tabIndex={-1}>Code workspace</h2>
     {open && actions && createPortal(<>
@@ -235,7 +280,7 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
         <button type="button" className="secondary" disabled={!canEdit && !editing} aria-pressed={editing} onClick={toggleEditing}>
           <Pencil size={15} aria-hidden="true" />{editing ? "Editing code" : "Edit code"}
         </button>
-        {dirty && <button type="button" className="secondary project-code-save" onClick={save}><Check size={16} aria-hidden="true" /><span>Save changes</span></button>}
+        <button type="button" className="secondary project-code-save" aria-label="Save changes" disabled={!dirty || stale} onClick={save}><Check size={16} aria-hidden="true" /><span>Save<span> changes</span></span></button>
         <button type="button" className="secondary project-code-copy-all" disabled={!hasFiles} data-copied={copiedAll} data-tooltip={copiedAll ? "Website code copied" : "Copy all code files"} data-tooltip-placement="bottom"
           onClick={() => void copy(files.flatMap((file) => "text" in file ? [`--- ${file.path} ---\n${file.text}`] : []).join("\n\n"), null)}>
           {copiedAll ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}<span>{copiedAll ? "Copied" : "Copy all"}</span>
@@ -244,42 +289,16 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
           <ArrowDownToLine size={16} aria-hidden="true" /><span>{downloading ? "Preparing ZIP…" : "Download"}</span>
         </button>
       </>, actions)}
-    {!hasFiles ? <div className="project-code-empty">
-      <p role={error ? "alert" : "status"}>{error || "Loading website files…"}</p>
-      {error && <button type="button" className="secondary" onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Retry</button>}
-    </div> : <div className="project-code-body">
-      <aside className="project-code-sidebar" aria-label="Website files">
-        <div className="project-code-sidebar-heading">
-          <h3><FolderOpen size={15} aria-hidden="true" /> Files</h3>
-          <button type="button" className="icon-button" aria-label={adding ? "Cancel new file" : "Add website file"} aria-expanded={adding}
-            onClick={() => { setAdding(!adding); setFeedback(""); }}>{adding ? <X size={16} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}</button>
-        </div>
-        {adding && <form className="project-code-new-file" onSubmit={addFile}>
-          <input autoFocus value={newPath} onChange={(event) => setNewPath(event.target.value)} aria-label="New file path" placeholder="e.g. scripts/menu.js" required />
-          <button type="submit" className="secondary">Add file</button>
-        </form>}
-        <label className="project-code-query">
-          <Search size={15} aria-hidden="true" />
-          <input type="search" aria-label="Search files and contents" placeholder="Search files & code" value={query} onChange={(event) => setQuery(event.target.value)} />
-        </label>
-        <div className="project-code-filters" role="group" aria-label="Filter files">
-          <button type="button" aria-pressed={!changedOnly} onClick={() => setChangedOnly(false)}>All files</button>
-          <button type="button" aria-pressed={changedOnly} onClick={() => setChangedOnly(true)}>Changed <span>{changed.size}</span></button>
-        </div>
-        <nav className="project-code-file-list" aria-label="Files">
-          {visible.map((file) => {
-            const Icon = "text" in file ? FileCode : FileImage;
-            return <button type="button" key={file.path} aria-current={file.path === active?.path ? "true" : undefined}
-              data-kind={fileKind(file)} data-tooltip={file.path}
-              onClick={() => { setPath(file.path); setFeedback(""); }}>
-              <Icon size={15} aria-hidden="true" /><span>{file.path}</span>
-              {changed.has(file.path) && <i aria-label="Changed" />}
-            </button>;
-          })}
-          {!visible.length && <p>{query ? "No matching files." : "No changed files."}</p>}
-        </nav>
-      </aside>
-      {active && <section className="project-code-file" aria-label="Selected file">
+    <div className="project-code-body">
+      <FileBrowser current={current} active={active.path} changed={changed} removed={removed} foldersChanged={foldersChanged}
+        removedFolders={removedFolders} onAction={setAction} onSelect={path => {setPath(path);setFeedback("");}}
+        onRestore={restore} onRestoreFolder={folder => {
+          const issue = validateDestination(current, folder, "folder");
+          if (issue) return setFeedback(issue);
+          apply({files,folders:[...folders,folder]}, "Folder restored.", folder + "/");
+        }}
+        expanded={expanded} setExpanded={setExpanded} collapsed={collapsed} setCollapsed={setCollapsed} query={query} setQuery={setQuery}/>
+      {active && <section className="project-code-file" aria-label="Selected file" onFocus={() => expanded && setExpanded(false)}>
         <header className="project-code-file-heading">
           <strong title={active.path}>{active.path}</strong>
           <span className="project-code-badge">{fileKind(active)}</span>
@@ -292,8 +311,10 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
                 {copiedFile ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
               </button>
             </>}
-            {generated && changed.has(active.path) && <button type="button" className="icon-button" aria-label={originals.has(active.path) ? "Revert file to generated version" : "Remove added file"}
-              onClick={revertFile}>{originals.has(active.path) ? <RotateCcw size={16} aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}</button>}
+            {changed.has(active.path) && <button type="button" className="icon-button" aria-label={originals.has(active.path) ? "Revert file to saved version" : "Remove added file"}
+              onClick={() => setAction({kind:"revert",file:active})}>{originals.has(active.path) ? <RotateCcw size={16}/> : <Trash2 size={16}/>}</button>}
+            <button type="button" className="icon-button" aria-label="Selected file actions" aria-haspopup="dialog"
+              onClick={() => setAction({kind:"file",file:active})}><Ellipsis size={17}/></button>
           </div>
         </header>
         {"text" in active
@@ -302,11 +323,24 @@ export default function ProjectCode({ open, actions, name, site, savedFiles, fav
             onReplaceInFiles={replaceInFiles} onEnableEditing={canEdit ? () => setEditing(true) : undefined} />
           : <div className="project-code-asset"><img src={active.asset} alt={active.path} /></div>}
         <footer className="project-code-status">
-          {isText && <span>{lines} {lines === 1 ? "line" : "lines"} · {bytes.toLocaleString()} B · UTF-8</span>}
-          <span role="status">{feedback || copyConfirmation?.message || (dirty ? "Unsaved changes" : editing && canEdit ? "Editing" : "Read only")}</span>
-          {dirty && <button type="button" className="secondary" onClick={() => { setDraft(undefined); setFeedback("Draft discarded."); }}>Discard edits</button>}
+          <span className="file-status-message" role="status">{stale ? "Saved version changed. Download your draft or discard edits."
+            : recoveryError ? "Draft recovery unavailable. Save or download before leaving."
+            : feedback || copyConfirmation?.message || (dirty ? "Draft · Save to preview" : editing && canEdit ? "Editing" : "Read only")}</span>
+          {isText && <span className="file-info">{lines} {lines === 1 ? "line" : "lines"} · {bytes.toLocaleString()} B · UTF-8</span>}
+          {undo && sameSet(undo.draft.base,baseline) && <button type="button" className="secondary"
+            onClick={() => {setDraft(undo.draft);setPath(undo.path);setUndo(undefined);setFeedback("Action undone.");}}><Undo2 size={13}/>Undo</button>}
+          {dirty && <button type="button" className="secondary" onClick={() => setAction({kind:"discard"})}>Discard edits</button>}
         </footer>
       </section>}
-    </div>}
+    </div>
+    {open && action && <FileTools action={action} current={current}
+      original={"file" in action && changed.has(action.file.path) ? originals.get(action.file.path) : undefined}
+      onClose={() => setAction(undefined)} onApply={apply}
+      onDiscard={() => {
+        setAction(undefined);
+        setUndo(undefined);
+        setDraft(undefined);
+        setFeedback("Draft discarded.");
+      }}/>}
   </section>;
 }

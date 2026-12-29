@@ -1,7 +1,7 @@
 "use client";
 
 import { replyBlocks } from "./reply-blocks";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { duration, elapsed, type BuildTiming } from "./build-time";
@@ -59,13 +59,54 @@ export function BuildTimer({ timing }: { timing: BuildTiming }) {
   return <span className="talk-time" role="timer" aria-live="off" aria-label={`Elapsed time ${value}`}>{value}</span>;
 }
 
-export function WorkSteps({ activity, collapsible = false }: { activity: ConversationWork; collapsible?: boolean }) {
+export function ActivityLink({ open }: { open: () => void }) {
+  return <button type="button" className="progress-link" onClick={open}>
+    View activity <ChevronRight size={14} aria-hidden="true" />
+  </button>;
+}
+
+export function WorkSteps({ activity, collapsible = false, onActivity }: {
+  activity: ConversationWork; collapsible?: boolean; onActivity?: () => void;
+}) {
   if (activity.elapsedMs !== undefined) return null;
   const writing = activity.mode === "ask" || activity.mode === "chat" ? "Writing a reply"
     : activity.mode === "plan" ? "Preparing your plan" : activity.mode === "build" ? "Building the first preview" : "Preparing changes";
   const at = activity.saving ? 3 : activity.stage === "checking" ? 2 : activity.stage ? 1 : 0;
   const labels = ["Submit request", writing, "Check response", "Save changes"];
   const total = activity.mode === "build" || activity.mode === "project" ? 4 : 3;
+  if (collapsible && total === 4) {
+    const first = activity.mode === "build";
+    const events = [
+      ["Sending your request", "Request accepted"],
+      [first ? "Generating the website" : "Preparing the update", "Response received"],
+      ["Checking the response", "Response checked"],
+      ["Saving project files", ""],
+    ];
+    return <div className="live-build">
+      <div className="talk-answer">
+        <Brand />
+        <div className="talk-body">
+          <p>{first ? "I’ll build the first version and check how it fits on mobile and desktop."
+            : "I’ll keep your current preview open while I work on this."}</p>
+          {at === 0 ? <div className="project-progress"><ChatWork activity={activity} inline /></div> :
+          <details className="project-progress" open>
+            <summary>
+              <ChatWork activity={activity} inline />
+              <ChevronDown size={15} aria-hidden="true" />
+            </summary>
+            <ol className="build-timeline" aria-label="Build progress">
+              {events.slice(0, at + 1).map(([active, done], index) =>
+                <li key={index} aria-current={index === at ? "step" : undefined}>
+                  <span className="step-icon" aria-hidden="true">{index < at && <Check size={12} />}</span>
+                  {index === at ? active : done}
+                </li>)}
+            </ol>
+          </details>}
+          {onActivity && <ActivityLink open={onActivity} />}
+        </div>
+      </div>
+    </div>;
+  }
   const steps = <span className="build-events" aria-label="Build progress">
     {!collapsible && activity.mode !== "project" && <small>Step {Math.min(at + 1, total)} of {total}</small>}
     {labels.slice(0, collapsible ? total : at + 1).map((name,i) => <span key={i} data-done={i > at ? "waiting" : i < at}
@@ -85,7 +126,7 @@ export function WorkSteps({ activity, collapsible = false }: { activity: Convers
   </details>;
 }
 
-export function ChatWork({ activity }: { activity: ConversationWork }) {
+export function ChatWork({ activity, inline }: { activity: ConversationWork; inline?: boolean }) {
   const active = activity.elapsedMs === undefined;
   const [delayed, setDelayed] = useState<number>();
   const { startedAt, mode, saving } = activity;
@@ -96,11 +137,12 @@ export function ChatWork({ activity }: { activity: ConversationWork }) {
   }, [active, mode, saving, startedAt, activity.stage]);
   const label = !active ? "Stopped" : saving ? "Saving changes…"
     : activity.stage === "checking" ? "Checking the response…"
-    : activity.stage === "writing" ? mode === "build" ? "Writing your website…" : "Receiving the response…"
+    : activity.stage === "writing" ? mode === "build" ? "Writing your website…" :
+      mode === "project" ? "Receiving your update…" : "Receiving the response…"
     : delayed === startedAt ? "Still waiting for the AI…"
-    : activity.stage === "accepted" ? "Request accepted…" : labels[mode];
+    : activity.stage === "accepted" ? mode === "build" ? "Building your project…" : "Working on your request…" : labels[mode];
   return <span className="chat-work" data-running={active}>
-    <Brand active={active} />
+    {inline ? <span className="step-icon" aria-hidden="true" /> : <Brand active={active} />}
     <span className="talk-shine" role="status">{label}</span>
     <BuildTimer timing={activity} />
   </span>;

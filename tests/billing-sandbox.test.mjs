@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { trialBilling, testPrice } from "../app/api/billing/subscription.ts";
+import { trialBilling, testPrice, priceLabel } from "../app/api/billing/subscription.ts";
 
 const price = "price_sample";
 const back = "https://example.invalid/admin/";
@@ -70,4 +70,13 @@ test("reject live prices, redirects to unexpected sites, and mismatched customer
   data.subscriptions.push({customer:"cus_other",livemode:false,status:"active"});
   await assert.rejects(run());
   db.close();
+});
+
+test("billing displays the configured test interval and never guesses metered or unsupported prices", () => {
+  const plan = {unit_amount:1299,currency:"gbp",recurring:{interval:"month",interval_count:1,usage_type:"licensed"}};
+  assert.equal(priceLabel(plan),"£12.99 per month");
+  assert.equal(priceLabel({...plan,recurring:{...plan.recurring,interval_count:3}}),"£12.99 every 3 months");
+  assert.equal(priceLabel({...plan,recurring:{...plan.recurring,usage_type:"metered"}}),undefined);
+  assert.equal(priceLabel({...plan,currency:"jpy"}),undefined);
+  assert.equal(priceLabel({...plan,unit_amount:null}),undefined);
 });

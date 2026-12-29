@@ -1,6 +1,7 @@
 import type { WebsiteFile } from "./website-code-data";
 
 async function loadAsset(asset: string, signal: AbortSignal) {
+  if (asset.startsWith("data:image/")) return asset;
   const response = await fetch(asset, { signal });
   if (!response.ok) throw new Error("Website image unavailable.");
   const blob = await response.blob();

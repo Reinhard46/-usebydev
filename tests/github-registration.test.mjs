@@ -66,10 +66,11 @@ function mockGitHub(t, empty = false) {
     if (route === "/git/ref/heads/usebydev-test") return state.current ? Response.json({object:{sha:state.current}}) : new Response(null,{status:404});
     if (route === "/contents/README.md") { state.empty=false; return Response.json({commit:{sha:previous}}); }
     if (route.startsWith("/git/commits/")) return Response.json({tree:{sha:"base"}});
+    if (route === "/git/blobs") return Response.json({sha:"a".repeat(40)});
     if (route === "/git/trees") return Response.json({sha:state.same?"base":"updated"});
     if (route === "/git/commits") return Response.json({sha:"c".repeat(40)});
     if (route === "/git/refs" || route === "/git/refs/heads/usebydev-test") {
-      state.current = data.sha; return Response.json({});
+      state.current = state.diverged ? "b".repeat(40) : data.sha; return Response.json({});
     }
     throw new Error("Unexpected GitHub endpoint");
   });
@@ -91,6 +92,16 @@ test("review is read-only, first push keeps unrelated files and updates are non-
   state.same = true;
   assert.equal((await client.push(await client.preview(),files)).changed,false);
   assert.equal(state.writes.at(-1).route,"/git/trees");
+});
+
+test("uploaded project logos use a binary blob at their saved path", async t => {
+  const {state, client} = mockGitHub(t);
+  const content = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const logo = {path:"images/logo.png", asset:"data:image/png;base64," + content};
+  await client.push(await client.preview(), [...files, logo]);
+  assert.deepEqual(state.writes.find(write => write.route === "/git/blobs").data, {content, encoding:"base64"});
+  const tree = state.writes.find(write => write.route === "/git/trees").data.tree;
+  assert.deepEqual(tree.find(file => file.path === logo.path), {path:logo.path, mode:"100644", type:"blob", sha:"a".repeat(40)});
 });
 
 test("empty repositories are identified before initializing", async t => {
@@ -118,4 +129,11 @@ test("changed head, visibility, installation or invalid files stop before any wr
   }
   assert.throws(() => websiteBundle([...files,{path:"img.png",asset:"/invalid"}]));
   assert.equal(state.writes.length,0);
+});
+
+test("a different branch tip after writing never reports a verified upload", async t => {
+  const {state, client} = mockGitHub(t);
+  const review = await client.preview();
+  state.diverged = true;
+  await assert.rejects(client.push(review, files), /verify the new GitHub commit/);
 });

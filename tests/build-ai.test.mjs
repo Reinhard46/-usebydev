@@ -5,7 +5,7 @@ import { registerHooks } from "node:module";
 
 const resolver = registerHooks({
   resolve(name, context, next) {
-    const local = ["../projects/website-code-data", "../auth/config", "../../connections/store", "./website", "./edits", "../../projects/website-code-data"];
+    const local = ["./site-actions", "../projects/website-code-data", "../auth/config", "../../connections/store", "./website", "./edits", "../../projects/website-code-data"];
     return next(local.includes(name) ? name + ".ts" : name, context);
   },
 });
@@ -303,6 +303,37 @@ test("send just the selected JPEG as a separate visual input without embedding i
   for (const invalid of ["https://example.test/file", "data:image/svg+xml,<svg/>", prefix+"x", reference+"=", prefix+"a".repeat(700000)]) {
     assert.throws(() => readInput({...base, reference:invalid}));
   }
+});
+
+test("managed store controls survive a second edit while untrusted scripts and attributes are discarded", () => {
+  const add = '<button data-ub-action="add" data-ub-product="Speaker" data-ub-price="2400" data-ub-currency="GBP" data-ub-stock="2" data-ub-shipping="300">Add</button>';
+  const cart = '<button data-ub-action="cart">Bag</button>';
+  const source = html + add.replace("<button", '<button onclick="unexpected()"') + cart + '<script>unexpected()</script>';
+  const files = websiteFiles("Shop", source, css);
+  assert.doesNotMatch(files[0].text,/unexpected/);
+  assert.match(files[0].text,/data-usebydev-actions/);
+  const masked = protectPhotos({html:files[0].text, css});
+  assert.doesNotMatch(masked.previous.html, /<script/);
+  const result = readOutput(JSON.stringify({...page, edits:[{target:"html",find:"Design Studio",replacement:"Shop"}]}), "project", masked.previous);
+  const updated = masked.restore(result.files)[0].text;
+  assert.equal(updated.match(/<script/g)?.length, 1);
+  assert.ok(updated.includes(cart) && updated.includes(add));
+  for (const invalid of [add.replace("2400","-1"), add.replace("GBP","unknown"), add.replace('"2"','"1.5"'), cart.replace("cart","other")]) {
+    assert.doesNotMatch(websiteFiles("Shop",html+invalid,css)[0].text,/<script|<button/);
+  }
+  const long = websiteFiles("Shop",html+cart+"x".repeat(25400),css);
+  assert.ok(long);
+  assert.ok(protectPhotos({html:long[0].text,css}).previous.html.length < 32000);
+});
+
+test("an enquiry button may use a requested address, never an invented one", () => {
+  const body = html + '<button data-ub-action="contact" data-ub-email="studio@example.test">Ask us</button>';
+  const input = {mode:"build", prompt:"Contact studio@example.test.", history:[]};
+  const payload = JSON.stringify({...page,html:body});
+  const files = readOutput(payload,"build",undefined,input).files;
+  assert.match(files[0].text,/data-ub-action="contact"/);
+  assert.throws(() => readOutput(payload,"build",undefined,{...input,prompt:"Contact us", history:[{question:"Address?",answer:"studio@example.test"}]}));
+  assert.throws(() => readOutput(payload.replace("studio@", "elsewhere@"),"build",undefined,input));
 });
 
 test("first builds include the entire approved plan and the last edit within independent limits", () => {

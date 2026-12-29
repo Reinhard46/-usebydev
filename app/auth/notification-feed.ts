@@ -67,6 +67,19 @@ function recentNotifications(database: DatabaseSync, userId: string, owner: bool
     } });
   }
   if (owner) {
+    // The Studio schema is lazy. An account without any releases may not have this view yet.
+    if (database.prepare("SELECT 1 FROM sqlite_master WHERE type='view' AND name='deployment_alerts'").get()) {
+      const outstanding = database.prepare(`SELECT id,at,reason FROM deployment_alerts
+        WHERE at>=? ORDER BY at DESC LIMIT 20`).all(Date.parse(since));
+      for (const row of outstanding) {
+        const time = new Date(Number(row.at)).toISOString();
+        events.push({ time, notice: {
+          id: "deployment-" + row.id, topic: "projects", createdAt: time,
+          title: row.reason === "health" ? "A live site failed repeated checks" : "A deployment needs attention",
+          detail: "Open Admin → Deployments to review the release.",
+        } });
+      }
+    }
     const incoming = database.prepare(`
       SELECT m.id, m.createdAt, m.ticketId, t.subject, m.requestId = t.id AS firstMessage
       FROM usebydev_support_message m JOIN usebydev_support_ticket t ON t.id = m.ticketId

@@ -92,9 +92,11 @@ export function repositoryClient(token: string, repository: unknown, project: st
       const entry = { path: file.path, mode: "100644", type: "blob" };
       if ("text" in file) tree.push({ ...entry, content: file.text });
       else {
-        // parseWebsiteFiles permits only the two bundled preview assets.
-        const bytes = await readFile(join(process.cwd(), "public", file.asset));
-        const blob = await api("/git/blobs", "POST", { content: bytes.toString("base64"), encoding: "base64" });
+        // websiteBundle validates both embedded raster images and bundled paths.
+        const content = file.asset.startsWith("data:image/")
+          ? file.asset.slice(file.asset.indexOf(",") + 1)
+          : (await readFile(join(process.cwd(), "public", file.asset))).toString("base64");
+        const blob = await api("/git/blobs", "POST", { content, encoding: "base64" });
         tree.push({ ...entry, sha: blob.sha });
       }
     }
@@ -105,6 +107,10 @@ export function repositoryClient(token: string, repository: unknown, project: st
     })).sha : base;
     if (!target.head) await api("/git/refs", "POST", { ref: "refs/heads/" + branch, sha });
     else if (changed) await api("/git/refs/heads/" + branch, "PATCH", { sha, force: false });
+    // Verify the branch independently of the write response. Never force or silently retry a push.
+    const verified = await api("/git/ref/heads/" + branch, "GET", undefined, true);
+    if (!/^[a-f0-9]{40}$/.test(sha) || verified?.object?.sha !== sha)
+      throw new Problem("Could not verify the new GitHub commit. Check the project branch before retrying.",409);
     return { changed, branch, commit: sha, url: url + "/tree/" + branch };
   }
 

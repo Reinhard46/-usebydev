@@ -32,6 +32,22 @@ export function PublishReview({ project, previewReport, previewLoadFailed }: {
       [bad.length?bad.length+" empty or broken section links":"Section links checked",!bad.length],
       [missing.length?missing.length+" images missing alt attributes":"Image alt attributes checked",!missing.length]
     ];
+    const ids = [...doc.querySelectorAll("[id]")].map(node => node.id);
+    if (ids.length !== new Set(ids).size) checks.push(["Duplicate section IDs can send visitors to the wrong section",false]);
+    const forms = doc.querySelectorAll("form");
+    if (forms.length) checks.push(["Test form delivery separately before sharing",false]);
+    if (doc.querySelector('[data-ub-action="contact"]'))
+      checks.push(["Visitors prepare an email and send it themselves",true]);
+    const products = [...doc.querySelectorAll<HTMLButtonElement>('button[data-ub-action="add"]')];
+    if (products.length || doc.querySelector('[data-ub-action="cart"]')) {
+      const currency = new Set(products.map(item => item.dataset.ubCurrency));
+      const shipping = new Set(products.map(item => Number(item.dataset.ubShipping ?? 0)));
+      const productsByName = new Set(products.map(item => item.dataset.ubProduct));
+      if (!products.length) checks.push(["Add products to the shopping bag",false]);
+      else if (shipping.size !== 1 || currency.size !== 1 || productsByName.size !== products.length)
+        checks.push(["Check product names, shipping and currency",false]);
+      checks.push(["Test checkout only. No payments or real orders",false]);
+    }
     return checks;
   }, [files]);
   return <div className="ub-review">
@@ -43,6 +59,6 @@ export function PublishReview({ project, previewReport, previewLoadFailed }: {
       {files && <PreviewChecks report={previewReport} failed={previewLoadFailed} />}
     <div><GitBranch size={15}/>{project.repository?"Repository linked. Push changes separately.":"GitHub is optional"}</div>
     </section>
-    <small>These checks cover the home page markup. Test forms, checkout and external links separately.</small>
+    <small>Checks cover your home page. Try the main action on desktop and mobile before sharing.</small>
   </div>;
 }

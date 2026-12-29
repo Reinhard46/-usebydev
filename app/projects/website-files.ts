@@ -1,6 +1,6 @@
 import { siteDescription, siteTitle } from "./site-content";
 import type { SiteContent } from "./site-content";
-import type { WebsiteFile } from "./website-code-data";
+import { isWebsiteFolder, type WebsiteFile } from "./website-code-data";
 import { websiteFavicon } from "./website-favicon";
 
 function escapeHtml(value: string) {
@@ -86,7 +86,7 @@ export async function insertFavicon(text: string, favicon: string) {
   return serialize(document);
 }
 
-export async function downloadWebsiteFiles(name: string, files: WebsiteFile[], icon?: string) {
+export async function downloadWebsiteFiles(name: string, files: WebsiteFile[], icon?: string, folders: string[] = []) {
   const { strToU8, zipSync } = await import("fflate");
   const favicon = websiteFavicon(icon);
   const contents = await Promise.all(files.map(async (file) => {
@@ -98,7 +98,8 @@ export async function downloadWebsiteFiles(name: string, files: WebsiteFile[], i
     if (!response.ok) throw new Error("A website asset could not be downloaded. Try again.");
     return [file.path, new Uint8Array(await response.arrayBuffer())] as const;
   }));
-  const archive = zipSync(Object.fromEntries(contents));
+  const directories = folders.filter(isWebsiteFolder).map(path => [path + "/", new Uint8Array()] as const);
+  const archive = zipSync(Object.fromEntries([...directories, ...contents]));
   const url = URL.createObjectURL(new Blob([new Uint8Array(archive)], { type: "application/zip" }));
   const link = document.createElement("a");
   const filename = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);

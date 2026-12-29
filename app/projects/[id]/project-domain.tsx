@@ -22,6 +22,10 @@ export default function ProjectDomain({ address, previewPath, onSave, destinatio
     const preview = new URL(previewPath, window.location.origin);
     const address = draft.trim();
     const url = address && publicWebsiteAddress(address.includes("://") ? address : "https://" + address, preview);
+    if (url && !url.startsWith("https://")) {
+      setError("Use an HTTPS address. Enable HTTPS forwarding at your domain provider first.");
+      return;
+    }
     if (!url) {
       setError("Enter a public website address such as https://example.com.");
       return;
@@ -32,8 +36,13 @@ export default function ProjectDomain({ address, previewPath, onSave, destinatio
   }
 
   return <>
-    <p>Add a public address for sharing. Saving the address here does not change DNS or set up hosting.</p>
-    <details className="build-report">
+    <div className="ub-review"><section aria-label="Domain setup"><strong>Connect a domain</strong>
+      <div data-ok={!!destination}>{destination ? "1. Published link available" : "1. Publish your website first"}</div>
+      <div>2. Forward your domain to the link below using HTTPS.</div>
+      <div>3. Open your domain and check the correct version loads.</div>
+      <div data-ok={!!address?.startsWith("https://")}>{address?.startsWith("https://") ? "4. Sharing address saved" : "4. Save your sharing address below."}</div>
+    </section><small>Saving a link here does not configure DNS or issue a certificate.</small></div>
+    <details className="build-report" open={!!destination && !address}>
       <summary>How to use your domain</summary>
       <p>Publish first and copy the public link. At your domain provider, set up HTTPS forwarding to that link.
         Open the domain in a private window and check the page before saving it here.</p>
@@ -52,7 +61,7 @@ export default function ProjectDomain({ address, previewPath, onSave, destinatio
              if (copy.current === id) setCopied({target:destination, message:"Select the published link and copy it manually."});
            }
          }}>Copy published link</button>
-         <p role="status">{copied?.target === destination ? copied.message : ""}</p>
+        <p role="status" style={{minHeight:"1.5em"}}>{copied?.target === destination ? copied.message : ""}</p>
          <p>After publishing a new version, update the forwarding link with your domain provider. Open your domain in a private tab to check it.</p>
        </div> : <p>Publish a version first to get a forwarding link.</p>}
      </details>
@@ -70,6 +79,6 @@ export default function ProjectDomain({ address, previewPath, onSave, destinatio
         {address && <a className="secondary" href={address} rel="noreferrer"><ExternalLink size={15} aria-hidden="true" />Open website</a>}
       </div>
     </form>
-    {feedback && <p className="project-tool-feedback" role="status">{feedback}</p>}
+    <p className="project-tool-feedback" role="status" style={{minHeight:"1.5em"}}>{feedback}</p>
   </>;
 }

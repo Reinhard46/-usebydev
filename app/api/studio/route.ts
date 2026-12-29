@@ -7,6 +7,7 @@ import { recordStudioFailure } from "../../admin/deployments/records";
 import { usebydevAuth, workspaceDatabase } from "../../auth/server";
 import { accountConfig } from "../../auth/config";
 import { platformOwnerRole } from "../../auth/platform-role";
+import { teamCopies } from "../../studio/team-copies";
 import { identifier, Issue, record } from "../../studio/model";
 import { adminReport, backup, backupHistory, gallery, getBackup, history, initialize, leads, like, limit, listBackups, listSites, team, updateSite, usage } from "../../studio/database";
 
@@ -60,6 +61,10 @@ export async function POST(request: Request) {
         after(() => monitor(release));
         return response({ restored: true });
       }
+      case "teamCopies": case "teamStart": case "teamCopy": case "teamUpdate": case "teamEnd":
+        if (!session.user.emailVerified) throw new Issue("Verify your email before using shared projects.", 403);
+        if (data.action === "teamStart") limit(db, "team-start:" + actor, 10, 60000);
+        return response(teamCopies(db, actor, data));
       case "accountCopies":
         return response({ designs:listSites(db,actor), backups:listBackups(db,actor) });
       case "overview":

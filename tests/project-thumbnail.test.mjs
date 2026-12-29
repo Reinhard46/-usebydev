@@ -42,3 +42,25 @@ test("opening the full project still includes its interactive navigation", () =>
   assert.match(page, /usebydev-preview-navigation/);
   assert.match(page, /<script>start\(\)<\/script>/);
 });
+
+test("layout checks use the project styles without running another copy of the app", () => {
+  const page = websiteFrameDocument([
+    { path: "index.html", text: `<link rel="stylesheet" href="styles.css">
+      <img loading="lazy" src="photo.png" onerror="start()"><input autofocus>
+      <script>start()</script><iframe src="other.html"></iframe>` },
+    { path: "styles.css", text: "@media(max-width:440px){body{width:600px}}" },
+  ], new Map(), { selectable: true, probe: true });
+  assert.match(page, /data:text\/css/);
+  assert.match(page, /usebydev-request-report/);
+  assert.doesNotMatch(page, /usebydev-preview-navigation|start\(\)|loading="lazy"|<iframe|onerror|autofocus/);
+});
+
+test("preview reports contain only nonnegative integer counts", async () => {
+  const { readReport } = await import("../app/projects/preview-layout.ts");
+  const counts = { images: 1, pending: 0, links: 2, buttons: 0, overflow: 50 };
+  const report = { type: "usebydev-preview-report", ...counts };
+  assert.deepEqual(readReport({ ...report, extra: "ignored" }), counts);
+  for (const invalid of [null, {}, counts, { ...report, images: -1 }, { ...report, links: 1.1 },
+    { ...report, overflow: Infinity }, { ...report, pending: "0" }, { ...report, buttons: NaN }])
+    assert.equal(readReport(invalid), undefined);
+});

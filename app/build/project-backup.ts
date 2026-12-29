@@ -1,4 +1,4 @@
-import { parseWebsiteFiles } from "../projects/website-code-data";
+import { parseWebsiteFiles, validWebsiteFolders } from "../projects/website-code-data";
 import { isDeploymentTarget } from "../settings/deployment/preferences";
 import { isStackPreferences } from "../settings/stacks/preferences";
 import { validSelection } from "../settings/stacks/platforms";
@@ -61,7 +61,8 @@ function isWorkspace(value: unknown) {
 
 function isCheckpoint(value: unknown) {
   return isRecord(value) && isString(value.id) && isString(value.prompt) && isString(value.createdAt)
-    && ["initial", "manual", "chat", "before-build", "build", "before-restore", "before-clear"].some((kind) => kind === value.kind)
+    && (value.websiteFolders === undefined || validWebsiteFolders(value.websiteFolders))
+    && ["initial", "before-code", "manual", "chat", "before-build", "build", "before-restore", "before-clear"].some((kind) => kind === value.kind)
     && isWorkspace(value.workspace) && (value.websiteCode == null || Boolean(parseWebsiteFiles(value.websiteCode)));
 }
 
@@ -81,6 +82,7 @@ function isProject(value: unknown): value is Project {
     && (planMode === undefined || planMode === "quick" || planMode === "detailed")
     && (skills === undefined || isProjectSkills(skills))
     && (checkpoints === undefined || isList(checkpoints, isCheckpoint))
+    && (value.websiteFolders === undefined || validWebsiteFolders(value.websiteFolders))
     && (websiteCode === undefined || Boolean(parseWebsiteFiles(websiteCode)))
     && (images === undefined || isList(images, (image) => isRecord(image) && isString(image.id)
       && isString(image.name) && isString(image.src) && /^data:image\/(jpeg|png|webp);base64,/.test(image.src)))
