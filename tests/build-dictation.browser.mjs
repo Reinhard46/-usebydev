@@ -31,9 +31,15 @@ export async function dictateAndSend(page, form, input, send, requests, command)
   const discard = form.locator(".mic-record-discard");
   const keep = form.locator(".mic-record-use");
   const waitFor = state => form.locator('.mic-recorder[data-activity="' + state + '"]').waitFor();
+  const project = (await input.getAttribute("id")) === "project-message";
   const start = async () => {
+    const before = await send.boundingBox();
     await mic.click();
     await waitFor("listening");
+    if (project) {
+      assert(await form.locator(".project-recording-strip").isVisible());
+      assert.deepEqual(await send.boundingBox(), before);
+    }
     assert(await send.isEnabled());
   };
   const speak = async (final, pending) => {

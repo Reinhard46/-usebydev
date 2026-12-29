@@ -319,6 +319,60 @@ try {
   };
   const submit = btn("Send project message");
   await text.waitFor();
+  step = "editor task and platform menus";
+  const tasks = editor.locator(".project-todo summary");
+  const platforms = editor.locator(".project-composer-platforms summary");
+  const checkMenu = async (trigger, panel) => {
+    await trigger.click();
+    await panel.waitFor();
+    assert(await panel.evaluate(el => {
+      const bounds = el.closest(".project-conversation").getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return box.top >= bounds.top && box.bottom <= bounds.bottom && box.left >= bounds.left && box.right <= bounds.right;
+    }));
+  };
+  const originalSend = await submit.boundingBox();
+  await checkMenu(tasks, editor.locator(".project-todo ul"));
+  const task = editor.locator(".project-todo input").first();
+  const countBefore = await tasks.innerText();
+  await task.click();
+  assert.notEqual(await tasks.innerText(), countBefore);
+  await task.click();
+  assert.equal(await tasks.innerText(), countBefore);
+  await page.keyboard.press("Escape");
+  assert(await tasks.evaluate(el => el === document.activeElement));
+  const platformOptions = editor.locator(".project-composer-platforms fieldset");
+  await checkMenu(platforms, platformOptions);
+  assert(await platformOptions.locator("input:checked").count() > 0);
+  const desktopTarget = platformOptions.getByLabel("Desktop", {exact:true});
+  await desktopTarget.check();
+  assert((await platforms.innerText()).includes("Desktop"));
+  await desktopTarget.uncheck();
+  assert.equal((await platforms.innerText()).trim(), "Web");
+  await page.keyboard.press("Escape");
+  assert(await platforms.evaluate(el => el === document.activeElement));
+  assert.deepEqual(await submit.boundingBox(), originalSend);
+
+  if (!mobile) {
+    step = "wide editor shortcuts";
+    const viewport = page.viewportSize();
+    await page.setViewportSize({width:2300, height:1000});
+    await text.fill("Keep my request.");
+    const reviewToggle = btn("Review preview");
+    await reviewToggle.click();
+    await btn("Close preview review").waitFor();
+    await page.keyboard.press("Escape");
+    assert(await reviewToggle.evaluate(el => el === document.activeElement));
+    await btn("View restore points").click();
+    const save = page.getByRole("button", {name:"Save checkpoint now"});
+    await save.waitFor();
+    await page.keyboard.press("Escape");
+    await save.waitFor({state:"hidden"});
+    assert.equal(await text.inputValue(), "Keep my request.");
+    await text.fill("");
+    await page.setViewportSize(viewport);
+  }
+
   step = "editor writing space";
   const emptyHeight = (await text.boundingBox()).height;
   const sendY = (await submit.boundingBox()).y;
@@ -347,6 +401,9 @@ try {
     const send = await submit.boundingBox();
     assert(log.y + log.height <= (await text.boundingBox()).y);
     assert(send.y + send.height <= 416);
+    await checkMenu(platforms, platformOptions);
+    await text.click({position:{x:8, y:10}});
+    assert(await platformOptions.isHidden());
     await text.fill("");
     await page.setViewportSize({width:390, height:844});
   }

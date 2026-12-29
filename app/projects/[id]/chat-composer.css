@@ -1,10 +1,63 @@
-.project-editor .chat-control-row:not(:has(.project-todo[open])) { display:none }
-.project-editor .chat-control-row .project-todo { margin-bottom:6px }
-.project-editor .chat-control-row .project-todo summary {
-  min-height:32px; font-size:.8rem; font-variant-numeric:tabular-nums; white-space:nowrap;
+.project-editor .project-editor-composer { border-radius:18px }
+.project-editor .project-editor-composer:has(#project-message:focus-visible) {
+  border-color:color-mix(in srgb,var(--preview-review-accent) 38%,var(--line));
 }
-.project-editor .chat-control-row .project-todo ul {max-height:min(132px,20dvh);overflow-wrap:anywhere}
-.project-editor .chat-control-row small {color:var(--muted)}
+.project-editor .chat-control-row {
+  display:flex; align-items:center; justify-content:space-between; gap:6px;
+  position:relative; min-height:40px; margin:-4px 4px 7px; padding-bottom:5px;
+  border-bottom:1px solid var(--line);
+}
+.project-editor .chat-control-row .project-todo {border:0; padding:0}
+.project-editor .chat-control-row .project-composer-platforms {margin-inline-start:auto; min-width:0; position:static}
+.project-editor .chat-control-row .project-composer-platforms summary span {overflow:hidden; text-overflow:ellipsis}
+.project-editor .chat-control-row summary::-webkit-details-marker {display:none}
+.project-editor .chat-control-row summary {
+  display:flex; align-items:center; min-height:34px; gap:7px; padding:4px;
+  font-size:.8125rem; white-space:nowrap; border-radius:7px; font-weight:500;
+  color:var(--text); cursor:pointer; list-style:none;
+}
+.project-editor .chat-control-row summary:hover,
+.project-editor .chat-control-row details[open] summary { background:var(--selected) }
+.project-editor .chat-control-row summary:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+.project-editor .chat-control-row summary > svg:last-child {color:var(--muted)}
+.project-editor .chat-control-row details[open] summary > svg:last-child {rotate:180deg}
+.project-editor .chat-control-row .project-todo summary > svg:first-child {color:var(--project-ready)}
+.project-editor .project-todo summary strong {font-size:.86rem;font-weight:610}
+.project-editor .project-todo summary > span {
+  font-size:.79rem; font-weight:440; font-variant-numeric:tabular-nums;
+}
+.project-editor .task-track {
+  width:clamp(36px,8cqw,64px); height:4px; margin-inline:3px; border-radius:4px;
+  background:color-mix(in srgb,var(--muted) 28%,var(--surface)); overflow:hidden;
+}
+.project-editor .task-track > span {display:block; height:100%; background:var(--project-ready); border-radius:inherit}
+.project-editor .chat-control-row .project-todo ul,
+.project-editor .chat-control-row .platform-options {
+  position:absolute; z-index:6; bottom:calc(100% + 6px); left:auto; margin:0;
+  background:var(--rail); border:1px solid var(--line); border-radius:13px;
+  box-shadow:0 8px 28px #0003; padding:7px; overflow:auto; overscroll-behavior:contain;
+  max-height:min(310px, var(--menu-room,38dvh)); scrollbar-width:thin;
+}
+.project-editor .chat-control-row .project-todo ul {
+  inset-inline-start:0; width:min(350px,100%); overflow-wrap:anywhere; list-style:none;
+}
+.project-editor .chat-control-row .platform-options {inset-inline-end:0; width:min(210px,100%)}
+.project-editor .chat-control-row label {line-height:1.4; padding:7px; border-radius:7px; flex:1}
+.project-editor .chat-control-row label:hover {background:var(--selected)}
+.project-editor .chat-control-row input {accent-color:var(--project-ready)}
+.project-editor .chat-control-row small {color:var(--muted); display:block; padding:5px 7px}
+.project-editor .chat-control-row details[data-below] > :is(ul,fieldset) {bottom:auto;top:100%}
+@container (max-width: 465px) {
+  .project-editor .chat-control-row .task-suffix {display:none}
+}
+@container (max-width: 397px) {
+  .project-editor .chat-control-row .task-track {display:none}
+  .project-editor .chat-control-row {margin-inline:0}
+  .project-editor .chat-control-row summary {gap:5px;padding-inline:2px;font-size:.78rem}
+}
+@container (max-width: 334px) {
+  .project-editor .chat-control-row summary > svg:not(:last-child) {display:none}
+}
 .project-editor .project-editor-composer #project-message {
   field-sizing:content;
   height:auto;
@@ -29,7 +82,7 @@
   .project-editor .project-conversation > .demo-chat {order:1; min-height:52px}
 }
 .project-editor .project-editor-composer .project-update-status {
-  min-height:16px; padding-inline:8px; font-size:.76rem; line-height:1.35; overflow-wrap:anywhere;
+  min-height:34px; padding-inline:8px; font-size:.76rem; line-height:1.35; overflow-wrap:anywhere;
 }
 .project-editor .project-editor-composer :is(.composer-footer,.composer-tools) {
   flex-wrap:nowrap; gap:4px; align-items:center;
@@ -85,9 +138,55 @@
 .project-editor .project-editor-composer .mic-panel {
   right:0; width:min(320px,100%); max-height:54dvh; overflow:auto; overscroll-behavior:contain; z-index:6;
 }
-.project-editor .project-editor-composer .composer-footer:has(.microphone-recording) { flex-wrap:wrap }
-.project-editor .project-editor-composer .project-composer-input-actions:has(.microphone-recording) {
-  flex-wrap:wrap; margin-inline-start:auto;
+.project-editor .project-editor-composer .composer-tools .project-restore-shortcut {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; padding-inline:6px;
+  width:auto; min-width:42px; font-size:.8rem; font-weight:500; font-variant-numeric:tabular-nums;
+}
+@container (min-width: 630px) {
+  .project-editor .project-editor-composer .project-smart {margin-inline-end:12px;position:relative}
+  .project-editor .project-smart::after {
+    content:""; position:absolute; inset-inline-end:-9px; height:18px; border-inline-end:1px solid var(--line);
+  }
+}
+@container (max-width: 629px) {
+  .project-editor .project-editor-composer .composer-tools .project-restore-shortcut {display:none}
+}
+@container (max-width: 558px) {
+  .project-editor .project-editor-composer .composer-tools .project-preview-review-toggle {display:none}
+}
+
+/* Reserve one row above the toolbar, so dictation never moves the send button. */
+.project-editor .project-editor-composer .mic-recorder-active {
+  border:0; padding:0; background:none; min-height:0;
+}
+.project-editor .project-editor-composer .composer-tools .mic-recorder-active .mic-button {
+  border-radius:9px; background:color-mix(in srgb,var(--smart-stop) 14%,transparent);
+  color:var(--smart-stop);
+}
+.project-editor .project-editor-composer .composer-tools .mic-recorder[data-activity="review"] .mic-button {
+  background:var(--selected); color:var(--muted);
+}
+.project-editor .project-recording-strip {
+  display:flex; align-items:center; gap:9px; height:30px; padding-inline:6px;
+  position:absolute; inset-inline:0; bottom:calc(100% + 2px); font-size:.8rem; font-weight:500;
+}
+.project-editor .project-recording-strip .mic-record-dot {background:var(--smart-stop);flex:none}
+.project-editor .project-recording-strip .mic-record-timer {color:var(--muted);font-size:.8rem}
+.project-editor .project-recording-strip .mic-waveform {justify-content:start;overflow:hidden}
+.project-editor .project-recording-strip .mic-waveform i {flex:none;background:var(--preview-review-accent)}
+.project-editor .project-editor-composer .composer-tools .project-recording-strip .icon-button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  width:auto; min-width:30px; padding:4px 7px; height:30px; border-radius:7px;
+  font-size:.78rem; font-weight:500; background:none; color:var(--muted);
+}
+.project-editor .project-recording-strip .mic-record-discard {margin-inline-start:auto}
+.project-editor .project-editor-composer .composer-tools .project-recording-strip .mic-record-use {color:var(--project-ready)}
+.project-editor .project-editor-composer .project-recording-strip .icon-button:enabled:hover {background:var(--selected)}
+.project-editor .project-editor-composer:has(.microphone-recording) .project-update-status:not(:empty) {padding-bottom:34px}
+.project-editor .microphone-recording .mic-status {bottom:calc(100% + 40px)}
+@container (max-width: 448px) {
+  .project-editor .project-recording-strip {gap:5px;padding-inline:2px}
+  .project-editor .project-recording-strip .icon-button span {display:none}
 }
 .project-editor .project-chat-actions, .project-editor .edit-review-bar,
 .project-editor .edit-review-bar span, .project-editor .project-progress-count {

@@ -82,6 +82,18 @@ import "./project.css";
 import "./workspace-tools.css";
 import "./editor-improvements.css";
 
+function fitComposerMenu(menu: HTMLDetailsElement) {
+  const pane = menu.closest(".project-conversation");
+  if (!menu.parentElement || !pane) return;
+  const row = menu.parentElement.getBoundingClientRect();
+  const bounds = pane.getBoundingClientRect();
+  const above = row.top - Math.max(0, bounds.top) - 14;
+  const below = Math.min(window.innerHeight, bounds.bottom) - row.bottom - 10;
+  const openBelow = above < 180 && below > above;
+  menu.toggleAttribute("data-below", openBelow);
+  menu.style.setProperty("--menu-room", Math.max(64, Math.floor(openBelow ? below : above)) + "px");
+}
+
 const headerIntegrations = [
   { tool: "source", label: "Code", icon: CodeXml },
   { tool: "repository", label: "GitHub", icon: GitHubMark },
@@ -192,6 +204,8 @@ export default function ProjectPage() {
   const nativePreview = useRef<HTMLDivElement>(null);
   const workspaceToolbar = useRef<HTMLDivElement>(null);
   const checklist = useRef<HTMLDetailsElement>(null);
+  const openedFromMore = useRef<HTMLDetailsElement | null>(null);
+  const reviewShortcut = useRef<HTMLButtonElement>(null);
   const selectionRequest = useRef<AbortController | null>(null);
   const actionAfterEdit = useRef<ElementAction | undefined>(undefined);
   const legacyDraft = `usebydev.project-composer.${id}`;
@@ -241,7 +255,7 @@ export default function ProjectPage() {
     return () => { editEpoch.current++; };
   }, [id, draftOwner, activeWorkspace, builder.pending, initial.running, selectionPending, codeDirty, textEditor, storageWarning, intent, selectedPhoto, smartOpen, previewReviewMode]);
   const steps = activeWorkspace ? workspaceSteps(activeWorkspace) : [];
-  const completed = activeWorkspace?.completedSteps ?? [];
+  const completed = steps.filter(step => activeWorkspace?.completedSteps?.includes(step));
   const lastTurn = activeWorkspace?.turns.at(-1);
   const lastReply = lastTurn && !isPlanTurn(lastTurn) ? lastTurn : undefined;
   const choosingIssue = Boolean(lastReply && !lastReply.previewSteps && asksAboutProjectIssue(lastReply.question));
@@ -409,14 +423,21 @@ export default function ProjectPage() {
     function dismissComposerMenus(event: Event) {
       const path = event.composedPath();
       if (moreTools.current && !path.includes(moreTools.current)) setToolsOpen(false);
-      for (const menu of [composerPlatforms.current, composerPlanning.current]) {
+      for (const menu of [checklist.current, composerPlatforms.current, composerPlanning.current]) {
         if (menu?.open && !path.includes(menu)) menu.open = false;
       }
     }
 
+    function fitOpenMenus() {
+      for (const menu of [checklist.current, composerPlatforms.current]) {
+        if (menu?.open) fitComposerMenu(menu);
+      }
+    }
+    window.addEventListener("resize", fitOpenMenus);
     document.addEventListener("pointerdown", dismissComposerMenus);
     document.addEventListener("focusin", dismissComposerMenus);
     return () => {
+      window.removeEventListener("resize", fitOpenMenus);
       document.removeEventListener("pointerdown", dismissComposerMenus);
       document.removeEventListener("focusin", dismissComposerMenus);
     };
@@ -519,6 +540,8 @@ export default function ProjectPage() {
   const sections = siteSections(site);
   const previewPath = `/projects/${encodeURIComponent(project.id)}/preview${section ? `#${section}` : ""}`;
   const selectedTargets = project.targets ?? [project.target];
+  const shortTargets = platforms.map(({ id }) => ({ web: "Web", native: "Native", ios: "iOS", android: "Android", desktop: "Desktop" })[id]);
+  const targetSummary = shortTargets.length > 2 ? shortTargets[0] + " +" + (shortTargets.length - 1) : shortTargets.join(" + ");
   const primaryPlatform = platforms.find(({ id }) => id === project.target) ?? platforms[0];
   const PlatformIcon = primaryPlatform?.id === "web" ? Monitor : primaryPlatform?.icon ?? Layers3;
   const platformLabel = primaryPlatform?.id === "web" ? "Web" : primaryPlatform?.name ?? "Preview";
@@ -864,7 +887,8 @@ export default function ProjectPage() {
 
   function closePreviewReview() {
     setPreviewReviewMode(false);
-    moreTrigger.current?.focus({ preventScroll: true });
+    const target = reviewShortcut.current;
+    (target?.getClientRects().length ? target : moreTrigger.current)?.focus({ preventScroll: true });
   }
 
   function togglePreviewReview() {
@@ -1145,7 +1169,7 @@ export default function ProjectPage() {
     }
     const saved = updateProject({ ...current, workspace: { ...current.workspace, additionalSteps: [...additionalSteps, item] } });
     setSelectionNotice(saved ? "Added to the build checklist." : "Added to the build checklist for this visit.");
-    requestAnimationFrame(() => { if (checklist.current) checklist.current.open = true; });
+    requestAnimationFrame(() => showComposerMenu(checklist.current));
   }
 
   async function changeSelection(change: SelectionChange, edit?: {
@@ -1322,15 +1346,26 @@ export default function ProjectPage() {
     return saved ? `${label} to the project.` : `${label} for this visit.`;
   }
 
-  function openChecklist() {
+  function prepareComposerMenu(event: React.MouseEvent<HTMLElement>) {
+    openedFromMore.current = null;
+    const menu = event.currentTarget.closest("details");
+    // Position the panel before the native disclosure paints, including on keyboard activation.
+    if (menu && !menu.open) fitComposerMenu(menu);
+  }
+
+  function showComposerMenu(menu: HTMLDetailsElement | null, fromMore = false) {
+    if (!menu) return;
+    openedFromMore.current = fromMore ? menu : null;
+    fitComposerMenu(menu);
+    menu.open = true;
+    menu.querySelector("summary")?.focus({ preventScroll: true });
+  }
+
+  function openChecklist(fromMore = false) {
     switchPanel(() => {
       setTool(undefined);
       showConversation();
-      requestAnimationFrame(() => {
-        if (!checklist.current) return;
-        checklist.current.open = true;
-        checklist.current.querySelector("summary")?.focus();
-      });
+      requestAnimationFrame(() => showComposerMenu(checklist.current, fromMore));
     });
   }
 
@@ -1554,7 +1589,7 @@ export default function ProjectPage() {
     }),
     onUpdate: (changes) => updateProject({ ...currentProject(), ...changes }),
     onChat: () => switchPanel(() => { setWorkspaceView("chat"); setTool(undefined); }),
-    onChecklist: openChecklist,
+    onChecklist: () => openChecklist(),
   } satisfies Omit<ComponentProps<typeof ProjectToolsPanel>, "tool" | "dialog" | "onClose">;
 
   return <div className="project-editor" data-mobile-tools={mobileTools} data-pane={pane} data-preview-expanded={expanded}
@@ -1707,30 +1742,53 @@ export default function ProjectPage() {
             if (previewReviewMode) closePreviewReview();
             else closeSmartAssistant();
           }}>
-          <div className="chat-control-row">
-            {steps.length > 0 && <details className="project-todo" ref={checklist}
-              onKeyDown={event => {
-                if (event.key !== "Escape") return;
-                event.preventDefault();
-                event.currentTarget.open = false;
-                moreTrigger.current?.focus({ preventScroll: true });
-              }}>
-            <summary onClick={() => moreTrigger.current?.focus({ preventScroll: true })}
-              title="Mark items you’ve reviewed" aria-label={"My checklist, " + completed.length + " of " + steps.length + " done"}><ListChecks size={15} aria-hidden="true" /><strong>My tasks</strong><span>{completed.length}/{steps.length}</span><ChevronDown size={15} aria-hidden="true" /></summary>
-            <ul><li><small>Tick the items you’ve reviewed.</small></li>{steps.map((step) => <li key={step}><label><input type="checkbox" disabled={busy} checked={completed.includes(step)} onChange={({ target }) => {
-              const checked = target.checked;
-              updateWorkspace(({ workspace }) => {
-                const next = (workspace.completedSteps ?? []).filter((item) => item !== step);
-                return { ...workspace, completedSteps: checked ? [...next, step] : next };
-              });
-            }} />{step}</label>
-              {workspace.additionalSteps?.includes(step) && <button className="icon-button project-todo-remove" type="button" disabled={busy} aria-label={`Remove checklist item: ${step}`}
-                onClick={() => updateWorkspace(({ workspace }) => ({
-                  ...workspace, additionalSteps: workspace.additionalSteps?.filter((item) => item !== step),
-                  completedSteps: workspace.completedSteps?.filter((item) => item !== step),
-                }))}><X size={14} aria-hidden="true" /></button>}
-            </li>)}</ul>
-          </details>}
+          <div className="chat-control-row" onKeyDown={event => {
+            if (event.key !== "Escape" || !(event.target instanceof Element)) return;
+            const menu = event.target.closest<HTMLDetailsElement>("details[open]");
+            if (!menu) return;
+            event.preventDefault();
+            menu.open = false;
+            const trigger = openedFromMore.current === menu ? moreTrigger.current : menu.querySelector("summary");
+            trigger?.focus({ preventScroll: true });
+          }}>
+            {steps.length > 0 && <details className="project-todo" name="project-options" ref={checklist}>
+              <summary onClick={prepareComposerMenu}
+                aria-label={"My tasks, " + completed.length + " of " + steps.length + " reviewed"}>
+                <ListChecks size={17} aria-hidden="true" />
+                <strong>My tasks</strong>
+                <span>{completed.length} of {steps.length}<span className="task-suffix"> reviewed</span></span>
+                <span className="task-track" aria-hidden="true"><span style={{ width: (100 * completed.length / steps.length) + "%" }} /></span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </summary>
+              <ul><li><small>Tick the items you’ve reviewed.</small></li>{steps.map((step) => <li key={step}><label><input type="checkbox" disabled={busy} checked={completed.includes(step)} onChange={({ target }) => {
+                const checked = target.checked;
+                updateWorkspace(({ workspace }) => {
+                  const next = (workspace.completedSteps ?? []).filter((item) => item !== step);
+                  return { ...workspace, completedSteps: checked ? [...next, step] : next };
+                });
+              }} />{step}</label>
+                {workspace.additionalSteps?.includes(step) && <button className="icon-button project-todo-remove" type="button" disabled={busy} aria-label={`Remove checklist item: ${step}`}
+                  onClick={() => updateWorkspace(({ workspace }) => ({
+                    ...workspace, additionalSteps: workspace.additionalSteps?.filter((item) => item !== step),
+                    completedSteps: workspace.completedSteps?.filter((item) => item !== step),
+                  }))}><X size={14} aria-hidden="true" /></button>}
+              </li>)}</ul>
+            </details>}
+            <details ref={composerPlatforms} name="project-options" className="composer-menu project-composer-platforms">
+              <summary onClick={prepareComposerMenu} aria-label="Project platforms"
+                aria-description={platformNames.join(", ") || "No platform selected"}>
+                {platforms.slice(0, 2).map(({ id, icon }) => {
+                  const Icon = id === "web" ? Monitor : icon;
+                  return <Icon key={id} data-platform={id} className="project-platform-icon" size={15} aria-hidden="true" />;
+                })}
+                <span>{targetSummary || "Platforms"}</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </summary>
+              <fieldset className="platform-options composer-menu-panel" disabled={busy}>
+                <legend className="sr-only">Project platforms</legend>
+                {targets.map(({ id, name }) => <label key={id}><input type="checkbox" checked={selectedTargets.includes(id)} onChange={() => changeTarget(id)} />{name}</label>)}
+              </fieldset>
+            </details>
           </div>
           {draftOwner && !smartOpen && !previewReviewMode &&
             <VisualReference photos={project.images} busy={builder.pending || initial.running || importingFiles}
@@ -1773,7 +1831,7 @@ export default function ProjectPage() {
             </div>}
           <div className="project-writing-space" data-expanded={writingExpanded}>
             <label className="sr-only" htmlFor="project-message">{previewReviewMode ? "Describe the preview problem" : smartOpen ? "Ask about your project" : "Describe what to build or change"}</label>
-            <textarea ref={field} id="project-message" placeholder={draftOwner && !smartOpen && !previewReviewMode && composerIntent !== "build" ? (composerIntent === "ask" ? "Ask about your project…" : "What should we plan?") : workspaceView === "chat" && !previewReviewMode && !smartOpen ? "Ask for a change…" : previewReviewMode ? "Describe the problem…" : smartOpen ? "Ask about your project…" : "Describe what to build or change…"}
+            <textarea ref={field} id="project-message" placeholder={draftOwner && !smartOpen && !previewReviewMode && composerIntent !== "build" ? (composerIntent === "ask" ? "Ask about your project…" : "What should we plan?") : previewReviewMode ? "Describe the problem…" : smartOpen ? "Ask about your project…" : "Describe what to build or change…"}
               aria-describedby={previewReviewMode ? "project-preview-review-hint" : undefined} rows={1} value={inputValue} maxLength={briefLimit} readOnly={dictating} aria-invalid={overLimit}
               onChange={(event) => {
                 draftRevision.current++;
@@ -1836,6 +1894,14 @@ export default function ProjectPage() {
               <button type="button" className="icon-button project-smart" aria-label="Smart Assistant" aria-pressed={smartOpen}
                 disabled={busy || !!previewReview} onClick={toggleSmartAssistant}><Sparkles size={17} aria-hidden="true" /><span>Smart</span></button>
               <button type="button" className="icon-button" aria-label="Select website element" aria-pressed={selecting} disabled={busy || !previewReady || !previewFiles} onClick={toggleElementSelection}><SquareDashedMousePointer size={18} aria-hidden="true" /></button>
+              <button type="button" className="icon-button project-preview-review-toggle" ref={reviewShortcut}
+                aria-label="Review preview" aria-pressed={previewReviewMode} disabled={busy || !!previewReview} onClick={togglePreviewReview}>
+                <Eye size={18} aria-hidden="true" />
+              </button>
+              <button type="button" className="icon-button project-restore-shortcut" aria-haspopup="dialog"
+                aria-label="View restore points" aria-description={restoreCount + " saved"} onClick={openRestorePoints}>
+                <History size={18} aria-hidden="true" /><span aria-hidden="true">{restoreCount}</span>
+              </button>
               <div className="project-more" ref={moreTools}>
                 <button type="button" className="icon-button" ref={moreTrigger} aria-label="More tools" aria-expanded={toolsOpen}
                   data-settings-placement="composer" onClick={() => setToolsOpen(open => !open)}>
@@ -1846,7 +1912,7 @@ export default function ProjectPage() {
                     onClick={() => { closeTools(); toggleElementSelection(); }}>
                     <SquareDashedMousePointer size={17} />Select website element
                   </button>
-                  {steps.length > 0 && <button type="button" onClick={() => { closeTools(); openChecklist(); }}>
+                  {steps.length > 0 && <button type="button" onClick={() => { closeTools(); openChecklist(true); }}>
                     <ListChecks size={17} aria-hidden="true" />My tasks<span>{completed.length}/{steps.length}</span>
                   </button>}
                   <button type="button" aria-haspopup="dialog" onClick={() => { closeTools(); openRestorePoints(); }}>
@@ -1856,13 +1922,9 @@ export default function ProjectPage() {
                     onClick={() => { closeTools(); togglePreviewReview(); }}>
                     <Eye size={17} aria-hidden="true" />Review website preview
                   </button>
-                  <details ref={composerPlatforms} name="project-options" className="composer-menu project-composer-platforms">
-                    <summary aria-label="Project platforms"><Globe2 size={17} aria-hidden="true" />Project platforms<ChevronDown size={15} /></summary>
-                    <fieldset className="platform-options composer-menu-panel" disabled={busy}>
-                      <legend className="sr-only">Project platforms</legend>
-                      {targets.map(({ id, name }) => <label key={id}><input type="checkbox" checked={selectedTargets.includes(id)} onChange={() => changeTarget(id)} />{name}</label>)}
-                    </fieldset>
-                  </details>
+                  <button type="button" onClick={() => { closeTools(); showComposerMenu(composerPlatforms.current, true); }}>
+                    <Globe2 size={17} aria-hidden="true" />Project platforms
+                  </button>
                   <details ref={composerPlanning} name="project-options" className="composer-menu project-composer-planning">
                     <summary aria-label="Plan detail" aria-controls="project-plan-options"
                       aria-description={activePlan?.label} data-tooltip={activePlan ? `Plan detail: ${activePlan.label}` : undefined}>
@@ -1899,7 +1961,7 @@ export default function ProjectPage() {
             </div>
             <div className="composer-tools project-composer-input-actions">
               {draftOwner && <BuildUsage busy={busy} meter />}
-              <MicrophoneControls key={id} {...dictation.controls} draft={message} onTranscript={(words, focus) => appendMessage(words, focus, joinDictation)} onSend={sendMessage}
+              <MicrophoneControls key={id} projectEditor {...dictation.controls} draft={message} onTranscript={(words, focus) => appendMessage(words, focus, joinDictation)} onSend={sendMessage}
                 context={previewReviewMode ? "review" : smartOpen ? "smart" : intent} />
               {draftOwner && !smartOpen && !previewReviewMode && <IntentPicker busy={busy} value={composerIntent} onChange={chooseIntent} />}
               {initial.running ? <button type="button" className="create project-preview-review-stop"

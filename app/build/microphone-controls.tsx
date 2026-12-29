@@ -2,7 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { joinDictation } from "./brief-text";
-import { Check, ChevronDown, ChevronUp, Hand, Mic, Monitor, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Hand, Mic, Monitor, Square, X } from "lucide-react";
 
 type SpeechResult = { isFinal: boolean; 0: { transcript: string } };
 type SpeechRecognition = {
@@ -101,10 +101,11 @@ type MicrophoneControlsProps = ReturnType<typeof useDictation>["controls"] & {
   context: string;
   onTranscript: (text: string, focus: boolean) => void;
   onSend: () => void;
+  projectEditor?: boolean;
 };
 
 export default function MicrophoneControls({
-  recorder, activity, setActivity, draft, context, onTranscript, onSend, onPreviewChange,
+  recorder, activity, setActivity, draft, context, onTranscript, onSend, onPreviewChange, projectEditor,
 }: MicrophoneControlsProps) {
   const [supported, setSupported] = useState(false);
   const [canTest, setCanTest] = useState(false);
@@ -408,6 +409,14 @@ export default function MicrophoneControls({
       .filter(({ deviceId, label }) => label !== defaultInput || deviceId === selectedInput)
       .map(({ deviceId, label }, index) => ({ id: deviceId, name: label || `Microphone ${index + 1}` })),
   ];
+  const recordingActions = showRecording && <>
+    <span className="mic-record-timer" aria-label={`${elapsed} seconds recorded`}>{clock}</span>
+    <span className="mic-waveform" aria-hidden="true">
+      {waveHeights.map((factor, index) => <i key={index} style={{ height: `${4 + Math.round(factor * level * 0.18)}px` }} />)}
+    </span>
+    <button type="button" className="icon-button mic-record-discard" aria-label="Discard recording" title="Discard recording" onClick={discardRecording}><X size={16} aria-hidden="true" />{projectEditor && <span>Discard</span>}</button>
+    <button type="button" className="icon-button mic-record-use" aria-label="Use recording" title="Use recording" disabled={activity === "starting" || activity === "finishing"} onClick={() => useRecording("keep")}><Check size={17} aria-hidden="true" />{projectEditor && <span>Keep</span>}</button>
+  </>;
   const canChooseInput = !showRecording && inputChoices.length > 1;
 
   return (
@@ -491,19 +500,17 @@ export default function MicrophoneControls({
           }}
           onBlur={() => { if (hold && listening) stop(); }}
         >
-          {showRecording ? <span className="mic-record-dot" aria-hidden="true" /> : <Mic size={19} aria-hidden="true" />}
+          {showRecording && !projectEditor ? <span className="mic-record-dot" aria-hidden="true" />
+            : projectEditor && listening ? <Square size={16} aria-hidden="true" /> : <Mic size={19} aria-hidden="true" />}
         </button>
-        {showRecording && <>
-          <span className="mic-record-timer" aria-label={`${elapsed} seconds recorded`}>{clock}</span>
-          <span className="mic-waveform" aria-hidden="true">
-            {waveHeights.map((factor, index) => <i key={index} style={{ height: `${4 + Math.round(factor * level * 0.18)}px` }} />)}
-          </span>
-          <button type="button" className="icon-button mic-record-discard" aria-label="Discard recording" title="Discard recording" onClick={discardRecording}><X size={16} aria-hidden="true" /></button>
-          <button type="button" className="icon-button mic-record-use" aria-label="Use recording" title="Use recording" disabled={activity === "starting" || activity === "finishing"} onClick={() => useRecording("keep")}><Check size={17} aria-hidden="true" /></button>
-        </>}
+        {showRecording && (projectEditor ? <div className="project-recording-strip">
+          <span className="mic-record-dot" aria-hidden="true" />
+          <span>{activity === "starting" ? "Connecting" : activity === "finishing" ? "Finishing" : reviewing ? "Review" : "Listening"}</span>
+          {recordingActions}
+        </div> : recordingActions)}
       </div>
       {activity === "listening" && liveWords && <span className="sr-only" role="status">{liveWords}</span>}
-      {!menuOpen && statusText && <p className="mic-status" role="status">{statusText}</p>}
+      {!menuOpen && statusText && (!projectEditor || !showRecording || message) && <p className="mic-status" role="status">{statusText}</p>}
     </div>
   );
 }
