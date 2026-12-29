@@ -308,6 +308,31 @@ try {
   };
   const submit = btn("Send project message");
   await text.waitFor();
+  step = "editor writing space";
+  const emptyHeight = (await text.boundingBox()).height;
+  const sendY = (await submit.boundingBox()).y;
+  await text.fill("Update the gallery.\nKeep the header.\nAdd a link.");
+  assert.equal((await text.boundingBox()).height, emptyHeight);
+  assert(await text.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+  await text.fill("Another line.\n".repeat(14));
+  assert((await text.boundingBox()).height > emptyHeight);
+  assert(await text.evaluate(el => el.scrollHeight > el.clientHeight));
+  assert.equal((await submit.boundingBox()).y, sendY);
+  await text.fill("");
+  assert.equal((await text.boundingBox()).height, emptyHeight);
+
+  if (mobile) {
+    await page.setViewportSize({width:390, height:416});
+    await text.fill("Update the photo.\n".repeat(10));
+    const log = await thread.boundingBox();
+    const send = await submit.boundingBox();
+    assert(log.y + log.height <= (await text.boundingBox()).y);
+    assert(send.y + send.height <= 416);
+    await text.fill("");
+    await page.setViewportSize({width:390, height:844});
+  }
+
+  step = "editor toolbar";
   if (mobile) {
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({width, height:844});

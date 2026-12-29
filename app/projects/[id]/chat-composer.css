@@ -8,12 +8,25 @@
 .project-editor .project-editor-composer #project-message {
   field-sizing:content;
   height:auto;
-  min-height:38px;
+  min-height:clamp(64px,16dvh,88px);
   max-height:min(180px,24dvh);
   padding:6px 8px;
   font-size:.9375rem;
   line-height:1.55;
   overflow-y:auto;
+}
+/* Keep the transcript above the composer as longer requests expand. */
+.project-editor .project-conversation .demo-chat .demo-chat-thread {min-height:0}
+@media (max-width:840px) and (max-height:600px) {
+  .project-editor .project-editor-composer #project-message {max-height:96px}
+  .project-editor .project-conversation .demo-chat .demo-chat-thread {padding-block:6px; overscroll-behavior:auto}
+}
+@media (max-height:520px) {
+  /* Keep the composer in view when the pane must scroll. */
+  .project-editor .project-conversation:has(> .demo-chat) {flex-direction:column-reverse}
+  .project-editor .project-conversation:has(> .demo-chat) > .project-workspace-toolbar {order:3}
+  .project-editor .project-conversation:has(> .demo-chat) > .project-workspace-views {order:2}
+  .project-editor .project-conversation > .demo-chat {order:1; min-height:52px}
 }
 .project-editor .project-editor-composer .project-update-status {
   min-height:16px; padding-inline:8px; font-size:.76rem; line-height:1.35; overflow-wrap:anywhere;
