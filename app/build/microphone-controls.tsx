@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { joinDictation } from "./brief-text";
 import { Check, ChevronDown, ChevronUp, Hand, Mic, Monitor, X } from "lucide-react";
 
 type SpeechResult = { isFinal: boolean; 0: { transcript: string } };
@@ -20,12 +21,12 @@ type SpeechWindow = Window & {
   SpeechRecognition?: new () => SpeechRecognition;
   webkitSpeechRecognition?: new () => SpeechRecognition;
 };
-type Activity = "idle" | "starting" | "testing" | "listening" | "finishing" | "review";
+type Activity = "idle" | "starting" | "starting-test" | "testing" | "listening" | "finishing" | "review";
 type Session = {
   kind: "test" | "dictation";
   transcript: string;
-  interim?: string;
-  useOnFinish?: boolean;
+  confirmed?: string;
+  action?: "keep" | "send";
   stream?: MediaStream;
   context?: AudioContext;
   recognition?: SpeechRecognition;
@@ -79,13 +80,32 @@ function recognitionError(error: string) {
   }
 }
 
-type MicrophoneControlsProps = {
-  onTranscript: (text: string) => void;
-  onPreviewChange: (text: string) => void;
-  onDictationChange: (active: boolean) => void;
+type Recorder = { send: () => void };
+
+// Keep the live preview separate from the editable draft until the user accepts it.
+export function useDictation() {
+  const [activity, setActivity] = useState<Activity>("idle");
+  const [preview, setPreview] = useState("");
+  const recorder = useRef<Recorder>(null);
+  return {
+    active: activity === "starting" || activity === "listening" || activity === "finishing" || activity === "review",
+    canSend: activity === "listening" || activity === "review",
+    send: () => recorder.current?.send(),
+    preview,
+    controls: { recorder, activity, setActivity, onPreviewChange: setPreview },
+  };
+}
+
+type MicrophoneControlsProps = ReturnType<typeof useDictation>["controls"] & {
+  draft: string;
+  context: string;
+  onTranscript: (text: string, focus: boolean) => void;
+  onSend: () => void;
 };
 
-export default function MicrophoneControls({ onTranscript, onPreviewChange, onDictationChange }: MicrophoneControlsProps) {
+export default function MicrophoneControls({
+  recorder, activity, setActivity, draft, context, onTranscript, onSend, onPreviewChange,
+}: MicrophoneControlsProps) {
   const [supported, setSupported] = useState(false);
   const [canTest, setCanTest] = useState(false);
   const [trackRouting, setTrackRouting] = useState(false);
@@ -94,7 +114,6 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
   const [device, setDevice] = useState("");
   const [hold, setHold] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activity, setActivity] = useState<Activity>("idle");
   const [level, setLevel] = useState(0);
   const [message, setMessage] = useState("");
   const [liveWords, setLiveWords] = useState("");
@@ -103,6 +122,29 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
   const menu = useRef<HTMLDetailsElement>(null);
   const micButton = useRef<HTMLButtonElement>(null);
   const current = useRef<Session | null>(null);
+  const pendingSend = useRef<{ draft: string; context: string } | null>(null);
+
+  // Both immediate review and async recognition must use the latest composer
+  // handler, after React has committed the draft and released the recording lock.
+  useEffect(() => {
+    const pending = pendingSend.current;
+    if (activity !== "idle" || !pending) return;
+    pendingSend.current = null;
+    if (context === pending.context && draft === pending.draft) onSend();
+    else setMessage("Your draft changed. Check it before sending.");
+  }, [activity, draft, context, onSend]);
+
+  useEffect(() => {
+    if (activity !== "idle" || !message) return;
+    const form = micButton.current?.form;
+    const clear = () => setMessage("");
+    form?.addEventListener("input", clear);
+    form?.addEventListener("submit", clear);
+    return () => {
+      form?.removeEventListener("input", clear);
+      form?.removeEventListener("submit", clear);
+    };
+  }, [activity, message]);
 
   async function refreshDevices() {
     try {
@@ -143,23 +185,31 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
       media?.removeEventListener("devicechange", update);
       if (current.current) release(current.current);
       current.current = null;
+      pendingSend.current = null;
       onPreviewChange("");
+      setActivity("idle");
     };
-  }, [onPreviewChange]);
+  }, [onPreviewChange, setActivity]);
 
   function finish(session: Session, error = "", discarded = false) {
     if (current.current !== session) return;
     current.current = null;
     release(session);
-    const transcript = discarded ? "" : session.transcript.trim() || session.interim || "";
-    const needsReview = Boolean(transcript && !session.useOnFinish);
+    const transcript = discarded ? "" : session.transcript;
+    const incomplete = Boolean(transcript && (transcript !== session.confirmed || error));
+    const send = session.action === "send" && !incomplete && Boolean(transcript);
+    const needsReview = Boolean(transcript && !session.action);
     setActivity(needsReview ? "review" : "idle");
     setRecordedText(needsReview ? transcript : "");
     onPreviewChange(needsReview ? transcript : "");
     setLevel(0);
     setLiveWords("");
-    setMessage(error);
-    if (transcript && session.useOnFinish) onTranscript(transcript);
+    setMessage(discarded ? "" : error || (incomplete ? "Some words are unconfirmed. Review the text before sending."
+      : !transcript && session.kind === "dictation" ? recognitionError("no-speech") : ""));
+    if (transcript && session.action) {
+      if (send) pendingSend.current = { draft: joinDictation(draft, transcript), context };
+      onTranscript(transcript, !send);
+    }
   }
 
   function stop() {
@@ -172,11 +222,11 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
     }
     if (session.timeout !== undefined) return;
     setActivity("finishing");
-    session.timeout = window.setTimeout(() => finish(session), 1800);
+    session.timeout = window.setTimeout(() => finish(session, "Dictation timed out. Check the text before sending."), 4000);
     try {
       session.recognition.stop();
     } catch {
-      finish(session);
+      finish(session, recognitionError("aborted"));
     }
   }
 
@@ -191,16 +241,20 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
     window.requestAnimationFrame(() => micButton.current?.focus());
   }
 
-  function useRecording() {
+  useImperativeHandle(recorder, () => ({ send: () => useRecording("send") }));
+
+  function useRecording(action: "keep" | "send") {
     if (current.current?.kind === "dictation") {
-      current.current.useOnFinish = true;
+      if (activity !== "listening" || current.current.action) return;
+      current.current.action = action;
       stop();
     } else if (recordedText) {
       setRecordedText("");
       onPreviewChange("");
       setActivity("idle");
       setMessage("");
-      onTranscript(recordedText);
+      if (action === "send") pendingSend.current = { draft: joinDictation(draft, recordedText), context };
+      onTranscript(recordedText, action === "keep");
     }
   }
 
@@ -221,7 +275,7 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
     current.current = session;
     setMessage("");
     setElapsed(0);
-    setActivity("starting");
+    setActivity(kind === "test" ? "starting-test" : "starting");
     try {
       const routeTrack = kind === "dictation" && trackRouting;
       let track: MediaStreamTrack | undefined;
@@ -281,16 +335,24 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
       recognition.lang = navigator.language;
       recognition.continuous = true;
       recognition.interimResults = true;
-      recognition.onstart = () => setActivity((previous) => previous === "starting" ? "listening" : previous);
+      recognition.onstart = () => {
+        if (current.current === session && !session.action) setActivity(previous => previous === "starting" ? "listening" : previous);
+      };
       recognition.onresult = ({ results }) => {
+        if (current.current !== session) return;
+        // The browser revises interim words in place. Keep the whole latest
+        // result, including any unfinished tail, for display and recovery.
         const items = Array.from(results);
-        session.transcript = items.filter((item) => item.isFinal).map((item) => item[0].transcript).join(" ");
-        const preview = items.map((item) => item[0].transcript).join(" ").trim();
-        session.interim = preview;
+        const words = (parts: SpeechResult[]) => parts.reduce((text, item) => joinDictation(text, item[0].transcript), "");
+        const preview = words(items);
+        // A final empty update can withdraw a pending tail without confirming it.
+        if (!preview || (preview === session.confirmed && preview !== session.transcript)) return;
+        session.transcript = preview;
+        session.confirmed = words(items.filter(item => item.isFinal));
         setLiveWords(preview);
         onPreviewChange(preview);
       };
-      recognition.onerror = ({ error }) => finish(session, error === "aborted" ? "" : recognitionError(error));
+      recognition.onerror = ({ error }) => finish(session, recognitionError(error));
       recognition.onend = () => finish(session);
       if (track) recognition.start(track);
       else recognition.start();
@@ -323,14 +385,10 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
     }
   }
 
-  const testing = activity === "testing" || (activity === "starting" && current.current?.kind === "test");
-  const listening = activity === "listening" || activity === "finishing" || (activity === "starting" && current.current?.kind === "dictation");
+  const testing = activity === "testing" || activity === "starting-test";
+  const listening = activity === "listening" || activity === "finishing" || activity === "starting";
   const reviewing = activity === "review";
   const showRecording = listening || reviewing;
-  useEffect(() => {
-    onDictationChange(showRecording);
-    return () => onDictationChange(false);
-  }, [showRecording, onDictationChange]);
 
   useEffect(() => {
     if (activity !== "listening") return;
@@ -340,7 +398,7 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
   }, [activity]);
 
   const micLabel = activity === "finishing" ? "Finishing dictation" : reviewing ? "Recording ready" : listening ? "Finish recording" : hold ? "Hold to dictate" : "Start dictation";
-  const statusText = message || (activity === "finishing" ? "Finishing dictation…" : activity === "starting" ? "Connecting microphone…" : reviewing ? "Recording ready. Confirm to keep the transcript." : "");
+  const statusText = message || (activity === "finishing" ? "Finishing dictation…" : activity === "starting" || activity === "starting-test" ? "Connecting microphone…" : reviewing ? "Send now or use the checkmark to edit." : "");
   const clock = [Math.floor(elapsed / 60), elapsed % 60].map((unit) => String(unit).padStart(2, "0")).join(":");
   const selectedInput = devices.find(({ deviceId }) => deviceId === device)?.deviceId ?? "";
   const inputLabel = (showRecording && !trackRouting ? "" : devices.find(({ deviceId }) => deviceId === selectedInput)?.label) || defaultInput;
@@ -441,7 +499,7 @@ export default function MicrophoneControls({ onTranscript, onPreviewChange, onDi
             {waveHeights.map((factor, index) => <i key={index} style={{ height: `${4 + Math.round(factor * level * 0.18)}px` }} />)}
           </span>
           <button type="button" className="icon-button mic-record-discard" aria-label="Discard recording" title="Discard recording" onClick={discardRecording}><X size={16} aria-hidden="true" /></button>
-          <button type="button" className="icon-button mic-record-use" aria-label="Use recording" title="Use recording" disabled={activity === "starting" || activity === "finishing"} onClick={useRecording}><Check size={17} aria-hidden="true" /></button>
+          <button type="button" className="icon-button mic-record-use" aria-label="Use recording" title="Use recording" disabled={activity === "starting" || activity === "finishing"} onClick={() => useRecording("keep")}><Check size={17} aria-hidden="true" /></button>
         </>}
       </div>
       {activity === "listening" && liveWords && <span className="sr-only" role="status">{liveWords}</span>}

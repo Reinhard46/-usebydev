@@ -26,10 +26,10 @@ import { useWorkspaceProfile } from "../settings/use-workspace-profile";
 import { WorkspaceProfile } from "../settings/workspace-settings";
 import "../settings/settings-focus.css";
 import Appearance, { useAppearance } from "./appearance";
-import MicrophoneControls from "./microphone-controls";
+import MicrophoneControls, { useDictation } from "./microphone-controls";
 import { captureBriefImage, readBriefImage, referencePhotoLimit } from "./brief-images";
 import type { BriefImage } from "./brief-images";
-import { briefLimit, joinBrief, readBriefText } from "./brief-text";
+import { briefLimit, joinBrief, joinDictation, readBriefText } from "./brief-text";
 import SmartReview, { SmartHint, useSmartReview } from "./smart-review";
 import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "./demo-chat";
 import DraftHistory from "./draft-history";
@@ -160,8 +160,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     starterChoice.current.scrollIntoView({ block: "nearest" });
   }, [starter]);
   const [addingImages, setAddingImages] = useState(false);
-  const [dictating, setDictating] = useState(false);
-  const [spokenPreview, setSpokenPreview] = useState("");
+  const dictation = useDictation();
+  const { active: dictating, preview: spokenPreview } = dictation;
   const [loadedProjects, setProjects] = useState<Project[]>();
   const [projectsUnreadable, setProjectsUnreadable] = useState(false);
   const [projectSettingsPage, setProjectSettingsPage] = useState(initialSettingsPage);
@@ -189,7 +189,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const { workspace, navigate } = useSettingsNavigation(settingsPage);
   const smart = useSmartReview(Boolean(settingsPage) || dictating || addingImages);
   const { prompt, setPrompt, composer } = smart;
-  const visibleBrief = joinBrief(prompt, spokenPreview);
+  const visibleBrief = joinDictation(prompt, spokenPreview);
   const overLimit = visibleBrief.length > briefLimit;
   const hasInput = Boolean(prompt.trim()) || briefImages.length > 0 || missingPhotos > 0;
   const sidebarOpen = mobileLayout ? mobileSidebar : !sidebarHidden;
@@ -318,7 +318,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     return () => observer.disconnect();
   }, [visibleBrief, settingsPage, chatOpen]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const field = composer.current;
     if (spokenPreview && field) field.scrollTop = field.scrollHeight;
   }, [spokenPreview]);
@@ -427,11 +427,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     requestAnimationFrame(() => composer.current?.focus());
   }
 
-  function appendBrief(text: string) {
+  function appendBrief(text: string, focus = true, join = joinBrief) {
     setStarter(undefined);
     setAttachmentError("");
-    setPrompt((current) => joinBrief(current, text));
-    composer.current?.focus();
+    setPrompt((current) => join(current, text));
+    if (focus) composer.current?.focus({ preventScroll: true });
   }
 
   function pickStarter(text: string, action?: "add" | "replace") {
@@ -648,7 +648,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     chosenMode, chatOpen, chatTurns.length, latestTurn?.createdAt, draftContext, selectedTargets,
     planMode, briefImages.length, selectedPhoto?.id, inSettings, dictating, smartRunning,
   ]);
-  const composerBusy = navigating || builder.pending || readingBrief || addingImages || dictating || Boolean(spokenPreview) || smartRunning || replying;
+  const processing = navigating || builder.pending || readingBrief || addingImages || smartRunning || replying;
+  const composerBusy = processing || dictating || Boolean(spokenPreview);
 
   // Block a second submit even if both events arrive before React commits.
   useLayoutEffect(() => {
@@ -684,8 +685,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const currentPlan = chatTurns.findLast(isPlanTurn);
   const blocked = userId && usage && (usage.platformFull || usage.remaining === 0);
   const needsPhoto = missingPhotos > 0;
-  const canRun = !composerBusy && !overLimit && !blocked && !needsPhoto;
-  const canSubmit = Boolean(prompt.trim() || (userId && (selectedPhoto || (currentPlan && !sendToChat)))) && canRun;
+  const ready = !processing && !overLimit && !blocked && !needsPhoto;
+  const canRun = ready && !dictating && !spokenPreview;
+  const canSubmit = dictating ? ready && dictation.canSend
+    : canRun && Boolean(prompt.trim() || (userId && (selectedPhoto || (currentPlan && !sendToChat))));
   const planLabel = userId ? "Plan detail" : "Plan mode";
   const activePlan = (!userId || effectiveIntent === "plan") ? planOptions.find(({ id }) => id === planMode) : undefined;
   const allProjects = loadedProjects ?? [];
@@ -798,6 +801,14 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   function buildFromDraft(plan?: DemoTurn) {
     createProject(prompt.trim() || plan?.brief || "", plan);
+  }
+
+  function sendBrief() {
+    if (!canSubmit) return;
+    if (dictating) return dictation.send();
+    submitBrief(prompt.trim() || (effectiveIntent === "ask"
+      ? "Describe this design and suggest improvements."
+      : "Create a responsive website inspired by the selected photo."));
   }
 
   function submitBrief(description: string) {
@@ -998,9 +1009,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               }}
               onSubmit={(event) => {
                 event.preventDefault();
-                if (canSubmit) submitBrief(prompt.trim() || (effectiveIntent === "ask"
-                  ? "Describe this design and suggest improvements."
-                  : "Create a responsive website inspired by the selected photo."));
+                sendBrief();
               }}>
               {smart.panel && <div className="smart-edge" aria-hidden="true" />}
               {(chatOpen || reviewing) && <div className="smart-space">
@@ -1220,7 +1229,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                     aria-controls={chatOpen ? "demo-chat" : hasInput ? "brief" : undefined} onClick={toggleDraft}>
                     {activeDraft ? <><X size={16} aria-hidden="true" /><span>Close draft</span></> : <Bot size={18} aria-hidden="true" />}
                   </button>}
-                  <MicrophoneControls onTranscript={appendBrief} onPreviewChange={setSpokenPreview} onDictationChange={setDictating} />
+                  <MicrophoneControls {...dictation.controls} draft={prompt} context={effectiveIntent}
+                    onTranscript={(words, focus) => appendBrief(words, focus, joinDictation)} onSend={sendBrief} />
                   {userId && <IntentPicker value={effectiveIntent} busy={composerBusy} onChange={mode => {
                     chooseMode(mode);
                     builder.setNote("");
@@ -1230,7 +1240,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 : smartRunning
                     ? <button key="stop" type="button" className="create smart-stop-circle" aria-label="Stop Smart review" title="Stop Smart review" onClick={dismissSmart}><Square size={13} fill="currentColor" aria-hidden="true" /></button>
                     : <button key="submit" type="submit" className="create ub-build" aria-label={submitLabel}
-                        title={dictating ? "Finish dictation first" : submitLabel} disabled={!canSubmit}><ArrowUp size={19} aria-hidden="true" /></button>}
+                        title={dictating ? "Finish and send" : submitLabel} disabled={!canSubmit}><ArrowUp size={19} aria-hidden="true" /></button>}
                 </div>
               </div>
               {showDrafts && <DraftHistory drafts={closedDrafts} onPick={switchDraft} onClose={() => setShowDrafts(false)} />}

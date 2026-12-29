@@ -1,6 +1,7 @@
 // Run against an isolated local production build with Chrome and playwright-core.
 // node tests/build-mode.browser.mjs <local port> [mobile]
 import assert from "node:assert/strict";
+import { mockDictation, dictateAndSend } from "./build-dictation.browser.mjs";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright-core");
 const port = Number(process.argv[2]);
@@ -60,6 +61,7 @@ try {
     if (route.request().method() !== "GET") return route.abort();
     return route.continue();
   });
+  await mockDictation(page);
   step = "page";
   await page.goto(origin + "/build", {waitUntil: "domcontentloaded"});
   const composer = page.locator(".build-composer");
@@ -179,7 +181,15 @@ try {
   await checkAgain.click();
   await checkAgain.waitFor({state:"hidden"});
 
-  step = "ask failure";
+  step = "ask after speech ends";
+  await field.fill("");
+  await composer.getByRole("button", {name:"Start dictation"}).click();
+  await composer.locator('.mic-recorder[data-activity="listening"]').waitFor();
+  await page.evaluate(text => {
+    window.dictation.words(text);
+    window.dictation.onend();
+  }, idea);
+  await composer.locator('.mic-recorder[data-activity="review"]').waitFor();
   fail = true;
   await send.click();
   await composer.getByText("Please retry this request.").waitFor();
@@ -210,9 +220,8 @@ try {
   await composer.locator(".brief-close").click();
   assert.equal((await picker.innerText()).trim(), "Build");
   assert.equal(await field.inputValue(), "");
-  step = "build";
-  await field.fill(idea);
-  await send.click();
+  step = "build dictation";
+  await dictateAndSend(page, composer, field, send, requests, idea);
   await page.waitForURL(/\/projects\//);
   step = "project preview";
   await page.frameLocator('iframe[title="Website preview"][data-inactive="false"]').getByText("Test shop").waitFor();
@@ -222,6 +231,7 @@ try {
   await editor.getByRole("combobox", {name: "Chat mode"}).waitFor();
   await editor.locator(".build-balance").waitFor();
   assert.deepEqual(requests, ["ask", "ask", "plan", "plan", "build"]);
+  assert.equal(payloads.at(-1).prompt, idea);
   step = "fresh brief and starter prompts";
   const openBuild = async () => {
     await page.goto(origin + "/build", {waitUntil:"domcontentloaded"});
@@ -371,11 +381,14 @@ try {
   step = "editor plan and build";
   await choose("Plan");
   delay = 900;
-  await text.fill("Please plan the store navigation.");
-  await submit.click();
+  const planRequest = "Please plan the store navigation.";
+  const beforePlan = requests.length;
+  await dictateAndSend(page, editor, text, submit, requests, planRequest);
   if (!mobile) await btn("Stop generating").hover();
   const editPlan = thread.getByRole("button", {name:"Edit plan"});
   await editPlan.waitFor();
+  assert.equal(payloads.at(-1).prompt, planRequest);
+  assert.equal(requests.length, beforePlan + 1);
   assert.equal(await page.locator(".workspace-control-tooltip:visible").filter({hasText:"Stop generating"}).count(), 0);
   await editPlan.click();
   assert((await text.inputValue()).includes("Add a menu"));

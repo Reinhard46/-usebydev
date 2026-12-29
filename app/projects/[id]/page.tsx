@@ -29,7 +29,8 @@ import type { BriefImage } from "../../build/brief-images";
 import ControlTooltips from "../../build/control-tooltips";
 import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "../../build/demo-chat";
 import type { ChatReply, DemoTurn } from "../../build/demo-chat";
-import MicrophoneControls from "../../build/microphone-controls";
+import { briefLimit, joinBrief, joinDictation } from "../../build/brief-text";
+import MicrophoneControls, { useDictation } from "../../build/microphone-controls";
 import { activeKnowledgeNotes, emptyKnowledge } from "../../build/knowledge";
 import type { ProjectKnowledge as Knowledge } from "../../build/knowledge";
 import { useProjectStorage } from "../../build/project-scope";
@@ -133,8 +134,8 @@ export default function ProjectPage() {
   const [previewReviewMode, setPreviewReviewMode] = useState(false);
   const [previewReview, setPreviewReview] = useState<ChatReply>();
   const [importingFiles, setImportingFiles] = useState(false);
-  const [dictating, setDictating] = useState(false);
-  const [speech, setSpeech] = useState("");
+  const dictation = useDictation();
+  const { active: dictating, preview: speech } = dictation;
   const [status, setStatus] = useState("");
   const [storageWarning, setStorageWarning] = useState("");
   const [mobile, setMobile] = useState(false);
@@ -197,7 +198,8 @@ export default function ProjectPage() {
   const draftKey = draftOwner && projectStorageKey ? projectStorageKey+".draft."+id : legacyDraft;
   const modeKey = "usebydev.mode." + draftKey;
   const recoveryKey = "usebydev.interrupted." + draftKey;
-  const visibleMessage = [message, speech].filter(Boolean).join("\n\n").slice(0, 4000);
+  const visibleMessage = joinDictation(message, speech);
+  const overLimit = visibleMessage.length > briefLimit;
   const platforms = project ? projectPlatforms(project) : [];
   const platformNames = platforms.map(({ name }) => name);
   const builder = useBuilder(draftOwner, id, [
@@ -229,6 +231,10 @@ export default function ProjectPage() {
     observer.observe(input);
     return () => observer.disconnect();
   }, [inputValue, loadedId]);
+  useLayoutEffect(() => {
+    const input = field.current;
+    if (input && speech) input.scrollTop = input.scrollHeight;
+  }, [speech]);
   const editEpoch = useRef(0);
   useLayoutEffect(() => {
     // Invalidate an in-flight version check if the user changes context.
@@ -775,7 +781,9 @@ export default function ProjectPage() {
 
   function sendMessage() {
     const question = message.trim();
-    if (!question || initial.running || builder.pending || dictating || importingFiles || previewReviewRequest.current) return;
+    if (busy || importingFiles || previewReviewRequest.current || overLimit) return;
+    if (dictating) return dictation.send();
+    if (!question) return;
     if (previewReviewMode) {
       void reviewWebsitePreview(question);
       return;
@@ -1289,10 +1297,10 @@ export default function ProjectPage() {
     requestAnimationFrame(() => field.current?.focus({ preventScroll: true }));
   }
 
-  function appendMessage(text: string) {
+  function appendMessage(text: string, focus = true, join = joinBrief) {
     draftRevision.current++;
-    setMessage((previous) => [previous, text].filter(Boolean).join("\n\n").slice(0, 4000));
-    field.current?.focus();
+    setMessage(previous => join(previous, text));
+    if (focus) field.current?.focus({ preventScroll: true });
   }
 
   function addMessageText(text: string) {
@@ -1300,7 +1308,7 @@ export default function ProjectPage() {
     if (!composer || composer.readOnly) return "Finish dictation before adding text.";
     const available = 4000 - composer.value.length - (composer.value ? 2 : 0);
     if (available <= 0) return "The message has reached its 4,000-character limit.";
-    appendMessage(text);
+    appendMessage(text.slice(0, available));
     return text.length > available ? "Text added up to the 4,000-character limit." : "Added to the message.";
   }
 
@@ -1766,14 +1774,14 @@ export default function ProjectPage() {
           <div className="project-writing-space" data-expanded={writingExpanded}>
             <label className="sr-only" htmlFor="project-message">{previewReviewMode ? "Describe the preview problem" : smartOpen ? "Ask about your project" : "Describe what to build or change"}</label>
             <textarea ref={field} id="project-message" placeholder={draftOwner && !smartOpen && !previewReviewMode && composerIntent !== "build" ? (composerIntent === "ask" ? "Ask about your project…" : "What should we plan?") : workspaceView === "chat" && !previewReviewMode && !smartOpen ? "Ask for a change…" : previewReviewMode ? "Describe the problem…" : smartOpen ? "Ask about your project…" : "Describe what to build or change…"}
-              aria-describedby={previewReviewMode ? "project-preview-review-hint" : undefined} rows={1} value={inputValue} maxLength={4000} readOnly={dictating}
+              aria-describedby={previewReviewMode ? "project-preview-review-hint" : undefined} rows={1} value={inputValue} maxLength={briefLimit} readOnly={dictating} aria-invalid={overLimit}
               onChange={(event) => {
                 draftRevision.current++;
                 if (builder.pending) setTypingNext(true);
                 else builder.setNote("");
                 setMessage(event.target.value);
               }} onKeyDown={(event) => {
-                if (!preferences.enterToSend || dictating || event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
+                if (!preferences.enterToSend || event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
                 event.preventDefault();
                 if (!event.repeat) event.currentTarget.form?.requestSubmit();
               }} />
@@ -1787,7 +1795,8 @@ export default function ProjectPage() {
             </button>
           </div>
           <div className="project-update-status" role="status">
-            {storageWarning || (builder.pending && builder.activity
+            {storageWarning || (overLimit ? "Shorten your message to 4,000 characters to send."
+              : builder.pending && builder.activity
               ? (workspaceView === "activity" ? <ChatWork activity={builder.activity} /> : null)
               : failedRequest && workspaceView === "chat" ? status : builder.note || status)}
           </div>
@@ -1890,7 +1899,8 @@ export default function ProjectPage() {
             </div>
             <div className="composer-tools project-composer-input-actions">
               {draftOwner && <BuildUsage busy={busy} meter />}
-              <MicrophoneControls onTranscript={appendMessage} onPreviewChange={setSpeech} onDictationChange={setDictating} />
+              <MicrophoneControls key={id} {...dictation.controls} draft={message} onTranscript={(words, focus) => appendMessage(words, focus, joinDictation)} onSend={sendMessage}
+                context={previewReviewMode ? "review" : smartOpen ? "smart" : intent} />
               {draftOwner && !smartOpen && !previewReviewMode && <IntentPicker busy={busy} value={composerIntent} onChange={chooseIntent} />}
               {initial.running ? <button type="button" className="create project-preview-review-stop"
                   aria-label="Stop generating" title="Stop generating" onClick={() => { initial.stop(); field.current?.focus({ preventScroll: true }); }}><Square size={14} fill="currentColor" /></button>
@@ -1898,7 +1908,7 @@ export default function ProjectPage() {
                       aria-label="Stop generating" title="Stop generating" onClick={event => { event.preventDefault(); builder.cancel(); clearInterruption(); field.current?.focus({ preventScroll: true }); }}><Square size={14} fill="currentColor" /></button>
                     : previewReview ? <button type="button" className="create project-preview-review-stop" aria-label="Stop preview review"
                 onClick={() => previewReviewRequest.current?.abort()}><Square size={14} fill="currentColor" aria-hidden="true" /></button>
-                : <button type="submit" title={draftOwner && !smartOpen && !previewReviewMode ? ({ask:"Ask a question",plan:"Create a plan",build:"Send build request"})[intent] : "Send message"} className="create project-composer-send" aria-label="Send project message" disabled={initial.running || !message.trim() || dictating || importingFiles}><ArrowUp size={19} aria-hidden="true" /></button>}
+                : <button type="submit" title={dictating ? "Finish and send" : draftOwner && !smartOpen && !previewReviewMode ? ({ask:"Ask a question",plan:"Create a plan",build:"Send build request"})[intent] : "Send message"} className="create project-composer-send" aria-label="Send project message" disabled={busy || importingFiles || overLimit || (dictating ? !dictation.canSend : !message.trim())}><ArrowUp size={19} aria-hidden="true" /></button>}
             </div>
           </div>
         </form>

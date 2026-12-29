@@ -4,6 +4,14 @@ export function joinBrief(current: string, addition: string) {
   return [current, addition].filter(Boolean).join("\n\n");
 }
 
+// A pause in dictation continues the sentence. Keep intentional whitespace in the draft.
+export function joinDictation(current: string, transcript: string) {
+  const words = transcript.trim();
+  if (!words) return current;
+  const space = current && !/[\s([{“‘]$/.test(current) && !/^[.,!?;:%…)\]}”’]/.test(words);
+  return current + (space ? " " : "") + words;
+}
+
 export async function readBriefText(file: File) {
   if (!/\.(txt|md)$/i.test(file.name) && !["text/plain", "text/markdown"].includes(file.type)) {
     throw new Error("Choose a .txt or .md file.");
