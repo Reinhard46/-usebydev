@@ -1,0 +1,157 @@
+.project-editor .project-writing-space { position:relative; min-width:0 }
+.project-editor .project-writing-space #project-message {
+  display:block; width:100%; padding-inline-end:40px; scrollbar-width:thin;
+}
+.project-editor .project-writing-space[data-expanded=true] #project-message {
+  min-height:clamp(100px,36dvh,380px); max-height:clamp(100px,36dvh,380px);
+}
+.project-editor .project-writing-space .project-writing-toggle {
+  position:absolute; inset-block-start:0; inset-inline-end:6px; width:30px; height:30px;
+  color:var(--muted); background:var(--surface); border-radius:8px;
+}
+.project-editor .project-writing-toggle:is(:hover,:focus-visible) { color:var(--text); background:var(--selected) }
+.project-editor .project-selection-chip {
+  display:flex; align-items:center; gap:7px; width:fit-content; max-width:calc(100% - 12px);
+  margin:0 6px 6px; padding:2px 2px 2px 10px; border-radius:8px;
+  border:1px solid color-mix(in srgb,var(--preview-review-accent) 44%,transparent);
+  background:color-mix(in srgb,var(--preview-review-accent) 10%,transparent);
+  color:var(--preview-review-accent); font-size:.8125rem; font-weight:500;
+}
+.project-selection-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.project-selection-chip > svg,.project-selection-chip button { flex:none }
+.project-selection-chip button { display:grid; place-items:center; width:26px; height:26px; border-radius:6px }
+.project-selection-chip button:hover { background:var(--selected) }
+.project-editor .project-composer-input-actions .build-balance {
+  display:flex; justify-content:center; gap:6px; white-space:nowrap;
+  width:144px; font-variant-numeric:tabular-nums; font-size:.78rem;
+}
+.project-editor .build-balance .usage-caption { color:var(--muted) }
+.project-editor .build-balance[data-low=true] .usage-caption { color:inherit }
+.project-editor .project-more-panel button.select-narrow { display:none }
+@container (max-width: 530px) {
+  .project-editor .project-composer-input-actions .build-balance {width:68px; gap:4px}
+  .project-editor .build-balance .usage-caption span {display:none}
+}
+@container (max-width: 460px) {
+  .project-editor .project-editor-composer .project-smart span {display:none}
+}
+@container (max-width: 313px) {
+  .project-editor .project-composer-input-actions .build-balance {width:32px}
+  .project-editor .build-balance .usage-caption {display:none}
+}
+@container (max-width: 380px) {
+  .project-editor .project-composer-actions > button[aria-label="Select website element"] { display:none }
+  .project-editor .project-more-panel button.select-narrow { display:flex }
+}
+.project-editor .project-conversation .demo-chat { position:relative; min-height:0 }
+.project-editor .chat-jump-latest {
+  display:flex; align-items:center; gap:6px; position:absolute; z-index:2;
+  inset-inline-start:50%; transform:translateX(-50%); bottom:12px;
+  white-space:nowrap; padding:7px 13px; border:1px solid var(--line);
+  border-radius:22px; background:var(--surface); font-size:.8125rem; font-weight:500;
+  color:var(--text); box-shadow:0 3px 12px #0003;
+}
+.project-editor .chat-jump-latest:hover { background:var(--selected) }
+.project-editor .project-request-failure .talk-answer {
+  padding:12px; border:1px solid #d79d464d; border-radius:12px;
+  background:color-mix(in srgb,#d79d46 5%,var(--bg));
+}
+.project-editor .project-request-failure .project-chat-actions {margin-block:10px 0}
+.project-editor .project-workspace-views button.project-mobile-control,
+.project-editor .project-header-tool.mobile-share {display:none}
+@media(max-width:760px) {
+  .project-editor[data-pane=chat] {grid-template-rows:auto minmax(0,1fr)}
+  .project-editor[data-pane=chat] .project-pane-switch,
+  .project-editor[data-mobile-tools=false] :is(.project-header-integrations,.project-workspace-toolbar),
+  .project-editor[data-mobile-tools=false] .project-editor-header[data-code-active=false] .project-editor-platforms {display:none}
+  .project-editor .project-editor-header {min-height:52px; padding-block:6px}
+  .project-editor .project-workspace-views {gap:10px; padding-inline:10px; min-height:44px}
+  .project-editor .project-workspace-views button {gap:5px; font-size:.86rem}
+  .project-editor .project-workspace-views button.project-mobile-control {display:inline-flex}
+  .project-editor .project-workspace-views .project-tools-toggle {margin-inline-start:auto; padding-inline:7px}
+  .project-editor .project-workspace-views .project-tools-toggle[aria-expanded=true] {color:var(--preview-review-accent)}
+  .project-editor .project-workspace-views .chat-find {margin-inline-start:0}
+  .project-editor .project-header-publish {min-height:34px}
+  .project-editor .project-editor-title .project-tool-button {display:none}
+  .project-editor .project-header-tool.mobile-share {display:inline-flex}
+  .project-editor .project-pane-switch .project-tools-toggle {flex:0 0 36px; display:grid; place-items:center}
+  .project-editor .project-editor-composer #project-message {font-size:1rem}
+}
+@media(max-width:365px) {
+  .project-editor .project-workspace-views {gap:6px; padding-inline:7px}
+  .project-editor .project-workspace-views > button:not(.chat-find,.project-tools-toggle) svg {display:none}
+  .project-editor .project-editor-title .project-brand-mark {width:24px}
+}
+@media(max-height:520px) {
+  .project-editor .project-writing-space[data-expanded=true] #project-message {min-height:102px;max-height:102px}
+  .project-editor .project-conversation > .demo-chat {min-height:52px}
+}
+
+.project-editor .edit-review-bar .compare-trigger {
+  color:var(--preview-review-accent); border-color:color-mix(in srgb,currentColor 44%,transparent);
+  background:color-mix(in srgb,var(--preview-review-accent) 9%,transparent);
+}
+.project-editor .edit-compare[open] {
+  display:flex; flex-direction:column; width:min(96vw,1720px); height:94dvh;
+  max-width:none; max-height:none; margin:auto; padding:0; overflow:hidden;
+  color:var(--text); background:var(--bg); border:1px solid var(--line);
+  border-radius:16px; font-size:.875rem; font-weight:400; line-height:1.45; text-align:start;
+}
+.edit-compare::backdrop {background:rgb(7 10 16 / 76%)}
+.edit-compare :is(header,footer,.compare-label,[role=group],button) {
+  display:flex; align-items:center; gap:7px;
+}
+.edit-compare :is(header,footer) {
+  padding:12px 18px; background:var(--rail); flex-wrap:wrap; gap:12px;
+}
+.edit-compare header {border-bottom:1px solid var(--line)}
+.project-editor .edit-compare h2 {font-size:1rem; line-height:1.4; font-weight:600; margin:0 auto 0 0}
+.edit-compare [role=group] {padding:3px;gap:2px;background:var(--bg);border-radius:10px;border:1px solid var(--line)}
+.project-editor .edit-compare button {
+  min-height:32px; min-width:32px; padding:5px 10px; border-radius:7px;
+  justify-content:center; font-size:.828rem; font-weight:500; color:var(--muted); white-space:nowrap;
+}
+.project-editor .edit-compare button:has(> svg:only-child) {padding-inline:7px}
+.project-editor .edit-compare button:is(:enabled:hover,[aria-pressed=true]) {color:var(--text); background:var(--selected)}
+.edit-compare button:disabled {opacity:.5}
+.compare-content {flex:1; padding:14px; min-height:0}
+.compare-pair {display:grid; height:100%; gap:14px; grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+.compare-pair[data-full=true] {grid-template-columns:minmax(0,1fr)}
+.compare-pair > section {
+  display:flex; min-width:0; flex-direction:column; overflow:hidden;
+  border-radius:12px; background:var(--rail); border:1px solid var(--line);
+}
+.compare-pair > section[data-current=true] {border-color:color-mix(in srgb,var(--project-ready) 48%,transparent)}
+.compare-label {gap:10px; padding:6px 10px 6px 14px; border-bottom:1px solid var(--line)}
+.compare-label span, .edit-compare footer span {margin-inline-end:auto;color:var(--muted);font-size:.8rem}
+.compare-pair [data-current=true] strong {color:var(--project-ready)}
+.compare-viewport {position:relative; flex:1; min-height:0; overflow:hidden; background:var(--inset)}
+.compare-viewport .project-website-frame[data-mobile=false] {
+  width:calc(100% / var(--compare-scale,1)); height:calc(100% / var(--compare-scale,1));
+  transform-origin:top left; transform:scale(var(--compare-scale,1));
+}
+.compare-viewport .project-website-frame[data-waiting=true] {position:absolute; inset:0}
+.project-editor .edit-compare .edit-excerpts {height:100%; margin:0; padding:8px; overflow:auto; border:none; overscroll-behavior:contain}
+.edit-compare .edit-excerpts pre {white-space:pre-wrap; overflow-wrap:anywhere}
+.edit-compare footer {border-top:1px solid var(--line)}
+.project-editor .edit-compare footer button {color:var(--text); border:1px solid var(--line); min-height:36px}
+.project-editor .edit-compare footer button:last-child {color:white;background:#245eea;border-color:transparent}
+.project-editor .edit-compare footer button:last-child:enabled:hover {background:#194ec9}
+.project-editor .edit-compare [role=alert] {margin:0; padding:8px 18px; color:var(--text)}
+.edit-compare .compare-narrow,.edit-compare [hidden] {display:none}
+@media(max-width:760px) {
+  .project-editor .edit-compare[open] {width:100vw; height:100dvh; border:none; border-radius:0}
+  .edit-compare :is(header,footer) {padding:8px;gap:6px}
+  .project-editor .edit-compare h2 {order:-2; width:calc(100% - 48px)}
+  .edit-compare header > button {order:-1}
+  .edit-compare header [role=group]:first-of-type {margin-inline-end:auto}
+  .edit-compare .compare-narrow {display:flex}
+  .compare-content {padding:8px}
+  .compare-pair {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr); gap:8px}
+  .compare-pair > [role=group] button {flex:1}
+  .edit-compare .compare-wide,.compare-pair > section[data-visible=false],.edit-compare .compare-label button {display:none}
+  .compare-label {padding-block:9px}
+  .edit-compare footer {justify-content:center; padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  .edit-compare footer span {width:100%; text-align:center}
+  .project-editor .edit-compare footer button {padding:6px 9px; font-size:.78rem}
+}

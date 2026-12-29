@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, Check, ChevronDown, Copy, Eye, Hammer, Pencil, TriangleAlert, ListChecks, LoaderCircle, MessageSquarePlus, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, Copy, Eye, Hammer, Pencil, TriangleAlert, ListChecks, LoaderCircle, MessageSquarePlus, RotateCcw, Sparkles } from "lucide-react";
 import { WorkSteps, Brand, ChatText, ChatWork, SavedDuration, type ConversationWork } from "./chat-work";
 import { DraftMessage, CopyAction, useDraftReader, type DraftActions } from "./draft-message";
 import { findBriefQuestions, getBriefType } from "./brief-checklist";
@@ -244,6 +244,7 @@ export default function DemoChat({ review, onEditPlan, failedRequest, turns, act
   const pendingQuestion = activity && (activity.mode !== "build") ? activity.prompt : undefined;
   const lastSite = turns.findLast(turn => turn.buildMs !== undefined || (!isPlanTurn(turn) && turn.generatedSite));
   const followNew = useRef(true);
+  const [awayFromEnd, setAwayFromEnd] = useState(false);
   useLayoutEffect(() => {
     const log = thread.current;
     if (!log) return;
@@ -255,23 +256,28 @@ export default function DemoChat({ review, onEditPlan, failedRequest, turns, act
   const waiting = draft?.replyStage === "waiting";
   const turnTime = showTimestamps ? workspaceDateFormatter({ hour: draft ? "2-digit" : "numeric", minute: "2-digit" }) : undefined;
   useLayoutEffect(() => {
-    if (!autoScroll) return;
+    if (!autoScroll && !inProject) return;
     const log = thread.current;
     if (!log) return;
     const previous = prior.current;
     prior.current = { busy: !!activity, last: latest };
     if (!previous.busy && (activity || previous.last !== latest)) followNew.current = true;
     let lastTop = log.scrollTop;
+    const updateJump = () => {
+      if (inProject) setAwayFromEnd(log.scrollHeight - log.clientHeight - log.scrollTop > 48);
+    };
     const follow = () => {
-      if (followNew.current) {
+      if (autoScroll && followNew.current) {
         log.scrollTop = log.scrollHeight;
         lastTop = log.scrollTop;
       }
+      updateJump();
     };
     const onScroll = () => {
       if (log.scrollHeight - log.clientHeight - log.scrollTop < 5) followNew.current = true;
       else if (log.scrollTop < lastTop) followNew.current = false;
       lastTop = log.scrollTop;
+      updateJump();
     };
     follow();
     const observer = new ResizeObserver(follow);
@@ -282,7 +288,7 @@ export default function DemoChat({ review, onEditPlan, failedRequest, turns, act
       observer.disconnect();
       log.removeEventListener("scroll", onScroll);
     };
-  }, [autoScroll, !!activity, !!failedRequest, !!retry, latest, waiting]);
+  }, [autoScroll, inProject, !!activity, !!failedRequest, !!retry, latest, waiting]);
   const running = activity && activity.elapsedMs === undefined;
   const planActions = latestPlan && (!inProject || (!running && !retry && !failedRequest && (latest === latestPlan || awaiting))) && (!awaiting || !activity || activity.elapsedMs !== undefined) && !(waiting && latest === latestPlan) && (<>
     {inProject ? <div className="project-chat-actions">
@@ -419,6 +425,14 @@ export default function DemoChat({ review, onEditPlan, failedRequest, turns, act
           </div>
         </article>}
         </div>
+        {inProject && awayFromEnd && <button className="chat-jump-latest" type="button" onClick={() => {
+          const log = thread.current;
+          if (!log) return;
+          followNew.current = true;
+          log.scrollTop = log.scrollHeight;
+          log.focus({ preventScroll: true });
+          setAwayFromEnd(false);
+        }}><ArrowDown size={14} aria-hidden="true" />Jump to latest</button>}
         {!inProject && latest === latestPlan && planActions}
       </> : <p className="demo-chat-empty">Describe an app or ask a question to get a starter plan.</p>}
     </section>

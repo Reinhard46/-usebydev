@@ -22,7 +22,7 @@ import type { ComponentProps, MouseEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams } from "next/navigation";
-import { Activity, ArrowLeft, ArrowUp, BrainCircuit, Check, ChevronDown, CodeXml, Ellipsis, Eye, Globe2, History, Layers3, ListChecks, Maximize2, Menu, MessageSquare, MessageSquareCode, Mic, Settings2, Minimize2, Monitor, MousePointer2, QrCode, Rocket, RotateCw, ScrollText, Server, Share2, Smartphone, Sparkles, Square, SquareDashedMousePointer, UserRoundPlus, X } from "lucide-react";
+import { Activity, ArrowLeft, ArrowUp, BrainCircuit, Check, ChevronDown, CodeXml, Ellipsis, Eye, Globe2, History, Image as ImageIcon, Layers3, ListChecks, Maximize2, Menu, MessageSquare, MessageSquareCode, Mic, Settings2, Minimize2, Monitor, MousePointer2, QrCode, Rocket, RotateCw, ScrollText, Server, Share2, SlidersHorizontal, Smartphone, Sparkles, Square, SquareDashedMousePointer, UserRoundPlus, X } from "lucide-react";
 import { useAppearance } from "../../build/appearance";
 import { referencePhotoLimit } from "../../build/brief-images";
 import type { BriefImage } from "../../build/brief-images";
@@ -79,6 +79,7 @@ import WebsiteFrame from "../website-frame";
 import type { PreviewCaret, PreviewSelection, SectionTemplateChange, SelectionChange, SelectionEvent, SelectionTarget, TextControl, TextEditorEvent } from "../website-selection";
 import "./project.css";
 import "./workspace-tools.css";
+import "./editor-improvements.css";
 
 const headerIntegrations = [
   { tool: "source", label: "Code", icon: CodeXml },
@@ -117,8 +118,10 @@ export default function ProjectPage() {
   const [typingNext, setTypingNext] = useState(false);
   const draftRevision = useRef(0);
   const [lastRequest, setLastRequest] = useState<{
-    question: string; mode: "project" | "plan" | "build" | "ask"; base?: DemoTurn;
+    question: string; mode: "project" | "plan" | "build" | "ask"; base?: DemoTurn; target?: PreviewSelection;
   }>();
+  const [writingExpanded, setWritingExpanded] = useState(false);
+  const [mobileTools, setMobileTools] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [reference, setReference] = useState<{project: string; photo: BriefImage}>();
@@ -157,6 +160,8 @@ export default function ProjectPage() {
   const [savedView,setSavedView]=useState<WebsiteFile[]>();
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState<PreviewSelection>();
+  const currentSelection = useRef(selection);
+  useLayoutEffect(() => { currentSelection.current = selection; }, [selection]);
   const [hovered, setHovered] = useState<PreviewSelection>();
   const [selectionNotice, setSelectionNotice] = useState("");
   const [selectionScroll, setSelectionScroll] = useState<number>();
@@ -343,6 +348,8 @@ export default function ProjectPage() {
     setImportingFiles(false);
     const openChat = new URLSearchParams(window.location.search).get("view") === "chat";
     setWideChat(false);
+    setWritingExpanded(false);
+    setMobileTools(false);
     setWorkspaceView(openChat || openedProject?.awaitingBuild || openedProject?.workspace?.generatedVersion
       ? "chat" : "activity");
     if (openedProject?.awaitingBuild) setPane("preview");
@@ -650,7 +657,7 @@ export default function ProjectPage() {
     field.current?.focus({ preventScroll: true });
   }
 
-  async function askProject(question: string, mode: "project" | "plan" | "build" | "ask", base?: DemoTurn, confirmed = false) {
+  async function askProject(question: string, mode: "project" | "plan" | "build" | "ask", base?: DemoTurn, confirmed = false, target?: PreviewSelection) {
     if (builder.pending || initial.running || previewReviewRequest.current || !draftOwner) return;
     if (codeDirty || textEditor || selectionRequest.current || templatesOpen) {
       builder.setNote("Save or close the open edit before asking AI to change your project.");
@@ -695,14 +702,18 @@ export default function ProjectPage() {
     }
     const plan = base ?? current.workspace.plan;
     const requestMode = custom && mode === "project" ? "plan" : mode === "build" && previous ? "project" : mode;
-    const recovery = { prompt: question.slice(0,4000), mode: requestMode === "project" ? "build" : requestMode, photo: !!selectedPhoto };
+    const recovery = { prompt: question.slice(0,4000), mode: requestMode === "project" ? "build" : requestMode,
+      photo: !!selectedPhoto, selection: !!target };
     try { sessionStorage.setItem(recoveryKey, JSON.stringify(recovery)); } catch { /* Keep the local draft. */ }
     setInterrupted(undefined);
-    setLastRequest({ question, mode, base });
+    setLastRequest({ question, mode, base, target });
+    // Keep the selector out of the user’s message and reuse the original target on retry.
+    const context = target ? "Selected preview element " +
+      JSON.stringify({ tag: target.tag, label: target.label, path: target.path }) + "\n" : "";
     await builder.send({
       mode: requestMode,
       approvedSteps: mode === "build" ? base?.sections.find(section => section.title === "Build order")?.items : undefined,
-      prompt: question.slice(0,4000), brief: plan.brief.slice(0,4000),
+      prompt: question.slice(0,4000), brief: (context + plan.brief).slice(0,4000),
       history: recentChat(current.workspace.turns), reference: selectedPhoto?.src,
       originalRequest: originalRequest(current.workspace.turns),
       platforms: current.targets ?? [current.target], detail: current.planMode, previous,
@@ -737,7 +748,7 @@ export default function ProjectPage() {
         if (mode === "build" && !message && draftRevision.current === submittedRevision) rememberIntent("build");
         setPreviewReady(false);
         setSelectionUndo(undefined);
-        stopSelecting();
+        if (currentSelection.current === target) stopSelecting();
         setPreviewLoadFailed(false);
         setCodeOpen(false);
 
@@ -753,7 +764,8 @@ export default function ProjectPage() {
       clearInterruption();
       setLastRequest(undefined);
       setReference(current => current === reference ? undefined : current);
-      if (!base && draftRevision.current === submittedRevision) {
+      if (!base && draftRevision.current === submittedRevision && message.trim() === question) {
+        setWritingExpanded(false);
         setMessage(current => current.trim() === question ? "" : current);
       }
       setStatus("");
@@ -770,7 +782,7 @@ export default function ProjectPage() {
     }
     if (draftOwner && !smartOpen) {
       setWorkspaceView("chat");
-      void askProject(question, intent==="build" ? "project" : intent);
+      void askProject(question, intent==="build" ? "project" : intent, undefined, false, selection);
       return;
     }
     if (smartOpen) {
@@ -1086,7 +1098,12 @@ export default function ProjectPage() {
   }
 
   function addSelectionToChat(item: PreviewSelection) {
-    insertRequest("For the selected " + item.tag + " element " + JSON.stringify(item.label) + " (path " + item.path + "), ");
+    if (previewReviewMode) closePreviewReview();
+    if (smartOpen) closeSmartAssistant();
+    setSelection(item);
+    setWorkspaceView("chat");
+    showConversation();
+    requestAnimationFrame(() => field.current?.focus({ preventScroll: true }));
   }
 
   function runSelectionAction(action: "copy" | "todo" | "chat") {
@@ -1532,7 +1549,7 @@ export default function ProjectPage() {
     onChecklist: openChecklist,
   } satisfies Omit<ComponentProps<typeof ProjectToolsPanel>, "tool" | "dialog" | "onClose">;
 
-  return <div className="project-editor" data-pane={pane} data-preview-expanded={expanded}
+  return <div className="project-editor" data-mobile-tools={mobileTools} data-pane={pane} data-preview-expanded={expanded}
     data-wide-chat={wideChat && workspaceView === "chat" && !expanded && !codeOpen && !templatesOpen && !previewReviewMode && !selecting} data-reviewing-preview={Boolean(previewReview || (preferences.showChecks && previewFiles))}
     data-page-reload-pending={(!previewReady && !previewLoadFailed) || undefined}>
     <header className="project-editor-header" data-code-active={codeActive} ref={editorHeader}>
@@ -1578,6 +1595,8 @@ export default function ProjectPage() {
             {item === "repository" && <ChevronDown className="project-header-caret" size={13} aria-hidden="true" />}
             {item === "storage" && <span className="project-tool-dot" data-published={Boolean(project.publishedSite)} aria-hidden="true" />}
           </button>)}
+          <button type="button" className="project-header-tool mobile-share" aria-label="Share website"
+            onClick={event => openAccess(event, "share")}><Share2 size={17} aria-hidden="true" />Share</button>
         </div>}
         <div className="project-header-primary-actions">
           <button type="button" className="secondary project-publish-button project-header-publish" data-project-header-tool="publish" aria-haspopup="dialog" disabled={awaitingBuild || builder.pending || selectionPending || templatesOpen || codeDirty || Boolean(textEditor)} data-tooltip={textEditor ? "Finish editing the text before publishing" : codeDirty ? "Save your code changes before publishing" : undefined} aria-expanded={tool === "publish"}
@@ -1590,10 +1609,12 @@ export default function ProjectPage() {
     <div className="project-pane-switch" role="group" aria-label="Workspace view">
       <button type="button" aria-pressed={pane === "chat"} onClick={showConversation}>Workspace</button>
       <button type="button" aria-pressed={pane === "preview"} onClick={() => codeOpen ? setPane("preview") : showPlatformPreview()}>{codeOpen ? "Code" : "Preview"}</button>
+      {!codeActive && <button type="button" className="project-tools-toggle" aria-label="Project tools"
+        aria-expanded={mobileTools} onClick={() => setMobileTools(open => !open)}><SlidersHorizontal size={16} /></button>}
     </div>
     <ProjectSplit templatesRef={setTemplatesHost}>
       <section id="project-conversation-pane" className="project-conversation" aria-label="Project conversation" inert={templatesOpen}>
-        <div ref={workspaceToolbar} className="project-workspace-toolbar" role="group" aria-label="Workspace tools">
+        <div id="workspace-tools" ref={workspaceToolbar} className="project-workspace-toolbar" role="group" aria-label="Workspace tools">
           <div className="project-workspace-tools" role="group" aria-label="Plan and history">
             <ToolButton label="Restore points" onClick={openRestorePoints}><History size={18} aria-hidden="true" /></ToolButton>
             <ToolButton label="Project knowledge" onClick={openProjectKnowledge}><BrainCircuit size={18} aria-hidden="true" /></ToolButton>
@@ -1625,6 +1646,13 @@ export default function ProjectPage() {
         <div className="project-workspace-views" role="group" aria-label="Project workspace view">
           <button type="button" aria-pressed={workspaceView === "chat"} aria-label={pendingPlan ? "Chat, new plan" : undefined} onClick={() => setWorkspaceView("chat")}><MessageSquare size={16} aria-hidden="true" />Chat{pendingPlan && <span aria-hidden="true" className="project-pending-plan" />}</button>
           <button type="button" aria-pressed={workspaceView === "activity"} onClick={() => setWorkspaceView("activity")}><Activity size={16} aria-hidden="true" />Activity</button>
+          <button type="button" className="project-mobile-control" onClick={() => codeOpen ? setPane("preview") : showPlatformPreview()}>
+            {codeOpen ? <CodeXml size={16} /> : <Eye size={16} />}{codeOpen ? "Code" : "Preview"}
+          </button>
+          <button type="button" className="project-mobile-control project-tools-toggle" aria-label="Workspace tools"
+            aria-expanded={mobileTools} aria-controls="workspace-tools" onClick={() => setMobileTools(open => !open)}>
+            <SlidersHorizontal size={16} />
+          </button>
           {workspaceView === "chat" && <ChatSearch key={id} turns={workspace.turns} />}
           {workspaceView === "chat" && !codeOpen && !previewReviewMode && !selecting &&
             <button type="button" className="talk-expand" onClick={() => setWideChat(open => !open)}
@@ -1648,7 +1676,7 @@ export default function ProjectPage() {
           retry={awaitingBuild && !busy && !pendingPlan ? retryBuild : undefined}
           failedRequest={failedRequest && {
             prompt: failedRequest.question, reason: builder.note, retained: !!previewFiles,
-            retry: () => void askProject(failedRequest.question, failedRequest.mode, failedRequest.base),
+            retry: () => void askProject(failedRequest.question, failedRequest.mode, failedRequest.base, false, failedRequest.target),
             edit: () => editRequest(failedRequest.question, failedRequest.mode === "project" ? "build" : failedRequest.mode),
           }}
           onEditPlan={draftOwner ? text => editRequest(text, "plan") : undefined}
@@ -1661,6 +1689,11 @@ export default function ProjectPage() {
           onApply={text => insertRequest(text)} onBuild={draftOwner ? turn => void askProject(turn.brief, "build", turn) : applyPlan} onFollowUp={() => field.current?.focus()} />}
         <form className="composer project-editor-composer" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}
           onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.defaultPrevented && writingExpanded && event.target === field.current) {
+              event.preventDefault();
+              setWritingExpanded(false);
+              return;
+            }
             if (event.key !== "Escape" || event.defaultPrevented || !(smartOpen || previewReviewMode)) return;
             event.preventDefault();
             if (previewReviewMode) closePreviewReview();
@@ -1696,7 +1729,8 @@ export default function ProjectPage() {
               chosen={selectedPhoto} onChange={photo => setReference(photo ? { project: id, photo } : undefined)} />}
             {interrupted && draftOwner && !smartOpen && !previewReviewMode && !builder.pending &&
               <div className="ub-retry" role="status">
-                <span>Previous request interrupted. Review before sending.{interrupted.photo && " Select your photo again."}</span>
+                <span>Previous request interrupted. Review before sending.{interrupted.photo && " Select your photo again."}
+                  {interrupted.selection && !selection && " Select the element again."}</span>
                 <button type="button" disabled={dictating || (message.trim() !== interrupted.prompt && message.length + interrupted.prompt.length + 2 > 4000)}
                   onClick={() => {
                     chooseIntent(interrupted.mode);
@@ -1720,19 +1754,38 @@ export default function ProjectPage() {
             <p id="project-preview-review-hint">Please describe the problem. I’ll check it in the preview.</p>
             <button type="button" className="icon-button" aria-label="Close preview review" onClick={closePreviewReview}><X size={16} aria-hidden="true" /></button>
           </div>}
-          <label className="sr-only" htmlFor="project-message">{previewReviewMode ? "Describe the preview problem" : smartOpen ? "Ask about your project" : "Describe what to build or change"}</label>
-          <textarea ref={field} id="project-message" placeholder={draftOwner && !smartOpen && !previewReviewMode && composerIntent !== "build" ? (composerIntent === "ask" ? "Ask about your project…" : "What should we plan?") : workspaceView === "chat" && !previewReviewMode && !smartOpen ? "Ask for a change…" : previewReviewMode ? "Describe the problem…" : smartOpen ? "Ask about your project…" : "Describe what to build or change…"}
-            aria-describedby={previewReviewMode ? "project-preview-review-hint" : undefined} rows={1} value={inputValue} maxLength={4000} readOnly={dictating}
-            onChange={(event) => {
-              draftRevision.current++;
-              if (builder.pending) setTypingNext(true);
-              else builder.setNote("");
-              setMessage(event.target.value);
-            }} onKeyDown={(event) => {
-              if (!preferences.enterToSend || dictating || event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              if (!event.repeat) event.currentTarget.form?.requestSubmit();
-            }} />
+          {selection && draftOwner && !smartOpen && !previewReviewMode && !textEditor &&
+            <div className="project-selection-chip" title={selection.label}>
+              {selection.tag === "img" || selection.tag === "svg" ? <ImageIcon size={15} /> : <MousePointer2 size={15} />}
+              <span>{selection.label}</span>
+              <button type="button" aria-label="Remove selected element" onClick={() => {
+                stopSelecting();
+                field.current?.focus({ preventScroll: true });
+              }}><X size={14} /></button>
+            </div>}
+          <div className="project-writing-space" data-expanded={writingExpanded}>
+            <label className="sr-only" htmlFor="project-message">{previewReviewMode ? "Describe the preview problem" : smartOpen ? "Ask about your project" : "Describe what to build or change"}</label>
+            <textarea ref={field} id="project-message" placeholder={draftOwner && !smartOpen && !previewReviewMode && composerIntent !== "build" ? (composerIntent === "ask" ? "Ask about your project…" : "What should we plan?") : workspaceView === "chat" && !previewReviewMode && !smartOpen ? "Ask for a change…" : previewReviewMode ? "Describe the problem…" : smartOpen ? "Ask about your project…" : "Describe what to build or change…"}
+              aria-describedby={previewReviewMode ? "project-preview-review-hint" : undefined} rows={1} value={inputValue} maxLength={4000} readOnly={dictating}
+              onChange={(event) => {
+                draftRevision.current++;
+                if (builder.pending) setTypingNext(true);
+                else builder.setNote("");
+                setMessage(event.target.value);
+              }} onKeyDown={(event) => {
+                if (!preferences.enterToSend || dictating || event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                if (!event.repeat) event.currentTarget.form?.requestSubmit();
+              }} />
+            <button type="button" className="icon-button project-writing-toggle" aria-controls="project-message"
+              aria-label={writingExpanded ? "Collapse message" : "Expand message"} aria-expanded={writingExpanded}
+              onMouseDown={event => event.preventDefault()} onClick={() => {
+                setWritingExpanded(open => !open);
+                field.current?.focus({ preventScroll: true });
+              }}>
+              {writingExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
+          </div>
           <div className="project-update-status" role="status">
             {storageWarning || (builder.pending && builder.activity
               ? (workspaceView === "activity" ? <ChatWork activity={builder.activity} /> : null)
@@ -1780,6 +1833,10 @@ export default function ProjectPage() {
                   <Ellipsis size={18} aria-hidden="true" />
                 </button>
                 {toolsOpen && <div className="project-more-panel" role="group" aria-label="More project tools">
+                  <button type="button" className="select-narrow" aria-pressed={selecting} disabled={busy || !previewReady || !previewFiles}
+                    onClick={() => { closeTools(); toggleElementSelection(); }}>
+                    <SquareDashedMousePointer size={17} />Select website element
+                  </button>
                   {steps.length > 0 && <button type="button" onClick={() => { closeTools(); openChecklist(); }}>
                     <ListChecks size={17} aria-hidden="true" />My tasks<span>{completed.length}/{steps.length}</span>
                   </button>}

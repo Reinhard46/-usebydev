@@ -75,6 +75,11 @@ export async function requestBuild(user: string, input: BuildInput, signal: Abor
     signal: AbortSignal.any([signal, AbortSignal.timeout(editing ? 50_000 : 110_000)]),
     headers: { ...(progress && { Accept:"application/x-ndjson" }), "Content-Type": "application/json", "X-Build-Account": encodeURIComponent(user) },
     body: JSON.stringify(input),
+  }).catch(error => {
+    if (error instanceof TypeError && !signal.aborted) {
+      throw new BuildProblem("Connection interrupted. Check your connection and retry.");
+    }
+    throw error;
   });
   if (editing && [504,524].includes(response.status)) throw new BuildProblem(editTimeout);
   if ([504,524].includes(response.status)) throw new BuildProblem("The build timed out. Try again with a shorter brief.");
@@ -162,7 +167,9 @@ export function useBuilder(user: string | null, scope: string, context: unknown[
     } catch (error) {
       if (active() && !stale) setInterrupted(true);
       if (active()) setNote(input.mode === "project" && input.previous && error instanceof DOMException && error.name === "TimeoutError"
-        ? editTimeout : error instanceof BuildProblem ? error.message : "Could not finish. Your draft is here. Try again.");
+        ? editTimeout : error instanceof DOMException && error.name === "TimeoutError"
+        ? "The request timed out. Retry or shorten your request."
+        : error instanceof BuildProblem ? error.message : "Could not finish. Your draft is here. Try again.");
     } finally {
       if (active()) {
         setBuilding(false);

@@ -112,6 +112,10 @@ export function BuildUsage(props: UsageProps) {
               strokeLinecap="round" strokeDasharray={remaining + " 100"} visibility={remaining ? "visible" : "hidden"} />
             {remaining === 0 && <text x="12" y="16" textAnchor="middle" fill="currentColor" stroke="none" fontSize="12" fontWeight="600">0</text>}
           </svg>}
+      {meter && <span className="usage-caption" aria-hidden="true">
+        {failed ? "Usage" : !usage ? "…" : usage.platformFull ? "Limit" :
+          <>{usage.remaining} <span>{usage.remaining === 1 ? "request " : "requests "}</span>left</>}
+      </span>}
     </button>
     <dialog ref={dialog} className="build-allowance" aria-label="AI usage">
       <h3>AI usage today</h3>

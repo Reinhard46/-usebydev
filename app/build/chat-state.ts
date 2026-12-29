@@ -11,7 +11,7 @@ export function readInterrupted(value: string | null) {
     const record = JSON.parse(value);
     const mode = readMode(record?.mode);
     if (!mode || typeof record.prompt !== "string" || !record.prompt.trim() || record.prompt.length > 4000) return;
-    return { prompt: record.prompt as string, mode, photo: record.photo === true };
+    return { prompt: record.prompt as string, mode, photo: record.photo === true, ...(record.selection === true && { selection: true }) };
   } catch { return; }
 }
 

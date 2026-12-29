@@ -49,7 +49,8 @@ try {
         message: mode === "ask" ? "Use a simple menu." : "A simple store with a menu.",
         brief: "A simple store", title: "Test shop", steps: ["Add a menu"], remaining: --remaining,
         files: ["build", "project"].includes(mode) ? [
-          {path: "index.html", text: "<!doctype html><html><body><h1>" + (mode === "build" ? "Test shop" : "Updated shop") + "</h1></body></html>"},
+          {path: "index.html", text: "<!doctype html><html><body><h1>" + (mode === "build" ? "Test shop" : "Updated shop") +
+            "</h1><svg aria-label='Hero image' width='180' height='100'><rect width='180' height='100' fill='green'/></svg></body></html>"},
           {path: "styles.css", text: mode === "build" ? "h1 {color:black}" : "h1 {color:blue}"},
         ] : undefined,
       };
@@ -318,6 +319,14 @@ try {
   assert((await text.boundingBox()).height > emptyHeight);
   assert(await text.evaluate(el => el.scrollHeight > el.clientHeight));
   assert.equal((await submit.boundingBox()).y, sendY);
+  const grownHeight = (await text.boundingBox()).height;
+  await text.evaluate(el => el.setSelectionRange(3, 12));
+  await btn("Expand message").click();
+  assert((await text.boundingBox()).height > grownHeight);
+  assert(await text.evaluate(el => el === document.activeElement && el.selectionStart === 3 && el.selectionEnd === 12));
+  await page.keyboard.press("Escape");
+  assert.equal((await text.boundingBox()).height, grownHeight);
+  assert.equal((await submit.boundingBox()).y, sendY);
   await text.fill("");
   assert.equal((await text.boundingBox()).height, emptyHeight);
 
@@ -334,7 +343,14 @@ try {
 
   step = "editor toolbar";
   if (mobile) {
-    for (const width of [320, 360, 390]) {
+    const tools = page.getByRole("button", { name: "Workspace tools", exact: true });
+    assert.equal(await tools.getAttribute("aria-expanded"), "false");
+    await tools.click();
+    await page.getByRole("button", { name: "Restore points", exact: true }).waitFor();
+    await tools.click();
+    await page.getByRole("button", { name: "Activity", exact: true }).click();
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    for (const width of [320, 360, 410, 480, 590, 390]) {
       await page.setViewportSize({width, height:844});
       const [left, right] = await editor.locator(".composer-tools").evaluateAll(
         groups => groups.map(group => group.getBoundingClientRect().toJSON())
@@ -374,11 +390,55 @@ try {
   assert.deepEqual(payloads.at(-1).approvedSteps, ["Add a menu"]);
   assert.equal((await mode.innerText()).trim(), "Build");
 
-  step = "editor undo";
-  await review.getByRole("button", {name:"View changes"}).click();
-  await review.getByText(/Updated shop/).first().waitFor();
-  await review.getByRole("button",{name:"Undo last edit"}).click();
+  step = "compare versions and undo";
+  const compare = review.getByRole("button", {name: "Compare"});
+  await compare.click();
+  const comparison = page.getByRole("dialog", {name: "Compare changes"});
+  const control = name => comparison.getByRole("button", {name, exact: true});
+  const version = name => comparison.locator('section[aria-label="' + name + '"]').frameLocator('iframe[title="Website preview"]');
+  if (mobile) await control("Before").click();
+  await version("Before").getByText("Test shop").waitFor();
+  if (mobile) await control("After").click();
+  await version("After").getByText("Updated shop").waitFor();
+  await control("Desktop").click();
+  await page.waitForFunction(() => {
+    const frame = document.querySelector('.edit-compare [data-current=true] iframe');
+    return frame?.clientWidth >= 1151;
+  });
+  await control("Mobile").click();
+  assert(await version("After").locator("html").evaluate(el => el.clientWidth <= 390));
+  if (!mobile) {
+    await control("Expand Before").click();
+    await control("Show both versions").click();
+  }
+  await control("Files").click();
+  await comparison.getByText(/Updated shop/).first().waitFor();
+  await page.keyboard.press("Escape");
+  await comparison.waitFor({state:"hidden"});
+  assert(await compare.evaluate(el => el === document.activeElement));
+  await compare.click();
+  await control("Keep current version").click();
+  await compare.click();
+  await control("Undo changes").click();
   await thread.getByText(/Edit undone/).waitFor();
+
+  step = "preview selection";
+  const pickImage = async () => {
+    if (!await btn("Select website element").isVisible()) await more.click();
+    await btn("Select website element").click();
+    const preview = page.frameLocator('#project-preview-viewport iframe[data-inactive="false"]');
+    await preview.locator("html[data-usebydev-selecting]").waitFor({state:"attached"});
+    await preview.locator('[aria-label="Hero image"]').click();
+    await preview.locator("[data-usebydev-selection-label]").waitFor();
+    await page.getByRole("button", {name:"Add selected element to chat"}).click();
+    await editor.locator(".project-selection-chip").getByText("Hero image").waitFor();
+    await page.waitForFunction(() => document.activeElement?.id === "project-message");
+  };
+  await text.fill("Keep my draft.");
+  await pickImage();
+  await btn("Remove selected element").click();
+  assert.equal(await text.inputValue(),"Keep my draft.");
+  await pickImage();
 
   step = "editor retry";
   assert.equal((await mode.innerText()).trim(),"Build");
@@ -394,6 +454,12 @@ try {
   await review.waitFor();
   assert.equal(await text.inputValue(),"Keep this for later.");
   assert.equal(payloads.at(-1).prompt,"Update the product photo.");
+  assert(payloads.at(-1).brief.includes("Hero image"));
+  assert.equal(payloads.at(-1).brief, payloads.at(-2).brief);
+  assert.equal(await editor.locator(".project-selection-chip").count(), 0);
+  await thread.evaluate(el => { el.scrollTop = 0; });
+  await page.getByRole("button", {name:"Jump to latest"}).click();
+  assert(await thread.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop < 4));
   await openBuild();
   assert.deepEqual(errors, []);
   console.log("pass");

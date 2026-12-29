@@ -12,6 +12,12 @@ export const selectionStyles = `
   [data-usebydev-selecting] svg[data-usebydev-target] * { cursor: default !important; }
   [data-usebydev-hover] { outline: 2px solid #2385ca !important; outline-offset: -2px; box-shadow: inset 0 0 0 100vmax #278cdb14; }
   [data-usebydev-picked] { outline: 2px solid #1c73ca !important; outline-offset: -2px; box-shadow: inset 0 0 0 100vmax #278cdb1c; }
+  [data-usebydev-selection-label] {
+    all: initial; position: fixed; z-index: 2147483647; pointer-events: none; user-select: none;
+    box-sizing: border-box; max-width: min(220px, 85vw); padding: 4px 8px; border-radius: 5px;
+    background: #155fc0; color: white; font: 500 12px/16px system-ui, sans-serif;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
   [data-usebydev-editing], [data-usebydev-editing] * { cursor: text !important; }
   [data-usebydev-action-label] { position: relative; display: inline-grid; min-inline-size: 1ch; max-inline-size: 100%; }
   [data-usebydev-action-label] > [aria-hidden] { visibility: hidden; white-space: pre; overflow: hidden; }
@@ -124,10 +130,35 @@ export const selectionScript = `<script>
       hovered?.setAttribute("data-usebydev-hover", "");
       send("hover", describe(hovered, false));
     };
+    const badge = document.createElement("span");
+    badge.setAttribute("data-usebydev-selection-label", "");
+    badge.setAttribute("aria-hidden", "true");
+    const positionBadge = () => {
+      if (!picked) return;
+      const rect = picked.getBoundingClientRect();
+      badge.style.display = !picked.isConnected || rect.bottom <= 0 || rect.top >= innerHeight ||
+        rect.right <= 0 || rect.left >= innerWidth || picked.hasAttribute("data-usebydev-editing") ? "none" : "block";
+      badge.style.left = Math.max(0, Math.min(rect.left, document.documentElement.clientWidth - badge.offsetWidth)) + "px";
+      badge.style.top = Math.max(0, rect.top >= 26 ? rect.top - 25 : rect.top + 2) + "px";
+    };
+    const badgeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(positionBadge) : null;
     const pick = (element) => {
       picked?.removeAttribute("data-usebydev-picked");
+      badgeObserver?.disconnect();
       picked = element;
-      picked?.setAttribute("data-usebydev-picked", "");
+      if (!picked) {
+        badge.remove();
+        removeEventListener("scroll", positionBadge, true);
+        removeEventListener("resize", positionBadge);
+        return;
+      }
+      picked.setAttribute("data-usebydev-picked", "");
+      badge.textContent = describe(picked, false).label;
+      document.body.append(badge);
+      positionBadge();
+      badgeObserver?.observe(picked);
+      addEventListener("scroll", positionBadge, true);
+      addEventListener("resize", positionBadge);
     };
     const mark = (path) => {
       pick(typeof path === "string" && /^[0-9.]+$/.test(path) ? document.querySelector('[data-usebydev-target="' + path + '"]') : undefined);
@@ -159,6 +190,7 @@ export const selectionScript = `<script>
       element.removeAttribute("data-usebydev-editing");
       edit = undefined;
       range = undefined;
+      positionBadge();
     };
     const startEditing = (path, caret) => {
       if (edit && edit.element.getAttribute("data-usebydev-target") === path) {
