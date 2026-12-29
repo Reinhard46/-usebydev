@@ -1,14 +1,15 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ShieldCheck, UserRound } from "lucide-react";
 import { emptyProfile } from "../settings/profile-details";
 import type { WorkspaceProfileState } from "../settings/use-workspace-profile";
 import { ProfileAvatar } from "../settings/workspace-settings";
 import "./profile-menu.css";
 
-export default function ProfileMenu({ profile: state, onOpen, onProfileSettings, onSecurity }: {
+export default function ProfileMenu({ profile: state, usage, onOpen, onProfileSettings, onSecurity }: {
   profile: WorkspaceProfileState;
+  usage?: ReactNode;
   onOpen: () => void;
   onProfileSettings: () => void;
   onSecurity: () => void;
@@ -33,7 +34,7 @@ export default function ProfileMenu({ profile: state, onOpen, onProfileSettings,
     }
 
     function dismissWithEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || panel.current?.querySelector("dialog[open]")) return;
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
@@ -68,7 +69,8 @@ export default function ProfileMenu({ profile: state, onOpen, onProfileSettings,
       }}>
       <ProfileAvatar profile={avatar} className="header-avatar-content" />
     </button>
-    {open && <div ref={panel} id={id} className="popover profile-menu-panel" role="region" aria-label="Profile" tabIndex={-1}>
+    {/* Keep the usage subscription active for low-allowance notices while the menu is closed. */}
+    {(open || usage) && <div ref={panel} id={id} hidden={!open} className="popover profile-menu-panel" role="region" aria-label="Profile" tabIndex={-1}>
       <div className="profile-menu-identity">
         <ProfileAvatar profile={avatar} className="avatar workspace-profile-avatar" />
         <div>
@@ -78,6 +80,7 @@ export default function ProfileMenu({ profile: state, onOpen, onProfileSettings,
         </div>
       </div>
       <div className="profile-menu-actions">
+        {usage}
         <button type="button" className="profile-menu-action" onClick={() => { closeWithFocus(); onProfileSettings(); }}>
           <UserRound size={17} aria-hidden="true" />Profile settings
         </button>

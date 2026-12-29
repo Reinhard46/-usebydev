@@ -1,5 +1,6 @@
 "use client";
 
+import { Gauge } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { notifyLowAllowance } from "./workspace-notices";
 import { useProjectStorage } from "./project-scope";
@@ -7,13 +8,15 @@ import type { buildUsage } from "../api/build/limits";
 
 type Usage = ReturnType<typeof buildUsage>;
 
-export function BuildUsage({ busy, detailed = false }: { busy: boolean; detailed?: boolean }) {
+type UsageProps = { busy: boolean; detailed?: boolean; profile?: boolean };
+
+export function BuildUsage(props: UsageProps) {
    const { userId } = useProjectStorage();
    if (!userId) return null;
-   return <AccountUsage key={userId} busy={busy} detailed={detailed} />;
+   return <AccountUsage key={userId} {...props} />;
  }
 
- function AccountUsage({busy, detailed}: {busy:boolean; detailed:boolean}) {
+ function AccountUsage({ busy, detailed = false, profile = false }: UsageProps) {
   const { userId } = useProjectStorage();
   const [usage, setUsage] = useState<Usage>();
   const [failed, setFailed] = useState(false);
@@ -84,13 +87,14 @@ export function BuildUsage({ busy, detailed = false }: { busy: boolean; detailed
     </div>
     <p>Each AI request counts towards your daily limit, including failed attempts.</p>
   </section>;
-   return <>
-     <button data-low={!!low} type="button" className="build-balance" aria-label={"AI usage. " + status} title={status}
+  const amount = failed ? (profile ? "Retry" : "Usage") : usage?.platformFull ? "Limit" : usage ? usage.remaining + "/" + usage.limit : "…";
+  return <>
+    <button data-low={!!low} type="button" className={profile ? "profile-menu-action profile-usage" : "build-balance"} aria-label={"AI usage. " + status} title={status}
       aria-haspopup="dialog" onClick={() => {
         dialog.current?.showModal();
         window.dispatchEvent(new Event("build-usage-change"));
       }}>
-      {failed ? "Usage" : usage?.platformFull ? "Limit" : usage ? usage.remaining + "/" + usage.limit : "…"}
+      {profile ? <><Gauge size={17} aria-hidden="true" />AI requests today<span>{amount}</span></> : amount}
     </button>
     <dialog ref={dialog} className="build-allowance" aria-label="AI usage">
       <h3>AI usage today</h3>

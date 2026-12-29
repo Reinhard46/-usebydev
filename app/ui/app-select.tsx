@@ -1,11 +1,11 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import "./app-select.css";
 
-type Option<Value extends string> = { value: Value; label: string; prefix?: string; searchTerms?: string; description?: string; disabled?: boolean };
+type Option<Value extends string> = { value: Value; label: string; prefix?: ReactNode; searchTerms?: string; description?: string; disabled?: boolean };
 
 function optionLabel(option: Option<string>) {
   if (!option.prefix) return option.label;
@@ -16,7 +16,7 @@ function searchText(value: string) {
   return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replaceAll("_", " ");
 }
 
-export default function AppSelect<Value extends string>({ id, label, value, options, onChange, disabled, describedBy, withinWorkspace = false, searchPlaceholder, menuMaxHeight = 260, emptyMessage = "No matching options." }: {
+export default function AppSelect<Value extends string>({ id, label, value, options, onChange, disabled, describedBy, withinWorkspace = false, preferAbove = false, searchPlaceholder, menuMaxHeight = 260, emptyMessage = "No matching options." }: {
   id?: string;
   label: string;
   value: Value;
@@ -25,6 +25,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
   disabled?: boolean;
   describedBy?: string;
   withinWorkspace?: boolean;
+  preferAbove?: boolean;
   searchPlaceholder?: string;
   menuMaxHeight?: number;
   emptyMessage?: string;
@@ -84,7 +85,9 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
       const below = bottom - rect.bottom - gap;
       const above = rect.top - top - gap;
       const contentHeight = searchable ? (searchInput.current?.offsetHeight ?? 0) + (results.current?.scrollHeight ?? 0) + 16 : list.scrollHeight;
-      const flip = below < Math.min(240, contentHeight) && above > below;
+      const flip = preferAbove
+        ? above >= Math.min(menuMaxHeight, contentHeight) || above > below
+        : below < Math.min(240, contentHeight) && above > below;
       list.style.maxHeight = `${Math.max(0, Math.min(menuMaxHeight, flip ? above : below))}px`;
       if (withinWorkspace) {
         list.dataset.side = flip ? "above" : "below";
@@ -121,7 +124,7 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
     };
-  }, [open, disabled, withinWorkspace, searchable, menuMaxHeight]);
+  }, [open, disabled, withinWorkspace, preferAbove, searchable, menuMaxHeight]);
 
   useLayoutEffect(() => {
     const list = searchable ? results.current : menu.current;

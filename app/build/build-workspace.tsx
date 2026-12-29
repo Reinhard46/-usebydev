@@ -39,7 +39,9 @@ import { useProjectChatPreferences } from "../settings/chat-preferences";
 import ControlTooltips from "./control-tooltips";
 import ProfileMenu from "./profile-menu";
 import { Library, Starters, shelves, type Shelf } from "./library";
-import { IntentControl, type Intent } from "./intent";
+import { readMode } from "./chat-state";
+import { IntentPicker, type Intent } from "./intent";
+import { BuildUsage } from "./build-usage";
 import ProjectBackupControls from "./project-backup-controls";
 import { activeKnowledgeNotes } from "./knowledge";
 import { useProjectStorage } from "./project-scope";
@@ -65,7 +67,7 @@ const panelActions = [
 ] as const;
 type Panel = typeof panelActions[number]["id"];
 const helpGuides = [
-  { title: "Getting started", text: "Send a message to plan your idea in chat. To create a draft directly, choose a platform first. Find closed drafts in Messages under Draft history." },
+  { title: "Getting started", text: "When signed in, choose Build beside the arrow to start a project, Plan to review the steps, or Ask for advice. Find closed drafts in Messages under Draft history." },
   { title: "Preview your project", text: "Open a web project. Switch between Desktop and Mobile or expand the preview from its toolbar." },
   { title: "Publish a website", text: "Open a web project and select Publish. Choose Publish preview to create a website link you can copy and share." },
 ];
@@ -78,6 +80,7 @@ const settingsIcons = {
 const settingsPages = (Object.keys(settingsPageLabels) as SettingsPage[]).map((id) => ({ id, label: settingsPageLabels[id], icon: settingsIcons[id] }));
 type DraftContext = { index: number; kind: "follow" } | { index: number; kind: "restore"; previous: string };
 type SavedDraft = {
+  intent?: Intent;
   turns: ChatTurn[];
   prompt?: string;
   images?: BriefImage[];
@@ -221,7 +224,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     try {
       const saved = unsavedBriefKey && localStorage.getItem(unsavedBriefKey);
       if (saved) setPrompt((current) => current || saved.slice(0, 4000));
@@ -232,6 +235,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       const saved = demoChatKey && sessionStorage.getItem(demoChatKey);
       if (saved) {
         const chat: BuildChat = JSON.parse(saved);
+        chooseMode(readMode(chat.intent));
         if (Array.isArray(chat.closedDrafts)) {
           setClosedDrafts(chat.closedDrafts.filter((item) => Array.isArray(item?.turns) &&
             (item.turns.length || (typeof item.prompt === "string" && item.prompt.trim()))));
@@ -271,7 +275,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     try {
       // Keep reference photos in memory, out of the tab's limited text storage.
       const chat: BuildChat = {
-        turns: chatTurns, open: chatOpen,
+        turns: chatTurns, open: chatOpen, intent: chosenMode,
         closedDrafts: closedDrafts.map(({ images, ...draft }) => draft),
       };
       if (chatTurns.length || hasInput) {
@@ -284,7 +288,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     } catch {
       // Keep the conversation available for the current page.
     }
-  }, [briefRestored, chatTurns, closedDrafts, chatOpen, hasInput, selectedTargets, planMode, feedback, draftContext]);
+  }, [briefRestored, chatTurns, closedDrafts, chatOpen, hasInput, selectedTargets, planMode, feedback, draftContext, chosenMode]);
 
   useLayoutEffect(() => {
     const field = composer.current;
@@ -598,12 +602,17 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     return () => window.clearTimeout(timer);
   }, [replyStage, replying, chatOpen, inSettings, latestTurn]);
 
-  const defaultChat = chatOpen || Boolean(draftContext) || selectedTargets.length === 0;
-  const effectiveIntent = chosenMode ?? (defaultChat ? "plan" : "build");
-  const sendToChat = userId ? effectiveIntent !== "build" : defaultChat;
+  // A new signed-in brief builds immediately, even without an explicit platform.
+  // Older conversations without a saved mode still open for review.
+  const inConversation = chatOpen || Boolean(draftContext);
+  const effectiveIntent = chosenMode ?? (inConversation ? "plan" : "build");
+  const sendToChat = userId ? effectiveIntent !== "build" : inConversation || selectedTargets.length === 0;
   const activeDraft = chatOpen || hasInput;
-  const submitLabel = sendToChat ? "Send message" : "Create draft";
+  const submitLabel = userId
+    ? { ask: "Ask a question", plan: "Create a plan", build: "Build project" }[effectiveIntent]
+    : sendToChat ? "Send message" : "Create draft";
   const canSubmit = Boolean(prompt.trim()) && !composerBusy;
+  const planLabel = userId ? "Plan detail" : "Plan mode";
   const activePlan = planOptions.find(({ id }) => id === planMode);
   const allProjects = loadedProjects ?? [];
   const projects = allProjects.filter(p=>!p.trashed);
@@ -632,10 +641,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   // Closing always starts fresh. Only a selection in Messages loads a saved draft.
   function switchDraft(index?: number) {
-    chooseMode(undefined);
     const next = index === undefined ? undefined : closedDrafts[index];
+    chooseMode(readMode(next?.intent));
     const current: SavedDraft | undefined = chatTurns.length || hasInput ? {
-      turns: chatTurns, feedback, platforms: selectedTargets, mode: planMode,
+      turns: chatTurns, feedback, platforms: selectedTargets, mode: planMode, intent: effectiveIntent,
       context: draftContext, prompt, images: briefImages, chatOpen,
     } : undefined;
     setClosedDrafts((drafts) => {
@@ -657,8 +666,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   function toggleDraft() {
-    chooseMode(undefined);
     if (activeDraft) return switchDraft();
+    chooseMode(userId ? "ask" : undefined);
     smart.close();
     setChatOpen(true);
     composer.current?.focus({ preventScroll: true });
@@ -711,7 +720,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     if (userId) {
       const base = draftContext ? chatTurns[draftContext.index] : chatTurns.findLast(isPlanTurn);
       if (!sendToChat) return createProject(question);
-      void askBuilder(question, chosenMode === "ask" ? "ask" : chosenMode==="plan" ? "plan" : "chat",
+      void askBuilder(question, effectiveIntent === "ask" ? "ask" : "plan",
         base && isPlanTurn(base) && draftContext?.kind !== "restore" ? base : undefined);
       return;
     }
@@ -798,7 +807,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 headerPanelTrigger.current = event.currentTarget;
                 setPanel(panel === id ? null : id);
               }}><Icon size={19} aria-hidden="true" /></button>)}
-            <ProfileMenu profile={profile} onOpen={() => setPanel(null)} onProfileSettings={openSettings} onSecurity={() => openSettingsPage("security")} />
+            <ProfileMenu profile={profile}
+              usage={!inSettings && userId ? <BuildUsage profile busy={builder.pending} /> : undefined}
+              onOpen={() => setPanel(null)} onProfileSettings={openSettings} onSecurity={() => openSettingsPage("security")} />
           </div>
           {panel && <div ref={headerPanel} className="popover" tabIndex={-1} role="region" aria-label={panelActions.find(({ id }) => id === panel)?.label}>
             <div className="popover-heading"><strong>{panelActions.find(({ id }) => id === panel)?.label}</strong><button type="button" className="icon-button" aria-label="Close panel" onClick={() => {
@@ -824,6 +835,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 </Link></li>
               )}</ul>
             </> : <p>No project messages yet.</p>)}
+            {panel === "messages" && !inSettings && userId && !activeDraft &&
+              <button type="button" className="secondary" disabled={composerBusy}
+                onClick={() => { setPanel(null); toggleDraft(); }}><Bot size={16} />AI Chat</button>}
             {panel === "messages" && !inSettings && closedDrafts.length > 0 && (
               <button type="button" className="secondary" aria-haspopup="dialog" disabled={dictating || addingImages}
                 onClick={() => {
@@ -885,7 +899,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 </button>
               ))}
             </div>
-            <form className="composer build-composer rounded-2xl"
+            <form className="composer build-composer rounded-2xl" data-ai={userId ? true : undefined}
               onKeyDown={(event) => {
                 if (event.key !== "Escape" || event.defaultPrevented || !smart.panel) return;
                 event.preventDefault();
@@ -895,10 +909,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 event.preventDefault();
                 if (canSubmit) submitBrief(prompt);
               }}>
-              {userId && <IntentControl value={effectiveIntent} busy={composerBusy} onChange={mode=>{
-            chooseMode(mode);builder.setNote("");composer.current?.focus({preventScroll:true});
-          }} />}
-          {smart.panel && <div className="smart-edge" aria-hidden="true" />}
+              {smart.panel && <div className="smart-edge" aria-hidden="true" />}
               {(chatOpen || reviewing) && <div className="smart-space">
                 {chatOpen && <DemoChat activity={builder.pending ? builder.activity : undefined}
                   turns={chatTurns}
@@ -938,17 +949,14 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 <button type="button" className="remove-target" aria-label="Cancel message action" onClick={cancelContext}><X size={14} /></button>
               </div>}
               <label className="sr-only" htmlFor="brief">Project description</label>
-              <div role="status" aria-live="polite" style={{ minHeight: "2.8em", lineHeight: 1.4, fontSize: ".75rem", color: "var(--muted)" }}>
-                {builder.pending && builder.activity ? (chatOpen ? null : <ChatWork activity={builder.activity} />)
-            : navigating ? "Opening your project…" : builder.note || (userId
-              ? effectiveIntent==="ask" ? "Ask a question without changing files." : effectiveIntent==="plan" ? "Review a plan before building." : "Build opens your project and starts the preview."
-              : "Sign in for AI builds.")}
-              </div>
               <textarea ref={composer} id="brief" value={!editingNext && chatOpen && builder.pending && builder.activity && visibleBrief.trim() === builder.activity.prompt ? "" : visibleBrief} readOnly={dictating || Boolean(spokenPreview)}
                 onChange={(event) => {if(builder.pending)setEditingNext(true);setPrompt(event.target.value);}} maxLength={4000}
                 aria-describedby={smart.panel === "hint" ? "brief-hint" : undefined}
                 placeholder={smart.panel === "hint" ? "Start with a rough idea, like “a booking website for my barbershop”…"
-                  : draftContext?.kind === "follow" ? "Ask a follow-up question…" : "Describe the app you want to build…"}
+                  : draftContext?.kind === "follow" ? "Ask a follow-up question…"
+                  : !userId ? "Describe the app you want to build…"
+                  : effectiveIntent === "ask" ? "What would you like to ask?"
+                  : effectiveIntent === "plan" ? "What should we plan?" : "Describe what you want to build…"}
                 onKeyDown={(event) => {
                   if (!preferences.enterToSend || event.key !== "Enter" || event.shiftKey || event.ctrlKey ||
                     event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
@@ -965,6 +973,15 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 </li>)}
               </ul>}
               {smart.panel === "hint" && <SmartHint onClose={dismissSmart} />}
+              <div className="brief-feedback">
+                <div role="status" aria-live="polite">
+                  {builder.pending && builder.activity ? (chatOpen ? null : <ChatWork activity={builder.activity} />)
+                    : navigating ? "Opening your project…" : builder.note || (!userId && "Sign in for AI builds.")}
+                </div>
+                {userId && activeDraft &&
+                  <button type="button" className="brief-close" disabled={composerBusy}
+                    onClick={toggleDraft}><X size={14} aria-hidden="true" />Close draft</button>}
+              </div>
               <div ref={composerFooter} className="composer-footer" role="group" aria-label="Builder tools" onKeyDown={(event) => {
                 if (event.key !== "Escape" || !(event.target instanceof Element)) return;
                 const menu = event.target.closest<HTMLDetailsElement>("details[open]");
@@ -1030,13 +1047,13 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                     </fieldset>
                   </details>
                   <details name="builder-tools" className="composer-menu plan-menu">
-                    <summary className={`icon-button plan-toggle ${activePlan ? "plan-active" : ""}`} aria-label={activePlan ? `Plan mode: ${activePlan.label} on` : "Plan mode"} title="Plan before building">
+                    <summary className={`icon-button plan-toggle ${activePlan ? "plan-active" : ""}`} aria-label={activePlan ? `${planLabel}: ${activePlan.label} on` : planLabel} title={planLabel}>
                       {activePlan && <strong aria-hidden="true">{activePlan.badge}</strong>}
                       <ListChecks size={19} aria-hidden="true" />
                       {activePlan && <span aria-hidden="true">ON</span>}
                     </summary>
                     <div className="composer-menu-panel plan-panel" role="group" aria-labelledby="plan-mode-heading">
-                      <h2 id="plan-mode-heading">Plan mode</h2>
+                      <h2 id="plan-mode-heading">{planLabel}</h2>
                       {planOptions.map(({ id, label, description, icon: Icon }) => (
                         <button key={id} type="button" className="composer-menu-option" aria-pressed={planMode === id} onClick={() => changePlanOptions(selectedTargets, id)}>
                           <Icon size={18} aria-hidden="true" />
@@ -1048,7 +1065,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                         <button type="button" className="composer-menu-option" onClick={(event) => {
                           event.currentTarget.closest("details")?.querySelector("summary")?.focus();
                           changePlanOptions(selectedTargets, null);
-                        }}><X size={18} aria-hidden="true" />Turn off plan mode</button>
+                        }}><X size={18} aria-hidden="true" />{userId ? "Reset plan detail" : "Turn off plan mode"}</button>
                       </div>}
                     </div>
                   </details>
@@ -1065,19 +1082,23 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                     disabled={dictating || Boolean(spokenPreview)} aria-label="Undo Smart edit" title="Undo Smart edit">
                     <Undo2 size={15} aria-hidden="true" /><span>Undo</span>
                   </button>}
-                  <button type="button" disabled={dictating || addingImages}
+                  {!userId && <button type="button" disabled={dictating || addingImages}
                     className={activeDraft ? "draft-toggle" : "icon-button chat-toggle"}
                     aria-label={activeDraft ? "Close draft" : "AI Chat"} aria-expanded={activeDraft}
                     aria-controls={chatOpen ? "demo-chat" : hasInput ? "brief" : undefined} onClick={toggleDraft}>
                     {activeDraft ? <><X size={16} aria-hidden="true" /><span>Close draft</span></> : <Bot size={18} aria-hidden="true" />}
-                  </button>
+                  </button>}
                   <MicrophoneControls onTranscript={appendBrief} onPreviewChange={setSpokenPreview} onDictationChange={setDictating} />
+                  {userId && <IntentPicker value={effectiveIntent} busy={composerBusy} onChange={mode => {
+                    chooseMode(mode);
+                    builder.setNote("");
+                  }} />}
                   {builder.pending
                 ? <button key="submit" type="button" className="create smart-stop-circle" aria-label="Stop generating" title="Stop generating" onClick={event => { event.preventDefault(); builder.cancel(); }}><Square size={13} fill="currentColor" /></button>
                 : smartRunning
                     ? <button key="stop" type="button" className="create smart-stop-circle" aria-label="Stop Smart review" title="Stop Smart review" onClick={dismissSmart}><Square size={13} fill="currentColor" aria-hidden="true" /></button>
                     : <button key="submit" type="submit" className="create ub-build" aria-label={submitLabel}
-                        title={dictating ? "Finish dictation first" : submitLabel} disabled={!canSubmit}>{userId && <span>{effectiveIntent==="build"?"Build":effectiveIntent==="plan"?"Plan":"Ask"}</span>}<ArrowUp size={19} aria-hidden="true" /></button>}
+                        title={dictating ? "Finish dictation first" : submitLabel} disabled={!canSubmit}><ArrowUp size={19} aria-hidden="true" /></button>}
                 </div>
               </div>
               {showDrafts && <DraftHistory drafts={closedDrafts} onPick={switchDraft} onClose={() => setShowDrafts(false)} />}

@@ -46,3 +46,12 @@ html[data-theme="light"] .profile-menu-sign-out {
     color: var(--sign-out-hover-color);
   }
 }
+
+.profile-menu .profile-usage span {
+  margin-inline-start: auto;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.profile-menu .profile-usage[data-low=true] span { color: #f3bb6c; }
+html[data-theme="light"] .profile-menu .profile-usage[data-low=true] span { color: #995511; }
