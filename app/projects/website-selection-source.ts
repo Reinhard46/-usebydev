@@ -1,3 +1,4 @@
+import { isClip, mediaStyle, validateMediaChange } from "./website-media-data";
 import { defaultTreeAdapter, html, parse, parseFragment, serialize, serializeOuter } from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import type { WebsiteFile } from "./website-code-data";
@@ -67,6 +68,30 @@ function locateSelection(files: WebsiteFile[], path: string) {
 
 function acceptsBlock(element: Element) {
   return canAddInside(element.tagName, element.attrs.find(({ name }) => name === "class")?.value);
+}
+
+export function pageMedia(files: WebsiteFile[]) {
+  const { body } = readWebsiteDocument(files);
+  const items: { path: string; tag: string; src: string; mobileSrc?: string; alt: string; name: string }[] = [];
+  function visit(parent: Parent, prefix: string) {
+    childElements(parent).forEach((element, i) => {
+      const path = prefix + i;
+      const tag = element.tagName;
+      if (tag !== "img" && tag !== "svg" && tag !== "video") return visit(element, path + ".");
+      const alt = attribute(element, "alt") || attribute(element, "aria-label") || "";
+      const src = attribute(element, "src") ?? "";
+      const local = files.find(f => "asset" in f && f.path === src.replace(/^\.?\//,""));
+      const source = "tagName" in parent && parent.tagName === "picture"
+        ? childElements(parent).find(child => child.tagName === "source" && attribute(child, "media") === "(max-width: 640px)") : undefined;
+      const mobileSrc = source && attribute(source, "srcset");
+      items.push({path, tag, alt, mobileSrc,
+        name: local?.path ?? (alt || ({svg:"Illustration",img:"Image",video:"Video"}[tag]) + " " + (items.length + 1)),
+        src: tag === "svg" ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(serializeOuter(element).replace(/^<svg(?=[ >])(?![^>]* xmlns=)/,'<svg xmlns="http://www.w3.org/2000/svg"'))
+          : local && "asset" in local ? local.asset : src });
+    });
+  }
+  visit(body, "");
+  return items;
 }
 
 export function copySelectionMarkup(files: WebsiteFile[], path: string) {
@@ -392,21 +417,45 @@ export function applyPreviewColorChanges(files: WebsiteFile[], changes: PreviewC
 
 export function applySelectionChange(files: WebsiteFile[], path: string | undefined, change: SelectionChange) {
   if (!path && change.kind === "add") return addAtPageEnd(files, change);
+  if (path === "" && change.kind === "image") {
+    const { entry, document, body } = readWebsiteDocument(files);
+    const index = childElements(body).length;
+    defaultTreeAdapter.appendChild(body, makeElement("img", {}));
+    files = files.map(file => file === entry ? {path:entry.path, text:serialize(document)} : file);
+    path = String(index);
+  }
   if (!path) throw new Error("Choose a website element first.");
   const { entry, document, element, parent } = locateSelection(files, path);
   const removedBookingStatus = change.kind === "remove" && hasClass(element, "preview-site-selection") && Boolean(findAncestor(element, isBookingSite));
 
   switch (change.kind) {
     case "image": {
-      if (!["img","svg"].includes(element.tagName) || !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(change.src) || change.src.length>164000)
-        throw new Error("Choose an image that fits in this project.");
-      const image = makeElement("img", {src:change.src, alt:change.alt.trim().slice(0,180)});
-      for(const attr of element.attrs) if (["class","id","width","height","style"].includes(attr.name))
-        image.attrs.push({...attr});
-      const originalStyle=attribute(element,"style") ?? "";
-      setAttribute(image,"style", "max-width:100%;height:auto;object-fit:cover;" + originalStyle);
-      defaultTreeAdapter.insertBefore(parent,image,element);
-      defaultTreeAdapter.detachNode(element);
+      if (!["img", "svg", "video"].includes(element.tagName)) throw new Error("Choose a photo, illustration or video.");
+      validateMediaChange(change);
+      const clip = isClip(change.src);
+      const label = change.alt.trim().slice(0, 180);
+      const media = clip
+        ? makeElement("video", { src: change.src, "aria-label": label, controls: "", playsinline: "", preload: "metadata" })
+        : makeElement("img", { src: change.src, alt: label });
+      for (const attr of element.attrs) if (["class","id","width","height","loading","decoding"].includes(attr.name))
+        media.attrs.push({ ...attr });
+      setAttribute(media, "style", mediaStyle(attribute(element,"style") ?? "", change.fit));
+      const inPicture = "tagName" in parent && parent.tagName === "picture";
+      const anchor = inPicture ? parent : element;
+      const container = anchor.parentNode;
+      if (!container) throw new Error("Select this image again.");
+      let replacement = media;
+      if (change.mobileSrc || (inPicture && !clip)) {
+        replacement = makeElement("picture", {});
+        if (inPicture) replacement.attrs = parent.attrs.map(attr => ({...attr}));
+        else setAttribute(replacement, "style", "display:contents");
+        setAttribute(replacement, "data-ub-media", "");
+        if (change.mobileSrc) defaultTreeAdapter.appendChild(replacement,
+          makeElement("source", { media: "(max-width: 640px)", srcset: change.mobileSrc }));
+        defaultTreeAdapter.appendChild(replacement, media);
+      }
+      defaultTreeAdapter.insertBefore(container, replacement, anchor);
+      defaultTreeAdapter.detachNode(anchor);
       break;
     }
     case "add-section":

@@ -123,7 +123,7 @@ export default function PreviewSelectionBar({ active, selected, hovered, templat
       <div className="project-selection-context">
       {selected ? <>
         <div className="project-selection-tools" role="group" aria-label="Edit selected element">
-          {["img","svg"].includes(selected.tag) && <button type="button" className="secondary ub-photo-action" disabled={panelBlocked} onClick={onImage}>Edit image</button>}
+          {["img","svg","video"].includes(selected.tag) && <button type="button" className="secondary ub-photo-action" disabled={panelBlocked} onClick={onImage}>Edit image</button>}
               <span className="project-selection-kind" title={selected.label}>{selectionElementName(selected.tag)}</span>
           <button type="button" className="icon-button" aria-label="Select parent element" disabled={!selected.hasParent || panelBlocked}
             onClick={onSelectParent}><ArrowUp size={15} aria-hidden="true" /></button>

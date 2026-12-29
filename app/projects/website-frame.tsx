@@ -18,6 +18,9 @@ type Props = {
   preventOverscroll?: boolean;
   selecting?: boolean;
   canUndoSelection?: boolean;
+  canRedoSelection?: boolean;
+  mediaPreview?: import("./website-media-data").MediaChange;
+  onMediaDrop?: (item: PreviewSelection, file?: File) => void;
   selectedPath?: string;
   restoreScroll?: number;
   onSelection?: (kind: SelectionEvent, selection?: PreviewSelection) => void;
@@ -34,7 +37,7 @@ type Props = {
 
 type FrameDocument = { id: number; files: WebsiteFile[]; revision: number; document: string };
 
-export default function WebsiteFrame({ files, refreshRevision = 0, section, sectionRevision, mobile, preventOverscroll, selecting, canUndoSelection, selectedPath, restoreScroll, onSelection, onNavigate, onVerification, onPreviewReady, onPreviewError, onReport, editPath, editCaret, textCommand, onTextEditor }: Props) {
+export default function WebsiteFrame({ files, refreshRevision = 0, section, sectionRevision, mobile, preventOverscroll, selecting, canUndoSelection, canRedoSelection, mediaPreview, onMediaDrop, selectedPath, restoreScroll, onSelection, onNavigate, onVerification, onPreviewReady, onPreviewError, onReport, editPath, editCaret, textCommand, onTextEditor }: Props) {
   const [result, setResult] = useState<FrameDocument>();
   const [visible, setVisible] = useState<FrameDocument>();
   const [error, setError] = useState(false);
@@ -81,8 +84,14 @@ export default function WebsiteFrame({ files, refreshRevision = 0, section, sect
       if (id !== undefined) onNavigate?.(id);
       return;
     }
-    if (!selecting) return;
     const { kind, value } = event.data;
+    if (event.data.type === "usebydev-media-drop" && !editPath) {
+      const item = readPreviewSelection(value);
+      if (item && ["img", "svg", "video"].includes(item.tag))
+        onMediaDrop?.(item, event.data.file instanceof File ? event.data.file : undefined);
+      return;
+    }
+    if (!selecting) return;
     if (event.data?.type === "usebydev-text-editor" && editPath && value && typeof value === "object") {
       if (value.kind === "ready") onTextEditor?.({ kind: "ready" });
       if (value.kind === "cancel") onTextEditor?.({ kind: "cancel" });
@@ -99,8 +108,8 @@ export default function WebsiteFrame({ files, refreshRevision = 0, section, sect
       return;
     }
     if (event.data?.type !== "usebydev-selection") return;
-    if (kind === "exit" || kind === "undo") onSelection?.(kind);
-    if (kind === "hover" || kind === "pick" || kind === "edit") {
+    if (kind === "exit" || kind === "undo" || kind === "redo") onSelection?.(kind);
+    if (kind === "hover" || kind === "pick" || kind === "edit" || kind === "replace" || kind === "crop") {
       const selection = readPreviewSelection(value);
       if (selection || (kind === "hover" && value === null)) onSelection?.(kind, selection);
     }
@@ -195,13 +204,20 @@ export default function WebsiteFrame({ files, refreshRevision = 0, section, sect
 
   useLayoutEffect(() => {
     if (currentId === undefined || !selectable) return;
-    frames.current.get(currentId)?.contentWindow?.postMessage({ type: "usebydev-select-mode", enabled: selecting, canUndo: canUndoSelection }, "*");
-  }, [currentId, selectable, selecting, canUndoSelection]);
+    frames.current.get(currentId)?.contentWindow?.postMessage({ type: "usebydev-select-mode", enabled: selecting, canUndo: canUndoSelection, canRedo: canRedoSelection, drop: !!onMediaDrop }, "*");
+  }, [currentId, selectable, selecting, canUndoSelection, canRedoSelection, !!onMediaDrop]);
 
   useLayoutEffect(() => {
     if (currentId === undefined || !selecting) return;
     frames.current.get(currentId)?.contentWindow?.postMessage({ type: "usebydev-mark-selection", path: selectedPath }, "*");
   }, [currentId, selectedPath, selecting]);
+
+  useLayoutEffect(() => {
+    if (currentId === undefined || !selectable) return;
+    frames.current.get(currentId)?.contentWindow?.postMessage({
+      type: "usebydev-media-preview", path: selectedPath, change: selecting ? mediaPreview : undefined,
+    }, "*");
+  }, [currentId, selectable, selectedPath, selecting, mediaPreview]);
 
   useLayoutEffect(() => {
     if (currentId === undefined || !selecting) return;

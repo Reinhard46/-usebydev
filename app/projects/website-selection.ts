@@ -24,7 +24,7 @@ export type PreviewCaret = { run: number; offset: number };
 export const originalStyleAttribute = "data-usebydev-original-style";
 export type PreviewStyle = { family: string; size: string; colours: string[]; hasOverrides: boolean };
 export type PreviewSelection = { path: string; label: string; scroll: number; tag: string; editable: boolean; hasParent: boolean; allowsInside: boolean; booking?: BookingArea; jump?: string; href?: string; caret?: PreviewCaret; style?: PreviewStyle };
-export type SelectionEvent = "hover" | "pick" | "edit" | "exit" | "undo";
+export type SelectionEvent = "hover" | "pick" | "edit" | "exit" | "undo" | "redo" | "replace" | "crop";
 export type SelectionTarget = { item: PreviewSelection; edit: boolean };
 export type TextControl =
   | { kind: "format"; command: "bold" | "italic" | "underline" }
@@ -61,7 +61,7 @@ export type ElementStyleChange = {
 };
 
 export type SelectionChange =
-  | { kind: "image"; src: string; alt: string }
+  | import("./website-media-data").MediaChange
   | { kind: "remove" | "duplicate" }
   | { kind: "rich-text"; markup: string; href?: string }
   | { kind: "add"; text: string; tag: "p" | "h3" | "blockquote"; inside?: boolean }

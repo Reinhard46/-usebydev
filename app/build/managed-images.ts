@@ -8,9 +8,8 @@ export function protectPhotos(source:{html:string;css:string}) {
   // The server regenerates the built-in actions on every accepted edit.
   // Keep the runtime out of image masking, provider context and edit size limits.
   const markup = source.html.replace(/<script data-usebydev-actions(?:="")?>[\s\S]*?<\/script>/, "");
-  const masked=markup.replace(/<img\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi,tag=>{
-     // The visual editor and HTML serializers can order the attributes differently.
-     if (!/\ssrc="data:image\/jpeg;base64,[A-Za-z0-9+/=]+"/i.test(tag)) return tag;
+  const masked=markup.replace(/<picture\b(?=[^>]*\bdata-ub-media\b)[^>]*>[\s\S]*?<\/picture>|<video\b(?:[^<>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/video>|<img\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi,tag=>{
+    if (!/\s(?:src|srcset)="data:(?:image\/(?:jpeg|png|webp)|video\/(?:mp4|webm));base64,[A-Za-z0-9+/=]+"/i.test(tag)) return tag;
     const placeholder='<span class="ub-preserve-photo-'+photos.size+'"></span>';
     photos.set(placeholder,tag);
     return placeholder;
@@ -32,7 +31,7 @@ export function protectPhotos(source:{html:string;css:string}) {
      return stripped.slice(0, -1) + " " + marker + ">";
    });
    if (html.length > 32000 || source.css.length > 18000) return;
-   if(/data:image\//i.test(html+source.css) || source.html.includes("ub-preserve-photo-")) return;
+   if(/data:(?:image|video)\//i.test(html+source.css) || source.html.includes("ub-preserve-photo-")) return;
   return {previous:{html,css:source.css},restore(files:WebsiteFile[]){
     if (!photos.size && !styles.size && !files.some(file => "text" in file && file.text.includes("data-ub-local"))) return files;
     const [page,...other]=files;

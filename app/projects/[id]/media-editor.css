@@ -1,0 +1,114 @@
+/* Keep the chat, composer and their scroll state mounted while editing. */
+#project-conversation-pane[data-media=true] > :not(.project-workspace-toolbar,.media-panel) { display:none!important }
+.media-panel {
+  --media-blue:#2867e7;
+  --media-tint:color-mix(in srgb, var(--media-blue) 13%, transparent);
+  display:flex; flex:1; min-height:0; min-width:0; flex-direction:column;
+  background:var(--rail); color:var(--text); font-size:14px; line-height:1.5;
+}
+.media-panel button {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  padding:6px 10px; min-height:36px; border-radius:8px; border:1px solid var(--line);
+  font-size:13px; color:inherit; font-weight:550; background:transparent; white-space:nowrap;
+}
+.media-panel button:enabled:hover {background-color:var(--selected)}
+.media-panel button:disabled {opacity:.52; cursor:default}
+.media-panel :is(button,input):focus-visible {outline:2px solid #548dfb;outline-offset:2px}
+.media-header,.media-file,.media-row,.media-zoom,.media-actions,.media-search,.media-options,.media-row label,.media-history {
+  display:flex; align-items:center; gap:8px;
+}
+.media-header {padding:14px 20px; border-bottom:1px solid var(--line)}
+.media-header h2 {font-size:17px; margin:0; flex:1; outline:none; font-weight:650}
+.media-header button {width:36px; padding:0; border:0; color:var(--muted)}
+.media-body {display:flex; flex-direction:column; gap:13px; overflow:auto; overscroll-behavior:contain; padding:16px 20px; flex:1; scrollbar-gutter:stable}
+.media-body > * {flex-shrink:0}
+.media-body h3 {font-size:14px; font-weight:600; margin:3px 0 -10px}
+.media-panel small,.media-panel p,.media-file span,.media-status {color:var(--muted); font-size:13px}
+.media-panel p {margin:auto; text-align:center}
+.media-panel .media-drop {padding:23px 10px; border:1px dashed color-mix(in srgb, var(--text) 36%, transparent); border-radius:13px; font-size:14px; flex-direction:column; white-space:normal; font-weight:400; background:color-mix(in srgb, var(--text) 2%, transparent)}
+.media-panel .media-drop svg {color:var(--muted)}
+.media-panel .media-drop strong {background:var(--media-blue); color:white; border-radius:8px; padding:8px 18px; font-weight:600}
+.media-panel .media-drop:is([data-drag=true],:enabled:hover) {border-color:#528dff; background:var(--media-tint)}
+.media-search,.media-label input {width:100%; min-height:40px; background:var(--surface); border-radius:9px; padding:8px 12px; border:1px solid var(--line); color:inherit; font:inherit}
+.media-search svg {color:var(--muted)}
+.media-search:focus-within {border-color:#528dff}
+.media-panel .media-search input {min-width:0; flex:1; color:inherit; font:inherit; padding:0; background:none; border:none; outline:none}
+.media-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px}
+.media-grid > div {position:relative}
+.media-grid button:first-child {width:100%; display:flex; flex-direction:column; padding:0; border-radius:11px; overflow:hidden; background:var(--surface); align-items:stretch; text-align:start; gap:0}
+.media-grid :is(img,video) {width:100%; aspect-ratio:1.7; object-fit:cover; background:var(--bg)}
+.media-grid span,.media-file strong,.media-target span {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.media-grid span {padding:10px 12px}
+.media-grid button:is([aria-pressed=true],:enabled:hover) {border-color:#528dff; box-shadow:0 0 0 1px #528dff}
+.media-grid .media-check,.media-grid .media-delete {position:absolute; top:7px; color:white; right:7px; padding:3px; background:var(--media-blue); border-radius:50%}
+.media-grid .media-delete {left:7px; right:auto; border:none; width:30px; min-height:30px; background:#15191dce}
+.media-grid .media-delete:enabled:hover {background:#922c40}
+.media-panel .media-target {justify-content:flex-start; white-space:normal; gap:12px; padding:8px}
+.media-target :is(img,video) {width:56px; height:42px; object-fit:cover; border-radius:6px}
+.media-target svg:last-child {margin-left:auto}
+.media-row,.media-file {justify-content:space-between; flex-wrap:wrap}
+.media-file {padding-bottom:14px; border-bottom:1px solid var(--line); gap:12px}
+.media-file > :is(img,video) {width:68px; height:52px; object-fit:cover; border-radius:8px; background:var(--bg)}
+.media-file > div:not(.media-options) {flex:1; min-width:135px}
+.media-file strong {display:block; max-width:100%}
+.media-file span {display:flex; align-items:center; gap:5px; margin-top:3px}
+.media-file span svg {color:var(--project-ready,#53bd94)}
+.media-file .media-options {flex:1}
+.media-file .media-options button {flex:1}
+.media-row label {font-size:13px; gap:6px}
+.media-panel input {accent-color:var(--media-blue)}
+.media-canvas {height:clamp(145px,24dvh,290px); background:var(--bg); border-radius:12px; overflow:hidden; display:grid; place-items:center; border:1px solid var(--line); padding:12px}
+.media-canvas video {width:100%; height:100%; min-height:0}
+.media-panel button.media-focus {position:relative; width:fit-content; height:fit-content; max-height:100%; max-width:100%; display:block; padding:0; border:none; overflow:hidden; cursor:crosshair; touch-action:none; min-height:0}
+.media-focus img {display:block; max-inline-size:100%; max-height:calc(clamp(145px,24dvh,290px) - 26px); border-radius:6px; user-select:none}
+.media-guide {position:absolute; display:grid; place-items:center; pointer-events:none; border:1px solid #ffffffd0; box-shadow:0 0 0 100vmax #070a0e85;
+  background-image:linear-gradient(to right,transparent calc(100% - 1px),#ffffff80 0),linear-gradient(to bottom,transparent calc(100% - 1px),#ffffff80 0);
+  background-size:33.33333% 33.33333%}
+.media-guide::before,.media-guide::after {content:""; position:absolute; inset:0; border:3px solid white; clip-path:polygon(0 0,13px 0,13px 13px,0 13px,0 calc(100% - 13px),13px calc(100% - 13px),13px 100%,0 100%)}
+.media-guide::after {transform:rotate(180deg)}
+.media-focus i {width:17px; height:17px; border-radius:50%; border:3px solid white; box-shadow:0 1px 5px #14141477}
+.media-options {gap:2px; padding:3px; background:var(--bg); border:1px solid var(--line); border-radius:9px}
+.media-options button {border:0; min-height:31px; padding:5px 10px; color:var(--muted); border-radius:6px}
+.media-options button[aria-pressed=true],.media-actions button.media-save {color:white; background:var(--media-blue); border-color:transparent}
+.media-actions button.media-save:enabled:hover,.media-options button[aria-pressed=true]:hover {background:#215dd9}
+.media-zoom input {flex:1; min-width:0; margin-inline:10px}
+.media-zoom span {width:42px; font-variant-numeric:tabular-nums; text-align:end}
+.media-label {display:grid; gap:7px}
+.media-status {min-height:34px; padding:7px 20px; overflow-wrap:anywhere}
+.media-actions {justify-content:flex-end; flex-wrap:wrap; padding:13px 20px; border-top:1px solid var(--line)}
+.media-actions span {margin-right:auto; font-size:13px}
+.media-actions button {min-height:39px; padding:7px 16px}
+.media-panel .media-view {display:none}
+.media-unsaved {color:var(--muted); font-size:13px;white-space:nowrap}
+.media-unsaved::before {content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; background:#eab546}
+.media-history {gap:1px}
+.project-workspace-views button[aria-pressed=true]:disabled {opacity:1}
+@container (max-width:740px) {
+  .project-workspace-toolbar .editor-shortcuts .editor-tool-label {display:none}
+  .project-workspace-toolbar .editor-shortcuts .project-tool-button {width:31px; padding-inline:2px}
+  .project-workspace-toolbar .editor-shortcuts {gap:3px}
+}
+@container (max-width:535px) {
+  .project-workspace-toolbar .editor-shortcuts,.project-workspace-toolbar .editor-utilities .editor-settings {display:none}
+  .project-workspace-toolbar .editor-utilities .project-tools-toggle {display:inline-grid}
+}
+@container (max-width:470px) {
+  .media-file .media-options {flex-basis:100%}
+  .media-options button {min-height:34px}
+}
+@container (max-width:430px) {
+  .media-header,.media-actions,.media-body,.media-status {padding-inline:13px}
+  .media-grid {gap:9px}
+  .media-options button {padding-inline:7px}
+}
+@media (max-width:760px) {
+  .media-panel .media-view {display:inline-flex}
+  .project-editor .project-workspace-views {gap:11px}
+  .media-unsaved {display:flex; align-items:center; font-size:11px}
+}
+@media (max-width:460px) {
+  .project-workspace-views button svg {display:none}
+  .project-editor .project-workspace-views {gap:9px}
+  .project-editor .project-workspace-views button {font-size:13px}
+  .project-editor .project-preview-toolbar:has(.media-history) {gap:3px; padding-inline:5px}
+}

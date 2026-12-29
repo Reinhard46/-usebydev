@@ -24,7 +24,7 @@ import type { ComponentProps, MouseEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams } from "next/navigation";
-import { Activity, ArrowLeft, ArrowUp, BrainCircuit, Check, ChevronDown, CodeXml, Ellipsis, Eye, Globe2, History, Image as ImageIcon, ListChecks, Maximize2, Menu, MessageSquare, MessageSquareCode, Mic, Settings2, Minimize2, Monitor, MousePointer2, QrCode, Rocket, RotateCw, ScrollText, Settings, Share2, SlidersHorizontal, Smartphone, Sparkles, Square, SquareDashedMousePointer, X } from "lucide-react";
+import { Activity, ArrowLeft, ArrowUp, BrainCircuit, Check, ChevronDown, CodeXml, Ellipsis, Eye, Globe2, History, Image as ImageIcon, Undo2, Redo2, ListChecks, Maximize2, Menu, MessageSquare, MessageSquareCode, Mic, Settings2, Minimize2, Monitor, MousePointer2, QrCode, Rocket, RotateCw, ScrollText, Settings, Share2, SlidersHorizontal, Smartphone, Sparkles, Square, SquareDashedMousePointer, X } from "lucide-react";
 import { useAppearance } from "../../build/appearance";
 import { referencePhotoLimit } from "../../build/brief-images";
 import type { BriefImage } from "../../build/brief-images";
@@ -68,7 +68,8 @@ import ProjectWorkspaceSettings from "./project-workspace-settings";
 import type { WorkspaceSettingsTool } from "./project-workspace-settings";
 import { protectPhotos } from "../../build/managed-images";
 import StoreSetup from "./store-setup";
-import ImageEditor from "./image-editor";
+import ImageEditor, { type MediaRequest } from "./image-editor";
+import type { MediaChange } from "../website-media-data";
 import { SaveStatus } from "../../build/save-status";
 import "./workspace-updates.css";
 import RestorePoints from "./restore-points";
@@ -84,6 +85,7 @@ import "./workspace-tools.css";
 import "./editor-improvements.css";
 import "./editor-header.css";
 import "./preview-progress.css";
+import "./media-editor.css";
 import { EditorTools, type EditorAction } from "./editor-tools";
 
 function fitComposerMenu(menu: HTMLDetailsElement) {
@@ -173,7 +175,12 @@ export default function ProjectPage() {
   const [section, setSection] = useState("");
   const [sectionRevision, setSectionRevision] = useState(0);
   const [storeOpen,setStoreOpen]=useState(false);
-  const [photoPath,setPhotoPath]=useState<string>();
+  const [media, setMedia] = useState<MediaRequest>();
+  const [mediaDirty, setMediaDirty] = useState(false);
+  const [mediaPreview, setMediaPreview] = useState<MediaChange>();
+  const [mediaAction, setMediaAction] = useState<{ kind: "replace" | "crop" }>();
+  const mediaButton = useRef<HTMLButtonElement>(null);
+  const mediaId = useRef(0);
   const [savedView,setSavedView]=useState<WebsiteFile[]>();
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState<PreviewSelection>();
@@ -197,7 +204,12 @@ export default function ProjectPage() {
   const [previewLoadFailed, setPreviewLoadFailed] = useState(false);
   const [textEditor, setTextEditor] = useState<{ base?: WebsiteFile[]; path: string; caret?: PreviewCaret; ready: boolean }>();
   const [textCommand, setTextCommand] = useState<{ command: TextControl; id: number }>();
-  const [selectionUndo, setSelectionUndo] = useState<{ before?: WebsiteFile[]; after: WebsiteFile[]; scroll: number; version?:string }>();
+  type VisualEdit = { before?: WebsiteFile[]; after: WebsiteFile[]; scroll: number; version?: string; nextVersion?: string };
+  const [edits, setEdits] = useState<{ past: VisualEdit[]; future: VisualEdit[] }>({ past: [], future: [] });
+  const selectionUndo = edits.past.at(-1);
+  function setSelectionUndo(entry?: VisualEdit) {
+    setEdits(previous => ({ past: entry ? [...previous.past.slice(-11), entry] : [], future: [] }));
+  }
   const field = useRef<HTMLTextAreaElement>(null);
   const smartTrigger = useRef<HTMLButtonElement | null>(null);
   const assistantReplyTimer = useRef<number | undefined>(undefined);
@@ -367,7 +379,7 @@ export default function ProjectPage() {
     catch { setInterrupted(undefined); }
     setReference(undefined);
     setSavedView(undefined);
-    setPhotoPath(undefined);
+    closeMedia();
     setStoreOpen(false);
     setReplaceRequest(undefined);
     setProject(openedProject && ensureProjectWorkspace(openedProject, undefined, undefined, projectStorageKey));
@@ -544,7 +556,10 @@ export default function ProjectPage() {
     }
   }
   const showFallback = !previewFiles && previewLoadFailed;
-  const canUndoSelection = selecting && Boolean(selectionUndo) && !textEditor && !codeDirty && !selectionPending;
+  const mediaBlocked = !previewFiles || busy || importingFiles || !!textEditor || codeDirty || selectionPending || templatesOpen || dictating;
+  const canRestoreEdit = !media && !mediaBlocked;
+  const canUndoSelection = canRestoreEdit && Boolean(selectionUndo);
+  const canRedoSelection = canRestoreEdit && edits.future.length > 0;
   const codeActive = codeOpen && pane === "preview";
   const sidebarOpen = tool === "projects";
   const headerTool = tool === "domains" ? "storage" : tool;
@@ -577,7 +592,7 @@ export default function ProjectPage() {
 
   const compare = editable && previousEdit?.websiteCode && project.websiteCode
     ? () => setComparisonId(previousEdit.id) : undefined;
-  const preventUndo = busy || codeDirty || !!textEditor || selectionPending || !!storageWarning;
+  const preventUndo = mediaDirty || busy || codeDirty || !!textEditor || selectionPending || !!storageWarning;
   const previewFeedback = previewFiles && preferences.showChecks &&
     <PreviewChecks state={checks} ms={lastBuild && !isPlanTurn(lastBuild) && lastBuild.undone ? undefined : lastBuild?.buildMs}
       timing={auditState} changedFiles={lastEdit?.changedFiles}
@@ -721,7 +736,7 @@ export default function ProjectPage() {
 
   async function askProject(question: string, mode: "project" | "plan" | "build" | "ask", base?: DemoTurn, confirmed = false, target?: PreviewSelection) {
     if (builder.pending || initial.running || previewReviewRequest.current || !draftOwner) return;
-    if (codeDirty || textEditor || selectionRequest.current || templatesOpen) {
+    if (mediaDirty || codeDirty || textEditor || selectionRequest.current || templatesOpen) {
       builder.setNote("Save or close the open edit before asking AI to change your project.");
       return;
     }
@@ -1055,8 +1070,30 @@ export default function ProjectPage() {
     else nativePreview.current?.querySelector(`#${anchor}`)?.scrollIntoView({ block: "start" });
   }
 
+  function closeMedia() {
+    setMedia(undefined);
+    setMediaAction(undefined);
+    setMediaDirty(false);
+    setMediaPreview(undefined);
+  }
+
+  function openMedia(request: MediaRequest) {
+    if (mediaBlocked || mediaDirty) return;
+    editEpoch.current++;
+    setExpanded(false);
+    setWideChat(false);
+    setCodeOpen(false);
+    setPane("chat");
+    setSelecting(true);
+    setSelectionNotice("");
+    if (request.target) pickElement(request.target);
+    else setSelection(undefined);
+    setMediaPreview(undefined);
+    setMedia({ ...request, id: ++mediaId.current });
+  }
+
   function clearSelection() {
-    setPhotoPath(undefined);
+    closeMedia();
     actionAfterEdit.current = undefined;
     setHovered(undefined);
     setSelection(undefined);
@@ -1085,10 +1122,21 @@ export default function ProjectPage() {
   }
 
   function handleFrameSelection(kind: SelectionEvent, item?: PreviewSelection) {
+    if (mediaDirty) {
+      if (kind === "replace" || kind === "crop") setMediaAction({kind});
+      if (kind !== "hover") setPane("chat");
+      return;
+    }
     if (kind === "exit") stopSelecting();
+    else if (kind === "redo" && canRedoSelection) undoSelectionChange(true);
     else if (kind === "undo" && canUndoSelection) undoSelectionChange();
     else if (kind === "hover") setHovered(item);
     else if (item && !selectionRequest.current && !textEditor) {
+      if (["img","svg","video"].includes(item.tag) && (kind === "crop" || kind === "replace" || media)) {
+        openMedia({ mode: kind === "crop" ? "crop" : "replace", target: item });
+        return;
+      }
+      if (media) closeMedia();
       if (kind === "edit") beginTextEdit(item);
       else pickElement(item);
     }
@@ -1249,24 +1297,28 @@ export default function ProjectPage() {
          ? protectPhotos({ html: updated[0].text, css: updated[1].text }) : undefined;
        const nextVersion = candidate ? await websiteVersion(updated) : undefined;
       const fresh = currentProject();
-      if (request.signal.aborted || !sameWebsiteFiles(fresh.websiteCode,before) ||
-          fresh.workspace.generatedVersion !== latest.workspace.generatedVersion) return false;
+      if (request.signal.aborted) return false;
+      if (!sameWebsiteFiles(fresh.websiteCode,before) || fresh.workspace.generatedVersion !== latest.workspace.generatedVersion) {
+        setSelectionNotice("The page changed. Reopen your project before editing again.");
+        return false;
+      }
       const updatedProject = { ...fresh, websiteCode: updated,
         workspace:nextVersion ? {...fresh.workspace,generatedVersion:nextVersion} : fresh.workspace,
         // One restore point per run of visual changes. Keep per-edit undo separate.
       checkpoints: before && !sameWebsiteFiles(before, selectionUndo?.after) &&
         !sameWebsiteFiles(before, fresh.checkpoints?.[0]?.websiteCode ?? undefined)
         ? [createCheckpoint(fresh,"manual"),...(fresh.checkpoints ?? [])] : fresh.checkpoints };
-      const saved = updateProject(updatedProject);
-      setSelectionUndo({ before, after: updated, scroll, version:fresh.workspace.generatedVersion });
+      const saved = change.kind === "image" ? saveVisualMedia(updatedProject) : updateProject(updatedProject);
+      if (change.kind === "image" && !saved) return false;
+      setSelectionUndo({ before, after: updated, scroll, version:fresh.workspace.generatedVersion, nextVersion:updatedProject.workspace.generatedVersion });
       if (edit?.next && !duplicate) selectAfterEdit(edit.next, updated);
       else {
-        setSelectionScroll(scroll);
+        setSelectionScroll(change.kind === "image" && path === "" ? Number.MAX_SAFE_INTEGER : scroll);
         clearSelection();
       }
       if (change.kind === "add-section") navigatePreview(change.id);
       const result = {
-        image: "Image updated. Undo is available.",
+        image: "Media saved. Undo is available.",
         remove: "Element deleted.", duplicate: "Element duplicated.", add: "Block added.",
         "add-service": "Service added.", "add-time": "Time slot added.", "add-section": "Section inserted.",
         "rich-text": "Text updated.", style: change.kind === "style" && change.reset ? "Project style restored." : "Style updated.", effect: "Effect applied.",
@@ -1292,20 +1344,34 @@ export default function ProjectPage() {
     else setTemplateDraft(undefined);
   }
 
-  function undoSelectionChange() {
-    if (!selectionUndo || codeDirty || selectionRequest.current) return;
+  function saveVisualMedia(updated: Project) {
+    if (!saveProject(updated, { codeOnly: true }).persisted) {
+      setSelectionNotice("Couldn’t save. Free browser space and retry.");
+      return false;
+    }
+    setStorageWarning("");
+    setProject(updated);
+    return true;
+  }
+
+  function undoSelectionChange(redo = false) {
+    const entry = redo ? edits.future.at(-1) : selectionUndo;
+    if (!entry || !canRestoreEdit || selectionRequest.current) return;
     const latest = currentProject();
-    if (JSON.stringify(latest.websiteCode) !== JSON.stringify(selectionUndo.after)) {
+    if (!sameWebsiteFiles(latest.websiteCode, redo ? entry.before : entry.after) ||
+        latest.workspace.generatedVersion !== (redo ? entry.version : entry.nextVersion)) {
       setSelectionUndo(undefined);
       setSelectionNotice("The website has changed since that edit.");
       return;
     }
-    const { before, scroll } = selectionUndo;
-    const saved = updateProject({ ...latest, workspace:{...latest.workspace,generatedVersion:selectionUndo.version}, websiteCode: before });
-    setSelectionScroll(scroll);
-    setSelectionUndo(undefined);
+    if (!saveVisualMedia({ ...latest, workspace:{...latest.workspace,generatedVersion:redo ? entry.nextVersion : entry.version},
+      websiteCode: redo ? entry.after : entry.before })) return;
+    setSelectionScroll(entry.scroll);
+    setEdits(previous => redo
+      ? { past: [...previous.past, entry], future: previous.future.slice(0,-1) }
+      : { past: previous.past.slice(0,-1), future: [...previous.future, entry] });
     clearSelection();
-    setSelectionNotice(saved ? "Last visual edit undone." : "Last visual edit undone for this visit.");
+    setSelectionNotice(redo ? "Visual edit redone." : "Last visual edit undone.");
   }
 
   function applyPlan(plan: DemoTurn) {
@@ -1496,6 +1562,7 @@ export default function ProjectPage() {
   }
 
   function openTool(next: ProjectTool) {
+    if (mediaDirty && (next === "source" || next === "publish" || next === "repository")) return;
     if (next==="publish" && (builder.pending || codeDirty || selectionPending || templatesOpen)) return;
     if (awaitingBuild && (next === "source" || next === "publish" || next === "storage")) return;
     if (textEditor && (next === "source" || next === "publish")) {
@@ -1599,7 +1666,7 @@ export default function ProjectPage() {
   }
 
   function restoreCheckpoint(id: string) {
-    if(builder.pending || initial.running || selectionPending || codeDirty || textEditor) return "Finish your current edit before restoring.";
+    if(mediaDirty || builder.pending || initial.running || selectionPending || codeDirty || textEditor) return "Finish your current edit before restoring.";
     if (storageWarning) return "Save your current changes before restoring a version.";
     const current = currentProject();
     const savedProject = loadProjects().projects.find(item => item.id === current.id);
@@ -1666,7 +1733,7 @@ export default function ProjectPage() {
     viewport,
     previewPath,
     fileCount: previewFiles?.length,
-    navigationWarning: codeDirty ? "Save your code changes before leaving this project." : textEditor ? "Finish editing the selected text before leaving this project." : undefined,
+    navigationWarning: mediaDirty ? "Save or cancel your media changes before leaving." : codeDirty ? "Save your code changes before leaving this project." : textEditor ? "Finish editing the selected text before leaving this project." : undefined,
     onOpen: openTool,
     onTeam: () => openAccess(accessAnchor, "team"),
     onPreview: () => switchPanel(() => {
@@ -1695,13 +1762,13 @@ export default function ProjectPage() {
           data-tooltip="Project info and rename" data-tooltip-placement="bottom" onClick={() => openTool("more")}>
           <span>{project.name}</span><ChevronDown size={15} aria-hidden="true" />
         </button></h1>
-        <SaveStatus key={id} id={id} storageKey={projectStorageKey} account={draftOwner} warning={!!storageWarning || codeDirty} onClick={openRestorePoints}/>
+        {mediaDirty ? <span className="media-unsaved">Unsaved changes</span> : <SaveStatus key={id} id={id} storageKey={projectStorageKey} account={draftOwner} warning={!!storageWarning || codeDirty} onClick={openRestorePoints}/> }
       </div>
       <div className="project-header-actions">
         {codeActive ? <div className="project-header-code-actions" role="group" aria-label="Code actions" ref={setCodeActions} />
           : <div className="project-header-integrations" role="group" aria-label="Project tools">
           {headerIntegrations.map(({ tool: item, label, icon: Icon }) => <button key={item} type="button" className="project-header-tool"
-            data-project-header-tool={item} disabled={awaitingBuild && item === "source"} aria-haspopup={item === "source" ? undefined : "dialog"}
+            data-project-header-tool={item} disabled={(awaitingBuild && item === "source") || (mediaDirty && (item === "repository" || item === "source"))} aria-haspopup={item === "source" ? undefined : "dialog"}
             aria-expanded={headerTool === item}
             aria-controls={item === "source" ? (codeVisited ? "project-code-workspace" : undefined) : headerTool === item ? "project-tool-panel" : undefined}
             data-tooltip={item === "source" && codeDirty ? "Code · Unsaved changes" : undefined}
@@ -1716,7 +1783,7 @@ export default function ProjectPage() {
           </button>
         </div>}
         <div className="project-header-primary-actions">
-          <button type="button" className="secondary project-publish-button project-header-publish" data-project-header-tool="publish" aria-haspopup="dialog" disabled={awaitingBuild || builder.pending || selectionPending || templatesOpen || codeDirty || Boolean(textEditor)} data-tooltip={textEditor ? "Finish editing the text before publishing" : codeDirty ? "Save your code changes before publishing" : undefined} aria-expanded={tool === "publish"}
+          <button type="button" className="secondary project-publish-button project-header-publish" data-project-header-tool="publish" aria-haspopup="dialog" disabled={mediaDirty || awaitingBuild || builder.pending || selectionPending || templatesOpen || codeDirty || Boolean(textEditor)} data-tooltip={mediaDirty ? "Save or cancel your media changes before publishing" : textEditor ? "Finish editing the text before publishing" : codeDirty ? "Save your code changes before publishing" : undefined} aria-expanded={tool === "publish"}
             aria-controls={tool === "publish" ? "project-tool-panel" : undefined} data-tooltip-placement="bottom" onClick={() => openTool("publish")}><Rocket size={16} aria-hidden="true" />Publish</button>
           <button type="button" className="icon-button" data-menu="project" aria-label="Project actions" aria-haspopup="dialog"
             aria-expanded={menuAnchor?.dataset.menu === "project"} aria-controls={menuAnchor?.dataset.menu === "project" ? "editor-actions" : undefined}
@@ -1730,12 +1797,16 @@ export default function ProjectPage() {
       {workspaceMenu}
     </div>
     <ProjectSplit templatesRef={setTemplatesHost}>
-      <section id="project-conversation-pane" className="project-conversation" aria-label="Project conversation" inert={templatesOpen}>
+      <section id="project-conversation-pane" data-media={!!media} className="project-conversation" aria-label="Project conversation" inert={templatesOpen}>
         <div ref={workspaceToolbar} className="project-workspace-toolbar" role="group" aria-label="Project workspace">
           <div className="project-workspace-views" role="group" aria-label="Project workspace view">
-            <button type="button" aria-pressed={workspaceView === "chat"} aria-label={pendingPlan ? "Chat, new plan" : undefined}
-              onClick={() => setWorkspaceView("chat")}><MessageSquare size={16} aria-hidden="true" />Chat{pendingPlan && <span aria-hidden="true" className="project-pending-plan" />}</button>
-            <button type="button" aria-pressed={workspaceView === "activity"} onClick={() => setWorkspaceView("activity")}><Activity size={16} aria-hidden="true" />Activity</button>
+            <button type="button" aria-pressed={!media && workspaceView === "chat"} disabled={mediaDirty} aria-label={pendingPlan ? "Chat, new plan" : undefined}
+              onClick={() => {if (media) stopSelecting(); setWorkspaceView("chat");}}><MessageSquare size={16} aria-hidden="true" />Chat{pendingPlan && <span aria-hidden="true" className="project-pending-plan" />}</button>
+            <button type="button" aria-pressed={!media && workspaceView === "activity"} disabled={mediaDirty} onClick={() => {if (media) stopSelecting(); setWorkspaceView("activity");}}><Activity size={16} aria-hidden="true" />Activity</button>
+            <button ref={mediaButton} type="button" aria-pressed={!!media} disabled={!!media || mediaBlocked}
+              onClick={() => openMedia({mode:"library",target:selection && ["img","svg","video"].includes(selection.tag) ? selection : undefined})}>
+              <ImageIcon size={16} aria-hidden="true" />Media
+            </button>
             <button type="button" className="project-mobile-control" onClick={() => codeOpen ? setPane("preview") : showPlatformPreview()}>
               {codeOpen ? <CodeXml size={16} /> : <Monitor size={16} />}{codeOpen ? "Code" : "Preview"}
             </button>
@@ -1746,7 +1817,7 @@ export default function ProjectPage() {
             <AuditMenu onRun={runAudit} attention={needsAttention} />
           </div>
           <div className="editor-utilities">
-            {workspaceView === "chat" && <ChatSearch key={id} turns={workspace.turns} />}
+            {!media && workspaceView === "chat" && <ChatSearch key={id} turns={workspace.turns} />}
             {workspaceView === "chat" && !codeOpen && !previewReviewMode && !selecting &&
               <button type="button" className="icon-button talk-expand" onClick={() => setWideChat(open => !open)}
                 aria-label={wideChat ? "Show split view" : "Expand chat"}>
@@ -1757,6 +1828,24 @@ export default function ProjectPage() {
             {workspaceMenu}
           </div>
         </div>
+        {media && previewFiles && <ImageEditor key={media.id} files={previewFiles} references={project.images} request={media} action={mediaAction}
+          scope={JSON.stringify([projectStorageKey,id])} pending={selectionPending} mobile={mobile}
+          onMobile={setMobile} onPreview={setMediaPreview} onSelect={pickElement} onDirty={setMediaDirty}
+          onClose={()=>{stopSelecting(); requestAnimationFrame(()=>mediaButton.current?.focus({preventScroll:true}));}}
+          showPreview={showPlatformPreview} notice={selectionNotice}
+          onApply={async change=>{
+            const saved = await changeSelection(change);
+            if (saved) showPlatformPreview();
+            return saved;
+          }}
+          onAsk={draftOwner && selection && !builder.pending ? ()=>{
+            closeMedia();
+            runSelectionAction("chat");
+            if (selection.tag === "svg") {
+              setIntent("build");
+              setMessage(current=>[current,"Redraw the "+selection.label.slice(0,100)+" illustration. Keep the rest of the page unchanged. "].filter(Boolean).join("\n").slice(0,4000));
+            }
+          } : undefined}/>}
         {workspaceView === "activity" && awaitingBuild
           ? <BuildBrief timing={firstJob} plan={workspace.plan} running={initial.running} preview={showPlatformPreview} />
           : workspaceView === "activity" ? <BuildActivity plan={workspace.plan} generatedBrief={workspace.generatedVersion ? workspace.plan.brief : undefined} saved={!storageWarning} nextStep={nextStep} pendingPlan={pendingPlan}
@@ -2040,36 +2129,40 @@ export default function ProjectPage() {
       </section>
       <section id="project-preview-pane" className="project-preview-pane" aria-label="Website workspace">
         <div className="project-preview-surface" inert={codeActive} onKeyDown={(event) => {
-          if (!canUndoSelection || event.defaultPrevented || event.nativeEvent.isComposing || event.shiftKey || event.altKey
+          if (!(event.shiftKey ? canRedoSelection : canUndoSelection) || event.defaultPrevented || event.nativeEvent.isComposing || event.altKey
             || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z") return;
           if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
           event.preventDefault();
-          undoSelectionChange();
+          undoSelectionChange(event.shiftKey);
         }}>
           <div className="project-preview-toolbar">
-            <button type="button" className="icon-button" onClick={previewLoadFailed && previewFiles ? retryPreview : refreshPage} disabled={awaitingBuild} aria-label="Refresh page"
+            <button type="button" className="icon-button" onClick={previewLoadFailed && previewFiles ? retryPreview : refreshPage} disabled={awaitingBuild || mediaDirty} aria-label="Refresh page"
               aria-disabled={Boolean(storageWarning)} data-tooltip={storageWarning || "Refresh page"}>
               <RotateCw size={17} aria-hidden="true" />
             </button>
+            {(selectionUndo || edits.future.length > 0) && <div className="media-history">
+              <button type="button" className="icon-button" aria-label="Undo visual edit" disabled={!canUndoSelection} onClick={()=>undoSelectionChange()}><Undo2 size={16}/></button>
+              <button type="button" className="icon-button" aria-label="Redo visual edit" disabled={!canRedoSelection} onClick={()=>undoSelectionChange(true)}><Redo2 size={16}/></button>
+            </div>}
             {!awaitingBuild && <PreviewSectionPicker sections={sections} section={section} onNavigate={navigatePreview} />}
             <div className="project-preview-devices" role="group" aria-label="Preview device">
-              <button type="button" aria-label="Desktop" aria-pressed={!mobile} disabled={Boolean(textEditor)} onClick={() => { clearSelection(); setMobile(false); }}><Monitor size={15} aria-hidden="true" /><span>Desktop</span></button>
-              <button type="button" aria-label="Mobile" aria-pressed={mobile} disabled={Boolean(textEditor)} onClick={() => { clearSelection(); setMobile(true); }}><Smartphone size={15} aria-hidden="true" /><span>Mobile</span></button>
+              <button type="button" aria-label="Desktop" aria-pressed={!mobile} disabled={Boolean(textEditor)} onClick={() => { if(!media)clearSelection(); setMobile(false); }}><Monitor size={15} aria-hidden="true" /><span>Desktop</span></button>
+              <button type="button" aria-label="Mobile" aria-pressed={mobile} disabled={Boolean(textEditor)} onClick={() => { if(!media)clearSelection(); setMobile(true); }}><Smartphone size={15} aria-hidden="true" /><span>Mobile</span></button>
             </div>
             <button type="button" className="icon-button project-preview-expand" aria-pressed={expanded} onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Restore split view" : "Expand preview"} title={expanded ? "Restore split view" : "Expand preview"}>{expanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}</button>
             <ToolButton label="Website QR code" onClick={() => openTool("qr")}><QrCode size={17} aria-hidden="true" /></ToolButton>
             <button type="button" className="secondary project-select-button" aria-label={selecting ? "Select on" : "Select"} aria-pressed={selecting}
-              disabled={!previewReady || !previewFiles}
+              disabled={mediaDirty || !previewReady || !previewFiles}
               data-tooltip={selecting ? "Turn element selection off" : "Select a website element"}
               onClick={toggleElementSelection}><MousePointer2 size={16} aria-hidden="true" /><span>{selecting ? "Select on" : "Select"}</span></button>
           </div>
           {(awaitingBuild || workspace.generatedVersion) && <PreviewStrip state={checks} building={!!isBuilding}
             initial={awaitingBuild ? initial.running ? "Building your first preview" : "Build paused" : undefined}
             compare={compare} stop={() => { builder.cancel(); clearInterruption(); }} />}
-          <PreviewSelectionBar active={selecting && !codeActive} selected={selection} hovered={hovered} templatesHost={templatesHost} onTemplatesOpen={changeTemplatesVisibility}
+          <PreviewSelectionBar active={selecting && !codeActive && !media} selected={selection} hovered={hovered} templatesHost={templatesHost} onTemplatesOpen={changeTemplatesVisibility}
             templatePreviewing={Boolean(templateDraft)} onTemplatePreview={previewTemplate} onTemplatesChat={() => { setWorkspaceView("chat"); showConversation(); }}
             notice={selectionNotice} pending={selectionPending} codeDirty={codeDirty}
-            editing={Boolean(textEditor)} ready={Boolean(textEditor?.ready)} onChange={applyToolbarChange} onEdit={() => beginTextEdit()} onImage={()=>{if(!selectionPending && !builder.pending)setPhotoPath(selection?.path);}}
+            editing={Boolean(textEditor)} ready={Boolean(textEditor?.ready)} onChange={applyToolbarChange} onEdit={() => beginTextEdit()} onImage={()=>openMedia({mode:"replace",target:selection})}
             onChat={draftOwner && selection && !builder.pending && !dictating && !initial.running ? () => runSelectionAction("chat") : undefined}
             onSelectParent={selectParentElement}
             onGoToSection={openSelectedSection}
@@ -2077,7 +2170,7 @@ export default function ProjectPage() {
             onCancelText={cancelTextEdit} onCopy={() => runSelectionAction("copy")} onTodo={() => runSelectionAction("todo")} />
           <div id="project-preview-viewport" className="project-preview-viewport" inert={menuAnchor?.dataset.menu === "project"} data-mobile={mobile} data-selecting={selecting}
             ref={viewport} tabIndex={0} onKeyDown={(event) => {
-              if (event.key === "Escape" && selecting) stopSelecting();
+              if (event.key === "Escape" && selecting && !mediaDirty) stopSelecting();
             }}>
             <div className="project-preview-layer project-preview-native" ref={nativePreview} hidden={!showFallback}>
               <ProjectPreview key={previewRevision} site={site} mobile={mobile} onNavigate={setSection} />
@@ -2086,7 +2179,8 @@ export default function ProjectPage() {
               ? <BuildProgress timing={firstJob} running={initial.running} error={initial.error} retry={retryBuild} stop={initial.stop} />
               : previewFiles ? <div className="project-preview-layer project-preview-frame" inert={Boolean(templateDraft)}>
               <WebsiteFrame key={id} files={previewFiles} refreshRevision={hasSavedWebsite ? previewRevision : 0} section={section} sectionRevision={sectionRevision} mobile={mobile} preventOverscroll
-                selecting={selecting} canUndoSelection={canUndoSelection} selectedPath={selection?.path} restoreScroll={selectionScroll}
+                selecting={selecting} canUndoSelection={canUndoSelection} canRedoSelection={canRedoSelection} mediaPreview={mediaPreview}
+                onMediaDrop={mediaBlocked || mediaDirty ? undefined : (target,file)=>openMedia({mode:"drop",target,file})} selectedPath={selection?.path} restoreScroll={selectionScroll}
                 onSelection={handleFrameSelection} onNavigate={setSection}
                 onPreviewReady={() => {
                   setPreviewReady(true);
@@ -2190,11 +2284,6 @@ export default function ProjectPage() {
       }}
       onDraft={brief=>{setStoreOpen(false); setWorkspaceView("chat");showConversation();setIntent("build");
         setMessage(current=>[current,brief].filter(Boolean).join("\n").slice(0,4000));}}/>}
-    {photoPath && selection?.path===photoPath && selecting && previewFiles && <ImageEditor key={photoPath} anchor={workspaceToolbar} files={previewFiles} path={photoPath}
-      pending={selectionPending} onClose={()=>setPhotoPath(undefined)}
-      onApply={async change=>{const saved=await changeSelection(change); if(saved)setPhotoPath(undefined); return saved;}}
-      onAsk={()=>{ setPhotoPath(undefined); stopSelecting(); setWorkspaceView("chat"); showConversation(); setIntent("build");
-        setMessage(current=>[current,"Redraw the "+selection.label.slice(0,100)+" illustration. Keep the rest of the page unchanged. "].filter(Boolean).join("\n").slice(0,4000)); field.current?.focus();}}/>}
     {menuAnchor && <EditorTools anchor={menuAnchor} onClose={closeEditorMenu} onAction={selectEditorAction} onAudit={runAudit}
       attention={needsAttention} awaitingBuild={awaitingBuild} published={Boolean(project.publishedSite)} codeActive={codeActive} />}
     <ControlTooltips />

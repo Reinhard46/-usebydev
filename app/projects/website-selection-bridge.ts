@@ -18,6 +18,18 @@ export const selectionStyles = `
     background: #155fc0; color: white; font: 500 12px/16px system-ui, sans-serif;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  [data-usebydev-selection-label][data-photo] {
+    display:flex; pointer-events:auto; background:#25292f; color:white; padding:3px;
+    border:1px solid #535966; border-radius:8px; box-shadow:0 2px 10px #0003;
+  }
+  [data-usebydev-selection-label][data-photo] > button[data-action] {
+    all:initial; color:white; background:transparent; padding:6px 10px; cursor:pointer; border-radius:5px;
+    font:500 13px/17px system-ui,sans-serif;
+  }
+  [data-usebydev-selection-label][data-photo] > button[data-action]:is(:hover,:focus-visible) { background:#365993 }
+  [data-usebydev-selection-label][data-photo] > button[data-action] + button { border-left:1px solid #ffffff33 }
+  [data-usebydev-selection-label][data-photo] > button svg { display:inline-block; vertical-align:-2px; width:14px; height:14px; margin-right:6px; fill:none; stroke:currentColor; stroke-width:1.7; pointer-events:none }
+  [data-usebydev-media-drop] {outline:3px solid #2563eb!important;outline-offset:-3px}
   [data-usebydev-editing], [data-usebydev-editing] * { cursor: text !important; }
   [data-usebydev-action-label] { position: relative; display: inline-grid; min-inline-size: 1ch; max-inline-size: 100%; }
   [data-usebydev-action-label] > [aria-hidden] { visibility: hidden; white-space: pre; overflow: hidden; }
@@ -63,7 +75,7 @@ export const layoutReport = `
 
 export const selectionScript = `<script>
   (() => {
-    let enabled = false, canUndo = false, hovered, picked, edit, range;
+    let enabled = false, canUndo = false, canRedo = false, acceptDrop = false, hovered, picked, edit, range;
     const revealedPanels = new Set();
     const labelStyles = ${JSON.stringify(labelStyles)};
     const send = (kind, value) => parent.postMessage({ type: "usebydev-selection", kind, value }, "*");
@@ -166,8 +178,9 @@ export const selectionScript = `<script>
       const rect = picked.getBoundingClientRect();
       badge.style.display = !picked.isConnected || rect.bottom <= 0 || rect.top >= innerHeight ||
         rect.right <= 0 || rect.left >= innerWidth || picked.hasAttribute("data-usebydev-editing") ? "none" : "block";
-      badge.style.left = Math.max(0, Math.min(rect.left, document.documentElement.clientWidth - badge.offsetWidth)) + "px";
-      badge.style.top = Math.max(0, rect.top >= 26 ? rect.top - 25 : rect.top + 2) + "px";
+      const photo = badge.hasAttribute("data-photo");
+      badge.style.left = Math.max(0, Math.min(rect.left + (photo ? (rect.width - badge.offsetWidth) / 2 : 0), document.documentElement.clientWidth - badge.offsetWidth)) + "px";
+      badge.style.top = Math.max(0, rect.top >= badge.offsetHeight + 5 ? rect.top - badge.offsetHeight - 4 : rect.top + 2) + "px";
     };
     const badgeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(positionBadge) : null;
     const pick = (element) => {
@@ -181,13 +194,88 @@ export const selectionScript = `<script>
         return;
       }
       picked.setAttribute("data-usebydev-picked", "");
-      badge.textContent = describe(picked, false).label;
+      const photo = picked.matches("img,svg,video");
+      badge.toggleAttribute("data-photo",photo);
+      badge.setAttribute("aria-hidden",String(!photo));
+      badge.textContent = photo ? "" : describe(picked, false).label;
+      if (photo) {
+        for (const name of picked.matches("video") ? ["Replace"] : ["Replace", "Crop"]) {
+          const action = document.createElement("button");
+          action.type = "button";
+          action.dataset.action = name.toLowerCase();
+          const icon = document.createElementNS("http://www.w3.org/2000/svg","svg");
+          icon.setAttribute("viewBox","0 0 20 20");
+          icon.setAttribute("aria-hidden","true");
+          const path = document.createElementNS(icon.namespaceURI,"path");
+          path.setAttribute("d", name === "Crop" ? "M5 1V15H19M1 5H15V19" : "M2 2H18V18H2ZM2 15L7 10L10 13L14 9L18 13M7 6H8V7H7Z");
+          icon.append(path);
+          action.append(icon,name);
+          badge.append(action);
+        }
+      }
       document.body.append(badge);
       positionBadge();
       badgeObserver?.observe(picked);
       addEventListener("scroll", positionBadge, true);
       addEventListener("resize", positionBadge);
     };
+    let trial, revision = 0, dropTarget;
+    function clearTrial() {
+      if (!trial) return;
+      const { original, temp, media, insertionScroll } = trial;
+      trial = undefined;
+      if (insertionScroll !== undefined) {temp.remove();scrollTo(0,insertionScroll);pick(undefined);return;}
+      temp.replaceWith(original);
+      if (picked === media) pick(enabled ? original.querySelector("img") || original : undefined);
+    }
+    async function tryMedia(path, change) {
+      const order = ++revision;
+      if (!enabled || !change || (path !== "" && !/^[0-9.]+$/.test(path))) return clearTrial();
+      const inserted = path === "" ? document.createElement("img") : undefined;
+      const current = trial?.originalElement || inserted || document.querySelector('[data-usebydev-target="' + path + '"]');
+      if (!current?.matches("img,svg,video")) return;
+      const original = current.parentElement?.matches("picture") ? current.parentElement : current;
+      const clip = change.src.startsWith("data:video/");
+      const media = document.createElement(clip ? "video" : "img");
+      for (const attr of ["class","id","width","height","data-usebydev-target"]) {
+        if (current.hasAttribute(attr)) media.setAttribute(attr,current.getAttribute(attr));
+      }
+      media.style.cssText = "max-width:100%;height:auto;" + (current.getAttribute("style") || "");
+      if (change.fit) media.style.objectFit = change.fit;
+      if (clip) {
+        media.controls = true;
+        media.preload = "metadata";
+        media.src = change.src;
+        media.setAttribute("aria-label", change.alt);
+      } else {
+        media.alt = change.alt;
+        media.src = change.mobileSrc && matchMedia("(max-width:640px)").matches ? change.mobileSrc : change.src;
+        try { await media.decode(); } catch { return; }
+      }
+      if (revision !== order || !enabled) return;
+      const insertionScroll = inserted ? trial?.insertionScroll ?? scrollY : undefined;
+      const firstInsertion = inserted && !trial;
+      const previous = trial?.temp || original;
+      if (firstInsertion) document.body.append(previous);
+      if (!previous.isConnected) return;
+      let temp = media;
+      if (!clip && (change.mobileSrc || original.localName === "picture")) {
+        temp = original.localName === "picture" ? original.cloneNode(false) : document.createElement("picture");
+        if (original === current) temp.style.display = "contents";
+        if (change.mobileSrc) {
+          const source = document.createElement("source");
+          source.media = "(max-width:640px)";
+          source.srcset = change.mobileSrc;
+          temp.append(source);
+        }
+        media.src = change.src;
+        temp.append(media);
+      }
+      previous.replaceWith(temp);
+      trial = { original, originalElement:current, temp, media, insertionScroll };
+      if (!inserted) pick(media);
+      if (firstInsertion) media.scrollIntoView({block:"nearest",behavior:"instant"});
+    }
     const mark = (path) => {
       pick(typeof path === "string" && /^[0-9.]+$/.test(path) ? document.querySelector('[data-usebydev-target="' + path + '"]') : undefined);
       hover(undefined);
@@ -407,9 +495,15 @@ export const selectionScript = `<script>
       if (event.data?.type === "usebydev-select-mode") {
         setSelectionMode(event.data.enabled === true);
         canUndo = event.data.canUndo === true;
+        canRedo = event.data.canRedo === true;
+        acceptDrop = event.data.drop === true;
         if (!enabled) { restore(); pick(undefined); hover(undefined); }
       }
-      if (event.data?.type === "usebydev-mark-selection") mark(event.data.path);
+      if (event.data?.type === "usebydev-mark-selection") {
+        if (trial && trial.media.getAttribute("data-usebydev-target") !== event.data.path) { revision++; clearTrial(); }
+        mark(event.data.path);
+      }
+      if (event.data?.type === "usebydev-media-preview") tryMedia(event.data.path, event.data.change);
       if (event.data?.type === "usebydev-scroll" && Number.isFinite(event.data.top)) scrollTo(0, event.data.top);
       if (event.data?.type === "usebydev-edit-start" && enabled) startEditing(event.data.path, event.data.caret);
       if (event.data?.type === "usebydev-edit-close") restore();
@@ -430,6 +524,14 @@ export const selectionScript = `<script>
     }, true);
     document.addEventListener("click", (event) => {
       if (!enabled) return;
+      if (badge.contains(event.target) && picked) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const action = event.target.dataset.action;
+        if (action) send(action, describe(picked));
+        return;
+      }
+      if (trial) {event.preventDefault();event.stopImmediatePropagation();return;}
       if (edit && edit.element.contains(event.target)) {
         if (edit.label && edit.field === event.target) {
           event.preventDefault();
@@ -455,7 +557,7 @@ export const selectionScript = `<script>
       }
     }, true);
     document.addEventListener("dblclick", (event) => {
-      if (!enabled || edit) return;
+      if (!enabled || edit || trial) return;
       const element = target(event);
       if (element?.hasAttribute("data-usebydev-text")) send("edit", { ...describe(element), caret: caretAtPoint(element, event) });
     }, true);
@@ -464,7 +566,35 @@ export const selectionScript = `<script>
       event.preventDefault();
       document.execCommand("insertText", false, event.clipboardData?.getData("text/plain").slice(0, ${maxSelectionText}) || "");
     }, true);
-    document.addEventListener("drop", (event) => { if (edit && edit.field.contains(event.target)) event.preventDefault(); }, true);
+    function clearDrop() {
+      dropTarget?.removeAttribute("data-usebydev-media-drop");
+      dropTarget = undefined;
+    }
+    document.addEventListener("dragleave", event => {
+      if (!dropTarget?.contains(event.relatedTarget)) clearDrop();
+    }, true);
+    for (const name of ["dragover", "drop"]) document.addEventListener(name, event => {
+      if (edit && edit.field.contains(event.target)) event.preventDefault();
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const element = target(event);
+      if (!acceptDrop || edit || !element?.matches("img,svg,video")) {
+        clearDrop();
+        event.dataTransfer.dropEffect = "none";
+        return;
+      }
+      if (name === "dragover") {
+        event.dataTransfer.dropEffect = "copy";
+        if (dropTarget !== element) {
+          clearDrop(); dropTarget = element; element.setAttribute("data-usebydev-media-drop","");
+        }
+      } else {
+        clearDrop();
+        const files = event.dataTransfer.files;
+        parent.postMessage({type:"usebydev-media-drop", value:describe(element), file:files.length === 1 ? files[0] : null}, "*");
+      }
+    },true);
     document.addEventListener("keydown", (event) => {
       if (!enabled || event.isComposing) return;
       if (event.key === "Escape") {
@@ -472,11 +602,11 @@ export const selectionScript = `<script>
         event.stopImmediatePropagation();
         if (edit) editorEvent({ kind: "cancel" });
         else send("exit");
-      } else if (canUndo && !edit && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey
+      } else if ((event.shiftKey ? canRedo : canUndo) && !edit && (event.metaKey || event.ctrlKey) && !event.altKey
         && event.key.toLowerCase() === "z" && !event.target.closest?.("input, textarea, select, [contenteditable]")) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        send("undo");
+        send(event.shiftKey ? "redo" : "undo");
       } else if (edit && edit.field.contains(event.target) && event.key === "Enter") {
         event.preventDefault();
         event.stopImmediatePropagation();
