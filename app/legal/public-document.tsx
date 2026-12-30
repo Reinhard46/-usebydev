@@ -29,7 +29,7 @@ export default function PublicDocument({ id, document }: LegalReaderData) {
           <DocumentContents sections={contents} />
         </aside>
         <article>
-          <details className="public-contents">
+          <details className="public-contents" suppressHydrationWarning>
             <summary>On this page</summary>
             <DocumentContents sections={contents} />
           </details>

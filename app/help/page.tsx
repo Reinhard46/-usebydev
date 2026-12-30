@@ -24,7 +24,7 @@ export default function Help() {
       <div className={styles.guides}>
         <div className={styles.questions}>
           {guides.map(([title, answer], i) =>
-            <details key={title} open={i === 0}><summary>{title}</summary><p>{answer}</p></details>)}
+            <details key={title} open={i === 0} suppressHydrationWarning><summary>{title}</summary><p>{answer}</p></details>)}
         </div>
         <nav aria-label="Get started">
           <a href="/#idea">Describe your idea <ArrowRight size={17} /></a>

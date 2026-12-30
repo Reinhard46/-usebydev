@@ -19,7 +19,7 @@
     linear-gradient(#132f4b, #132f4b00) center var(--top) / 100% 290px no-repeat,
     radial-gradient(ellipse at 72% 46%, #0355828c, transparent 65%) bottom 310px center / 100% 1050px no-repeat,
     linear-gradient(#132f4b, #001e35 52%, #00182f);
-  font: 470 16px/1.5 "Inter Variable", system-ui, sans-serif;
+  font: 470 16px/1.5 var(--public-font);
   letter-spacing: -.02em;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
@@ -243,7 +243,7 @@
 .coverHeader b { margin-right: auto; font: bold 4.4cqw/.88 Georgia, "Times New Roman", serif; letter-spacing: -.055em; }
 .coverHeader svg { width: 2.7cqw; height: 2.7cqw; }
 .coverHeading { top: 24%; font: 8cqw/.92 Georgia, "Times New Roman", serif; transform: scaleX(.94); transform-origin: left; letter-spacing: -.06em; }
-.coverText { top: 62%; font: 510 2.76cqw/1.28 "Inter Variable", sans-serif; letter-spacing: -.03em; }
+.coverText { top: 62%; font: 510 2.76cqw/1.28 var(--public-font); letter-spacing: -.03em; }
 .coverButton { top: 78%; display: flex; align-items: center; gap: 1cqw; padding: 1.7cqw 3cqw; border-radius: 1.8cqw; font-size: 2.2cqw; background: #222; color: #fff; }
 .coverButton svg { width: 2.8cqw; height: 2.8cqw; }
 .cover[data-cover="cedar"] .coverImage { inset: 15% 0 3% 46.5%; border-radius: 0; }

@@ -13,6 +13,7 @@ import { readHomeDraft, saveHomeDraft } from "./draft";
 import { Featured, Templates, type Begin } from "./showcase";
 import SignIn from "./sign-in";
 import styles from "./home.module.css";
+import { publicFont } from "./public-font";
 
 function Navigation() {
   return <nav aria-label="Explore">
@@ -124,12 +125,6 @@ const questions = [
 ];
 
 function Details({ show, describe }: { show: (panel: Panel) => void; describe: () => void }) {
-  const firstAnswer = useRef<HTMLDetailsElement>(null);
-  useLayoutEffect(() => {
-    // Pick an initial layout once. Preserve the visitor’s choices on resize.
-    if (firstAnswer.current) firstAnswer.current.open = window.matchMedia("(min-width: 801px)").matches;
-  }, []);
-
   return <>
     <section className={styles.section} id="how-it-works">
       <h2>How it works</h2>
@@ -149,8 +144,8 @@ function Details({ show, describe }: { show: (panel: Panel) => void; describe: (
     <section className={styles.faq} id="faq" aria-labelledby="faq-title">
       <h2 id="faq-title">Frequently asked questions</h2>
       <div className={styles.questions}>
-        {questions.map(([title, description, more], index) =>
-          <details key={title} ref={index === 0 ? firstAnswer : undefined}>
+        {questions.map(([title, description, more]) =>
+          <details key={title} suppressHydrationWarning>
             <summary>{title}</summary>
             <p>{description}
               {more === "pricing" && <> <button type="button" aria-haspopup="dialog" onClick={() => show("pricing")}>See pricing</button></>}
@@ -201,7 +196,7 @@ export default function Home() {
     setReason(saved ? message : "Tab storage is unavailable. Copy your brief before signing in.");
   };
 
-  return <div id="top" className={styles.home}>
+  return <div id="top" className={`${styles.home} ${publicFont.variable}`}>
     <header className={styles.header}>
       <Brand />
       <Navigation />

@@ -5,6 +5,7 @@ import CookiePreferences from "../settings/cookie-preferences";
 import { ContactForm } from "../settings/legal-contact";
 import { legalDocumentHref } from "../settings/legal-data";
 import styles from "./home.module.css";
+import { restorePublicView } from "./public-view";
 
 const titles = { pricing: "Pricing", support: "Contact support", cookies: "Cookie preferences" };
 export type Panel = keyof typeof titles;
@@ -65,10 +66,14 @@ export function HomePanel({ panel, close, describe }: { panel: Panel; close: () 
 
 function FooterGroup({ heading, children }: { heading: string; children: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    setExpanded(toggle.current?.getAttribute("aria-expanded") === "true");
+  }, []);
   const id = "footer-" + heading.toLowerCase();
   return <section className={styles.group}>
     <h3>{heading}</h3>
-    <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
+    <button type="button" ref={toggle} suppressHydrationWarning aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
       {heading}<ChevronDown size={18} aria-hidden="true" />
     </button>
     <div id={id}>{children}</div>
@@ -111,5 +116,6 @@ export function Footer({ home = false, show }: { home?: boolean; show: (panel: P
       {action("cookies")}
       <a href="#top">Back to top <ArrowUp size={16} aria-hidden="true" /></a>
     </div>
+    <script dangerouslySetInnerHTML={{ __html: restorePublicView }} />
   </footer>;
 }
