@@ -14,7 +14,7 @@
 .shared-list::backdrop {background:#05070985}
 .shared-list header {display:flex;gap:8px;align-items:center;margin-bottom:10px}
 .shared-list header strong {margin-right:auto}
-.shared-items {overflow:auto;max-height:45dvh;overscroll-behavior:contain}
+.shared-items {overflow:auto;max-height:45dvh;overscroll-behavior:none}
 .shared-items section {padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .shared-items button {margin:10px 6px 0 0}
 .shared-list p,.team-revision p {line-height:1.5;font-size:.84rem;color:var(--muted)}

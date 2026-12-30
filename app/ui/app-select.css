@@ -11,7 +11,7 @@
 .app-select[aria-expanded="true"] svg { rotate: 180deg; }
 .app-select-menu {
   position: fixed; inset: auto; box-sizing: border-box; margin: 0; padding: 4px;
-  overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line);
+  overflow-y: auto; overscroll-behavior: none; border: 1px solid var(--line);
   border-radius: 9px; background: var(--surface); color: var(--text);
   box-shadow: 0 8px 22px #0005; font-size: .875rem;
 }
@@ -38,7 +38,7 @@
   color: var(--text);
   font: inherit;
 }
-.app-select-results { display: block; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.app-select-results { display: block; min-height: 0; overflow-y: auto; overscroll-behavior: none; }
 .app-select-description { display: block; margin-top: 2px; color: var(--muted); font-size: .8125rem; }
 .app-select-empty { display: block; padding: 8px; color: var(--muted); }
 .app-select-field[data-within-workspace] { position: relative; }

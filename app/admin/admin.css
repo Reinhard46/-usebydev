@@ -82,7 +82,7 @@ html[data-theme="light"] .owner-console {
   padding: 16px 12px;
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   scrollbar-width: thin;
 }
 .owner-group + .owner-group { margin-top: 21px; }
@@ -152,7 +152,7 @@ html[data-theme="light"] .owner-console {
   inset: calc(100% + 7px) 0 auto;
   max-height: min(60dvh,390px);
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   background: var(--panel);
   border: 1px solid var(--divider);
   color: var(--copy);

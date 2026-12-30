@@ -9,6 +9,36 @@ const origin = "http://127.0.0.1:" + port;
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const button = (scope, name) => scope.getByRole("button", { name, exact: true });
 
+async function checkResetLayout(page, byLink) {
+  // Hold hydration so we can measure the actual server-rendered form.
+  const { promise, resolve } = Promise.withResolvers();
+  const holdScripts = async route => {
+    if (route.request().resourceType() === "script") await promise;
+    await route.fallback();
+  };
+  await page.route("**/*", holdScripts);
+  if (byLink) await page.addInitScript(() => {
+    if (location.pathname === "/reset-password") history.replaceState(null, "", "#reset=" + crypto.randomUUID());
+  });
+  const card = page.locator(".auth-screen-card");
+  const code = card.locator("#auth-code");
+  let first;
+  try {
+    await page.goto(origin + "/reset-password", { waitUntil: "commit" });
+    await card.locator("#auth-password:disabled").waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    assert.equal(await code.isVisible(), !byLink);
+    first = await card.boundingBox();
+  } finally {
+    resolve();
+  }
+  await card.locator("#auth-password:enabled").waitFor();
+  assert.equal(await code.isVisible(), !byLink);
+  assert.deepEqual(await card.boundingBox(), first);
+  assert(await page.evaluate(() => !location.hash));
+  await page.unroute("**/*", holdScripts);
+}
+
 async function check(width) {
   const page = await browser.newPage({
     viewport: { width, height: width === 320 ? 568 : 844 },
@@ -130,6 +160,8 @@ async function check(width) {
   await page.waitForURL(origin + "/");
   await dialog.waitFor({ state: "detached" });
   await page.waitForFunction(draft => document.querySelector("#idea textarea")?.value === draft, initialDraft);
+  await checkResetLayout(page, false);
+  await checkResetLayout(page, true);
   await page.close();
 }
 

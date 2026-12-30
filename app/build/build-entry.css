@@ -68,7 +68,7 @@
 .build-entry .build-composer .composer-menu > [data-up] { top: auto; }
 .build-entry .build-composer .composer-menu > :is(.platform-options,.composer-menu-panel) {
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   scrollbar-color: var(--muted) transparent;
   scrollbar-width: thin;
 }

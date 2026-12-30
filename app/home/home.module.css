@@ -517,7 +517,7 @@
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 20px;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
 }
 .panel::backdrop { background: #02162dbc; backdrop-filter: blur(6px); }
 .panel header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -621,7 +621,7 @@
   .featured .projectTitle h2 { font-size: clamp(17px, 5vw, 20px); }
   .featured .projectTitle button { font-size: 13px; gap: 3px; }
 }
-.home .dialog { padding: clamp(20px, 4vw, 30px); border-radius: 20px; width: min(440px, calc(100% - 1.5rem)); overscroll-behavior: contain; }
+.home .dialog { padding: clamp(20px, 4vw, 30px); border-radius: 20px; width: min(440px, calc(100% - 1.5rem)); overscroll-behavior: none; }
 .home .dialog::backdrop { background: #071d35a8; backdrop-filter: blur(6px); }
 .home .dialog h2 { font-size: clamp(22px, 6.4vw, 26px); line-height: 1.2; outline: none; letter-spacing: -.04em; }
 @media (max-height: 630px) {

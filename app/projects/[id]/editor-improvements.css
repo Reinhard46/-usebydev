@@ -109,7 +109,7 @@
   transform-origin:top left; transform:scale(var(--compare-scale,1));
 }
 .compare-viewport .project-website-frame[data-waiting=true] {position:absolute; inset:0}
-.project-editor .edit-compare .edit-excerpts {height:100%; margin:0; padding:8px; overflow:auto; border:none; overscroll-behavior:contain}
+.project-editor .edit-compare .edit-excerpts {height:100%; margin:0; padding:8px; overflow:auto; border:none; overscroll-behavior:none}
 .edit-compare .edit-excerpts pre {white-space:pre-wrap; overflow-wrap:anywhere}
 .edit-compare footer {border-top:1px solid var(--line)}
 .project-editor .edit-compare footer button {color:var(--text); border:1px solid var(--line); min-height:36px}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import { isAdminDestination } from "../admin/destinations";
 import { useRouter } from "next/navigation";
@@ -77,7 +77,6 @@ export function PublicAuthForm({ flow, onSwitch, onExplore, initial }: {
   const [verifyRequired, setVerifyRequired] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const [resetKey, setResetKey] = useState("");
-  const [resetReady, setResetReady] = useState(flow !== "reset-password");
   const [requested, setRequested] = useState<"link" | null>(null);
   const [useCode, setUseCode] = useState(false);
   const [loginMessage, setLoginMessage] = useState("");
@@ -99,6 +98,15 @@ export function PublicAuthForm({ flow, onSwitch, onExplore, initial }: {
   const social = (flow === "login" || flow === "register") && availability?.google;
   const twoFactor = flow === "two-factor";
 
+  useLayoutEffect(() => {
+    if (!reset || onSwitch) return;
+    const key = new URLSearchParams(window.location.hash.slice(1)).get("reset");
+    if (key) {
+      setResetKey(key);
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    }
+  }, [reset, onSwitch]);
+
   useEffect(() => {
     setReady(true);
     try {
@@ -106,14 +114,6 @@ export function PublicAuthForm({ flow, onSwitch, onExplore, initial }: {
       if (pending) setEmail(current => current || pending);
     } catch { }
     setDestination(settingsReturn());
-    if (!onSwitch && flow === "reset-password") {
-      const key = new URLSearchParams(window.location.hash.slice(1)).get("reset");
-      if (key) {
-        setResetKey(key);
-        window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-      }
-      setResetReady(true);
-    }
     if (!onSwitch && flow === "login") {
       const query = new URLSearchParams(window.location.search);
       if (query.has("error")) setLoginMessage("Google sign-in didn’t finish. If you already have an account, sign in with your email and password.");
@@ -208,8 +208,6 @@ export function PublicAuthForm({ flow, onSwitch, onExplore, initial }: {
     }
   }
 
-  if (!resetReady) return <p role="status">Opening recovery form…</p>;
-
   const forgot = onSwitch
     ? <button type="button" onClick={() => switchForm("forgot-password")}>Forgot password?</button>
     : <Link href={accountLink("/forgot-password")} onClick={() => rememberEmail(email.trim())}>Forgot password?</Link>;
@@ -235,6 +233,16 @@ export function PublicAuthForm({ flow, onSwitch, onExplore, initial }: {
     </div>
   </div>;
 
+  const identification = <>
+    {!twoFactor && <PublicField id="auth-email" label="Email address" name="email" type="email"
+      autoComplete={flow === "login" ? "username" : "email"} autoCapitalize="none" spellCheck={false} value={email}
+      onChange={event => { setEmail(event.currentTarget.value); setRequested(null); setVerifyRequired(false); }}
+      maxLength={254} required issue={issue} />}
+    {(verify || reset || twoFactor) && <PublicField key={String(backup)} id="auth-code" name="code"
+      label={backup ? "Recovery code" : "Verification code"} autoComplete="one-time-code" issue={issue}
+      inputMode={backup ? "text" : "numeric"} pattern={backup ? undefined : "[0-9]{6}"} maxLength={backup ? 64 : 6} required />}
+  </>;
+
   return <div className="account-entry">
     {loginMessage && <p role="status">{loginMessage}</p>}
     {signedOut && <p role="status">You’re signed out.</p>}
@@ -258,13 +266,13 @@ export function PublicAuthForm({ flow, onSwitch, onExplore, initial }: {
       <fieldset disabled={!ready || !canSubmit || action.busy}>
         {flow === "register" && <PublicField id="auth-name" label="Name" name="name" autoComplete="name"
           required maxLength={80} issue={issue} />}
-        {!twoFactor && !resetKey && <PublicField id="auth-email" label="Email address" name="email" type="email"
-          autoComplete={flow === "login" ? "username" : "email"} autoCapitalize="none" spellCheck={false} value={email}
-          onChange={event => { setEmail(event.currentTarget.value); setRequested(null); setVerifyRequired(false); }}
-          maxLength={254} required issue={issue} />}
-        {(verify || (reset && !resetKey) || twoFactor) && <PublicField key={String(backup)} id="auth-code" name="code"
-          label={backup ? "Recovery code" : "Verification code"} autoComplete="one-time-code" issue={issue}
-          inputMode={backup ? "text" : "numeric"} pattern={backup ? undefined : "[0-9]{6}"} maxLength={backup ? 64 : 6} required />}
+        {!reset ? identification : !resetKey && <div suppressHydrationWarning>
+          {/* The server can't see the fragment. Hide the code fields before first paint on email links. */}
+          {!onSwitch && !ready && <script dangerouslySetInnerHTML={{
+            __html: 'if (new URLSearchParams(location.hash.slice(1)).get("reset")) document.currentScript.parentElement.hidden = true;',
+          }} />}
+          {identification}
+        </div>}
         {(flow === "login" || flow === "register" || reset) && <PublicField id="auth-password"
           label={reset ? "New password" : "Password"} extra={flow === "login" ? forgot : undefined}
           name="password" type="password" autoComplete={flow === "login" ? "current-password" : "new-password"}

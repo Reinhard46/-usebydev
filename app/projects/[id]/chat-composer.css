@@ -35,7 +35,7 @@
 .project-editor .chat-control-row .platform-options {
   position:absolute; z-index:6; bottom:calc(100% + 6px); left:auto; margin:0;
   background:var(--rail); border:1px solid var(--line); border-radius:13px;
-  box-shadow:0 8px 28px #0003; padding:7px; overflow:auto; overscroll-behavior:contain;
+  box-shadow:0 8px 28px #0003; padding:7px; overflow:auto; overscroll-behavior:none;
   max-height:min(310px, var(--menu-room,38dvh)); scrollbar-width:thin;
 }
 .project-editor .chat-control-row .project-todo ul {
@@ -111,7 +111,7 @@
   position:absolute; bottom:calc(100% + 8px); inset-inline-start:0;
   z-index:6; padding:6px; width:min(282px,100%); max-height:min(370px,54dvh);
   background:var(--surface); border:1px solid var(--line); color:var(--text);
-  border-radius:14px; box-shadow:0 8px 28px #0003; overflow:auto; overscroll-behavior:contain;
+  border-radius:14px; box-shadow:0 8px 28px #0003; overflow:auto; overscroll-behavior:none;
 }
 .project-editor .project-more-panel > button, .project-editor .project-more-panel summary {
   display:flex; align-items:center; justify-content:flex-start; width:100%; min-height:36px;
@@ -135,7 +135,7 @@
 .project-editor .project-editor-composer .mic-settings > summary { display:none }
 .project-editor .project-editor-composer :is(.microphone-tools,.mic-settings) { position:static }
 .project-editor .project-editor-composer .mic-panel {
-  right:0; width:min(320px,100%); max-height:54dvh; overflow:auto; overscroll-behavior:contain; z-index:6;
+  right:0; width:min(320px,100%); max-height:54dvh; overflow:auto; overscroll-behavior:none; z-index:6;
 }
 .project-editor .project-editor-composer .composer-tools .project-restore-shortcut {
   display:inline-flex; align-items:center; justify-content:center; gap:5px; padding-inline:6px;
@@ -251,7 +251,7 @@ html[data-motion="Reduced"] .project-progress .build-events > span > span {anima
   font-size:1rem;
 }
 .project-editor .chat-history small {display:block;margin-block:12px;color:var(--muted)}
-.project-editor .chat-history > div {height:min(48dvh,400px);overflow:auto;overscroll-behavior:contain}
+.project-editor .chat-history > div {height:min(48dvh,400px);overflow:auto;overscroll-behavior:none}
 .project-editor .chat-history > div button {
   display:grid;
   padding:12px 8px;

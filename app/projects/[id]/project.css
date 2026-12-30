@@ -87,7 +87,7 @@ html[data-theme="light"] .project-platform-icon { color: var(--platform-color, v
 .project-applied-plan summary svg:last-child { margin-left: auto; color: var(--muted); }
 .project-applied-plan[open] summary svg:last-child { rotate: 180deg; }
 .project-applied-plan > div { padding: 12px; border-top: 1px solid var(--line); }
-.project-conversation:has(.demo-chat) { overflow-y: auto; overscroll-behavior: contain; }
+.project-conversation:has(.demo-chat) { overflow-y: auto; overscroll-behavior: none; }
 .project-conversation .demo-chat { min-height: min-content; display: flex; flex-direction: column; flex: 1; margin: 0; padding-bottom: 10px; }
 .project-conversation .demo-chat-thread { flex: 1; max-height: none; min-height: 112px; contain: size; padding: 18px var(--project-gutter) 6px; scrollbar-width: thin; }
 .demo-chat-reply { margin-bottom: 16px; font-size: .9375rem; line-height: 1.55; white-space: pre-wrap; }

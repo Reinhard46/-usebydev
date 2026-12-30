@@ -20,7 +20,7 @@
 .media-header {padding:14px 20px; border-bottom:1px solid var(--line)}
 .media-header h2 {font-size:17px; margin:0; flex:1; outline:none; font-weight:650}
 .media-header button {width:36px; padding:0; border:0; color:var(--muted)}
-.media-body {display:flex; flex-direction:column; gap:13px; overflow:auto; overscroll-behavior:contain; padding:16px 20px; flex:1; scrollbar-gutter:stable}
+.media-body {display:flex; flex-direction:column; gap:13px; overflow:auto; overscroll-behavior:none; padding:16px 20px; flex:1; scrollbar-gutter:stable}
 .media-body > * {flex-shrink:0}
 .media-body h3 {font-size:14px; font-weight:600; margin:3px 0 -10px}
 .media-panel small,.media-panel p,.media-file span,.media-status {color:var(--muted); font-size:13px}

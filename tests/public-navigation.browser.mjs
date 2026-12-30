@@ -36,6 +36,46 @@ async function stable(page, label) {
   const { loader, shifts } = await page.evaluate(() => window.opening);
   assert.equal(loader, false, label + " showed the workspace loader");
   assert.equal(shifts, 0, label + " moved after first paint");
+  assert(await page.evaluate(() => {
+    const root = document.scrollingElement;
+    const style = getComputedStyle(root);
+    return style.overscrollBehaviorY === "none" && style.overscrollBehaviorX === "none" &&
+      root.scrollWidth <= root.clientWidth;
+  }), label + " can overscroll");
+}
+
+async function checkModalScroll(page) {
+  const opener = page.locator("footer").getByRole("button", { name: "Cookie preferences" });
+  await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+  const position = () => page.locator("footer").evaluate(el => {
+    const { left, width } = el.getBoundingClientRect();
+    return [scrollX, scrollY, left, width];
+  });
+  const before = await position();
+  assert(before[1] > 0);
+  await opener.click();
+  const dialog = page.locator("dialog:modal");
+  await dialog.waitFor();
+  assert(await dialog.evaluate(el => getComputedStyle(el).overscrollBehaviorY === "none" &&
+    getComputedStyle(document.scrollingElement).overflowY === "hidden"));
+  await page.mouse.move(6, 240);
+  await page.mouse.wheel(0, -200);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.deepEqual(await position(), before);
+
+  // A short viewport still needs access to the bottom of the dialog.
+  await page.setViewportSize({ width: page.viewportSize().width, height: 430 });
+  assert(await dialog.evaluate(el => el.scrollHeight > el.clientHeight));
+  await page.mouse.move(page.viewportSize().width / 2, 210);
+  await page.mouse.wheel(0, 180);
+  await page.waitForFunction(() => document.querySelector("dialog:modal")?.scrollTop > 0);
+  await page.setViewportSize({ width: page.viewportSize().width, height: 844 });
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(await position(), before);
+  assert(await opener.evaluate(el => el === document.activeElement));
+  await page.mouse.wheel(0, -200);
+  await page.waitForFunction(y => scrollY < y, before[1]);
 }
 
 async function check(browser, width) {
@@ -75,6 +115,7 @@ async function check(browser, width) {
     assert.equal(await question.evaluate(el => el.open), mobile);
     if (mobile && group) assert(await link.isVisible(), name + " closed its footer group");
   }
+  await checkModalScroll(page);
   await page.close();
 }
 

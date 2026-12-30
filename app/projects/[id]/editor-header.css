@@ -80,7 +80,7 @@ button > .editor-alert { position:absolute; inset-block-start:3px; inset-inline-
 .editor-platform-choice button:is(:hover,[aria-pressed=true]) { color:var(--text); background:var(--selected) }
 
 .editor-actions {
-  position:fixed; inset:auto; z-index:15; margin:0; padding:8px; overflow:auto; overscroll-behavior:contain;
+  position:fixed; inset:auto; z-index:15; margin:0; padding:8px; overflow:auto; overscroll-behavior:none;
   border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--text); box-shadow:0 10px 30px #080c1745;
 }
 .editor-actions h2 { font-size:11px; letter-spacing:.055em; text-transform:uppercase; padding:8px 11px 4px; font-weight:650; color:var(--muted) }

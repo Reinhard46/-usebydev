@@ -74,7 +74,7 @@ html[data-motion="Reduced"] .project-code-workspace { transition: none; }
 .project-code-filters button { flex: 1; padding: 5px 4px; border-radius: 6px; color: var(--muted); font-size: .74rem; white-space: nowrap; }
 .project-code-filters button:hover, .project-code-filters button[aria-pressed="true"] { background: var(--surface); color: var(--text); }
 .project-code-filters span { margin-inline-start: 2px; font-variant-numeric: tabular-nums; }
-.project-code-file-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; min-height: 0; overflow: auto; overscroll-behavior: contain; align-content: start; }
+.project-code-file-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; min-height: 0; overflow: auto; overscroll-behavior: none; align-content: start; }
 .project-code-file-list p { color: var(--muted); font-size: .77rem; margin: 10px 6px; }
 .project-code-file-list button { display: flex; width: 100%; align-items: center; gap: 8px; min-height: 32px; padding: 5px 7px; border: 1px solid transparent; border-radius: 6px; color: var(--muted); font-size: .78rem; text-align: start; }
 .project-code-file-list button:is(:hover, [aria-current="true"]) { color: var(--text); background: var(--selected); }

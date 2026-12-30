@@ -398,7 +398,7 @@ html[data-theme="light"] .legal-document-page {
     max-height: none;
     overflow-y: auto;
     scrollbar-width: thin;
-    overscroll-behavior-y: contain;
+    overscroll-behavior-y: none;
   }
 
   .legal-document-section { scroll-margin-top: 1.25rem; }
@@ -537,7 +537,7 @@ html[data-theme="light"] .legal-document-page {
   background: var(--bg);
   color: var(--text);
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
 }
 .legal-reader-dialog::backdrop { background: transparent; }
 .legal-reader-dialog #legal-document-title:focus { outline: none; }

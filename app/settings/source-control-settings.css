@@ -59,7 +59,7 @@
   block-size: 15rem;
   overflow: auto;
   scrollbar-gutter: stable;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   gap: .6rem;
   margin-top: .85rem;
   padding: .75rem;
