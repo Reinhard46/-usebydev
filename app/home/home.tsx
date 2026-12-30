@@ -2,6 +2,8 @@
 
 import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import type { AccountAvailability } from "../auth/availability";
 import {
   Apple, ArrowRight, ArrowUp, ArrowUpRight, ChevronDown, Check, Mic,
   Monitor, Plus, Smartphone, Sparkles,
@@ -168,7 +170,8 @@ function Details({ show, describe }: { show: (panel: Panel) => void; describe: (
   </>;
 }
 
-export default function Home() {
+export default function Home({ recovery }: { recovery?: AccountAvailability }) {
+  const router = useRouter();
   const input = useRef<HTMLTextAreaElement>(null);
   const [panel, setPanel] = useState<Panel>();
   const [prompt, setPrompt] = useState("");
@@ -204,12 +207,14 @@ export default function Home() {
     </header>
     <main>
       <Hero input={input} prompt={prompt} update={update} begin={begin} />
-      <Featured begin={begin} blocked={!!reason || !!panel} />
+      <Featured begin={begin} blocked={!!reason || !!panel || !!recovery} />
       <Templates prompt={prompt} useIdea={text => { update(text); describe(); }} />
       <Details show={setPanel} describe={describe} />
     </main>
     <Footer home show={setPanel} />
     {panel && <HomePanel panel={panel} describe={describe} close={() => setPanel(undefined)} />}
-    {reason && <SignIn reason={reason} close={() => { saveHomeDraft({ prompt }); setReason(""); }} />}
+    {recovery
+      ? <SignIn recovery={recovery} close={() => router.replace("/")} />
+      : reason && <SignIn reason={reason} close={() => { saveHomeDraft({ prompt }); setReason(""); }} />}
   </div>;
 }

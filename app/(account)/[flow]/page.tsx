@@ -7,6 +7,7 @@ import { mailAvailable } from "../../auth/server";
 import AuthScreen from "../../auth/auth-screen";
 import { authFlows, isAuthFlow } from "../../auth/flow-labels";
 import { publicFont } from "../../home/public-font";
+import Home from "../../home/home";
 import "../../auth/auth.css";
 
 type Props = { params: Promise<{ flow: string }> };
@@ -34,6 +35,7 @@ export default async function AccountPage({ params }: Props) {
   const initial = isPublic ? {
     configured, mail: configured && await mailAvailable(), google: configured && Boolean(googleAuthConfig()),
   } : undefined;
+  if (flow === "forgot-password" && initial) return <Home recovery={initial} />;
   return <main className={isPublic ? `auth-screen public-account ${publicFont.variable}` : "auth-screen"}>
     <section className="auth-screen-card" aria-labelledby="auth-screen-title">
       <Link className="auth-screen-brand" href="/">

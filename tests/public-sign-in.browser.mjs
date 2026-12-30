@@ -55,7 +55,7 @@ async function check(width) {
   await submit.click();
   assert(await password.evaluate(el => document.activeElement === el));
   await button(dialog, "Forgot password?").click();
-  await dialog.getByText(/resets aren’t available/).waitFor();
+  await dialog.getByText("Password recovery will be available when UseByDev launches.").waitFor();
   assert.equal(await dialog.locator("form").count(), 0);
   assert.equal(await page.locator(".page-skeleton:visible").count(), 0);
   await button(dialog, "Back to sign in").click();
@@ -100,6 +100,36 @@ async function check(width) {
   assert(await submit.isEnabled());
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
+
+  // Direct recovery links share the homepage backdrop and keep the original return destination.
+  mode = "preview";
+  const next = "/settings/security";
+  await page.goto(origin + "/login?next=" + encodeURIComponent(next));
+  const forgot = page.locator('a[href="/forgot-password?next=' + encodeURIComponent(next) + '"]');
+  await forgot.click();
+  await page.waitForURL(url => url.pathname === "/forgot-password");
+  const back = dialog.getByRole("link", { name: "Back to sign in" });
+  async function checkRecovery() {
+    await dialog.getByRole("heading", { name: "Forgot password?" }).waitFor();
+    await page.locator("#idea").waitFor();
+    assert(await dialog.evaluate(el => el.matches(":modal") && el.scrollWidth <= el.clientWidth &&
+      getComputedStyle(el, "::backdrop").backdropFilter.includes("blur")));
+    await page.waitForFunction(() => document.activeElement?.id === "account-dialog-title");
+    assert.equal(new URL(await back.getAttribute("href"), origin).searchParams.get("next"), next);
+  }
+  await checkRecovery();
+  await page.reload();
+  await checkRecovery();
+  await back.click();
+  await page.waitForURL(url => url.pathname === "/login" && url.searchParams.get("next") === next);
+  await forgot.waitFor();
+  await page.goto(origin + "/forgot-password");
+  await page.waitForFunction(() => document.activeElement?.id === "account-dialog-title");
+  if (width === 1440) await page.keyboard.press("Escape");
+  else await button(dialog, "Close dialog").click();
+  await page.waitForURL(origin + "/");
+  await dialog.waitFor({ state: "detached" });
+  await page.waitForFunction(draft => document.querySelector("#idea textarea")?.value === draft, initialDraft);
   await page.close();
 }
 

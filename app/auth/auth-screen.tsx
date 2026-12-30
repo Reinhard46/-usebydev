@@ -227,7 +227,7 @@ export function PublicAuthForm({ flow, onSwitch, onExplore, initial }: {
   // A service failure must still offer a retry instead of implying preview mode.
   if (needsMail && !canSubmit) return <div className="account-entry account-access">
     {preview ? <p role="status">{recovery
-      ? "Password resets aren’t available during the private preview. If you need access, ask the person who invited you."
+      ? "Password recovery will be available when UseByDev launches."
       : "UseByDev is in private preview. New accounts will be available at launch. You can still explore projects and templates."}</p> : service}
     <div className="auth-links account-actions">
       {back}
