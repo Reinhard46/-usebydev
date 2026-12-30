@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Search, ShoppingBag, X } from "lucide-react";
+import { ArrowRight, Check, PencilLine, ChevronLeft, ChevronRight, Pause, Play, Search, ShoppingBag, X } from "lucide-react";
+import { briefLimit, joinBrief } from "../build/brief-text";
 import { starters } from "../build/starters";
 import type { HomeDraft } from "./draft";
 import { placement, useProjectLoop } from "./use-project-loop";
@@ -119,15 +120,60 @@ export function Featured({ begin, blocked }: { begin: Begin; blocked: boolean })
   </section>;
 }
 
-export function Templates({ begin }: { begin: Begin }) {
+type Starter = typeof starters[number][0];
+
+const examples: Record<Starter, Project["id"] | "menu" | "board"> = {
+  "Online store": "forma", Portfolio: "cedar", "Booking site": "rally", "Web app": "board",
+  Restaurant: "menu", Property: "northline", "Product launch": "goodform", "Local services": "brenolo",
+};
+
+function TemplateArt({ name }: { name: Starter }) {
+  const id = examples[name];
+  if (id === "menu") return <div className={styles.menuPreview} aria-hidden="true">
+    <strong>Oliva</strong><span>Seasonal menu</span>
+    <p>Burrata &amp; basil <i>9</i></p><p>Lemon tagliatelle <i>16</i></p><p>Almond cake <i>7</i></p>
+  </div>;
+  if (id === "board") return <div className={styles.boardPreview} aria-hidden="true">
+    <strong>Studio projects</strong>
+    <div><span>Website launch</span>In progress</div>
+    <div><span>Brand refresh</span>In review</div>
+    <div><span>Product photos</span>Done</div>
+  </div>;
+  return <Cover id={id} />;
+}
+
+export function Templates({ prompt, useIdea }: { prompt: string; useIdea: (text: string) => void }) {
+  const [index, setIndex] = useState(0);
+  const [edits, setEdits] = useState<Partial<Record<Starter, string>>>({});
+  const [name, , brief] = starters[index];
+  const idea = edits[name] ?? (name === "Online store"
+    ? "Build a shop for my handmade ceramics. Include a gallery of vases, bowls and mugs, product pages and a shopping bag."
+    : brief);
+  const addition = idea.trim();
+  const included = prompt.trim() === addition || prompt.endsWith("\n\n" + addition);
+  const append = !!prompt.trim() && !included;
+  const result = included ? prompt : append ? joinBrief(prompt, addition) : addition;
+  const tooLong = result.length > briefLimit;
+
   return <section className={styles.section} id="templates" aria-labelledby="templates-title">
-    <h2 id="templates-title">Starter templates</h2>
+    <h2 id="templates-title">Start with a template</h2>
+    <p className={styles.subtitle}>Pick a starting point and edit the idea.</p>
     <div className={styles.templateGrid}>
-      {starters.map(([name, Icon, brief]) =>
-        <button key={name} type="button" aria-haspopup="dialog"
-          onClick={() => begin(`Customize the ${name.toLowerCase()} template in your workspace.`, { starter: brief, target: "web" })}>
-          <Icon size={24} aria-hidden="true" /><strong>{name}</strong><ArrowRight size={18} aria-hidden="true" />
+      {starters.map(([label, Icon], i) =>
+        <button key={label} type="button" aria-pressed={index === i} aria-controls="template-preview" onClick={() => setIndex(i)}>
+          <Icon size={22} aria-hidden="true" /><strong>{label}</strong>{index === i && <Check size={18} aria-hidden="true" />}
         </button>)}
+    </div>
+    <div className={styles.templatePreview} id="template-preview">
+      <div className={styles.templateArt}><TemplateArt name={name} /></div>
+      <div>
+        <label htmlFor="template-idea"><PencilLine size={19} aria-hidden="true" /> Edit your idea<span className="sr-only"> for {name}</span></label>
+        <textarea key={name} id="template-idea" rows={3} maxLength={briefLimit} value={idea}
+          onChange={event => setEdits({ ...edits, [name]: event.target.value })} />
+        <button type="button" className={styles.primary} disabled={!addition || tooLong}
+          onClick={() => useIdea(result)}>{append ? "Add to my idea" : "Use this idea"} <ArrowRight aria-hidden="true" /></button>
+        {tooLong && <p role="alert">Shorten the combined idea by {result.length - briefLimit} characters. Your existing text is unchanged.</p>}
+      </div>
     </div>
   </section>;
 }

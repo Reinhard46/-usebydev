@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import NotificationSwitchToast from "./notification-switch-toast";
 import type { PreferenceConfirmation } from "./notification-switch-toast";
 import { useSettingsTarget } from "./use-settings-target";
@@ -37,22 +37,22 @@ function effectiveChoices(choices: Choices, gpc: boolean): Choices {
   return { ...choices, doNotShare, marketing: choices.marketing && !doNotShare };
 }
 
-export default function CookiePreferences() {
+export default function CookiePreferences({ standalone = false }: { standalone?: boolean }) {
   const [record, setRecord] = useState<CookieRecord>();
   const [gpc, setGpc] = useState(false);
   const [ready, setReady] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(standalone);
   const [draft, setDraft] = useState<Partial<Choices>>({});
   const [saveStatus, setSaveStatus] = useState<"saved" | "rejected" | "failed">();
   const [confirmation, setConfirmation] = useState<PreferenceConfirmation>();
-  useSettingsTarget("cookies", ready, setOpen);
+  useSettingsTarget("cookies", ready && !standalone, setOpen);
   const manage = useRef<HTMLButtonElement>(null);
   const nextConfirmation = useRef(0);
   const dismissConfirmation = useCallback((id: number) => {
     setConfirmation((item) => item?.id === id ? undefined : item);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setRecord(readRecord());
     setGpc((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true);
     setReady(true);
@@ -122,14 +122,14 @@ export default function CookiePreferences() {
   }
 
   return <>
-    <div className="privacy-row" id="cookie-preferences">
+    {!standalone && <div className="privacy-row" id="cookie-preferences">
       <div>
         <h3>Cookie preferences</h3>
         <p>Choose which optional cookies to allow in this browser.</p>
       </div>
       <button ref={manage} type="button" className="secondary" aria-expanded={open} aria-controls="privacy-cookie-panel"
         onClick={() => open ? close() : setOpen(true)}>Manage cookies</button>
-    </div>
+    </div>}
     {!open && <div className="privacy-cookie-summary">
       <ul aria-label="Saved cookie preferences">
         {categories.map(({ key, label }) => <li key={key} data-enabled={summary[key]}>
@@ -140,11 +140,11 @@ export default function CookiePreferences() {
     </div>}
     <section id="privacy-cookie-panel" className="privacy-cookie-panel" aria-labelledby="privacy-cookie-title" hidden={!open}
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (standalone || event.key !== "Escape") return;
         event.stopPropagation();
         close();
       }}>
-      <h3 id="privacy-cookie-title">Cookie preferences</h3>
+      <h3 id="privacy-cookie-title" className={standalone ? "sr-only" : undefined}>Cookie preferences</h3>
       <p>Changes take effect when you save.</p>
       <div className="privacy-cookie-essential">
         <div>
@@ -171,11 +171,11 @@ export default function CookiePreferences() {
         <button className="secondary" type="button" disabled={!ready} onClick={() => save(true)}>Accept all</button>
         <button className="secondary" type="button" disabled={!ready} onClick={() => save()}>Save preferences</button>
       </div>
-      <ul className="notification-switch-toasts privacy-cookie-toasts" aria-label="Cookie preference updates"
+      {!standalone && <ul className="notification-switch-toasts privacy-cookie-toasts" aria-label="Cookie preference updates"
         aria-live="polite" aria-relevant="additions">
         {confirmation && <NotificationSwitchToast key={confirmation.id} confirmation={confirmation}
           onDismiss={dismissConfirmation} />}
-      </ul>
+      </ul>}
     </section>
   </>;
 }

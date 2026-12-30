@@ -1,14 +1,22 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, ChevronDown, X } from "lucide-react";
+import { ArrowUp, ChevronDown, History, Layers, Monitor, PencilLine, X } from "lucide-react";
+import Image from "next/image";
+import CookiePreferences from "../settings/cookie-preferences";
 import { ContactForm } from "../settings/legal-contact";
 import { legalDocumentHref } from "../settings/legal-data";
-import { freeFeatures } from "../settings/plan-options";
 import styles from "./home.module.css";
 
-const titles = { about: "About UseByDev", pricing: "Pricing", support: "Contact support" };
+const titles = { pricing: "Pricing", support: "Contact support", cookies: "Cookie preferences" };
 export type Panel = keyof typeof titles;
 
-export function HomePanel({ panel, close }: { panel: Panel; close: () => void }) {
+export function Brand({ href = "#top" }: { href?: string }) {
+  return <a className={styles.brand} href={href} aria-label="UseByDev home">
+    <Image src="/favicon.svg" width={68} height={68} alt="" loading="eager" unoptimized />
+    <span>UseBy<span>Dev</span></span>
+  </a>;
+}
+
+export function HomePanel({ panel, close, describe }: { panel: Panel; close: () => void; describe?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +26,7 @@ export function HomePanel({ panel, close }: { panel: Panel; close: () => void })
     return () => element.close();
   }, []);
 
-  return <dialog className={styles.panel} ref={dialog} aria-labelledby="home-panel-title"
+  return <dialog className={`${styles.panel} ${styles.infoPanel}`} data-panel={panel} ref={dialog} aria-labelledby="home-panel-title"
     onCancel={event => { event.preventDefault(); if (!busy) close(); }}
     onClick={event => {
       if (busy || event.target !== event.currentTarget) return;
@@ -30,15 +38,27 @@ export function HomePanel({ panel, close }: { panel: Panel; close: () => void })
       <button type="button" disabled={busy} aria-label="Close dialog" onClick={close}><X size={21} /></button>
     </header>
     {panel === "support" && <ContactForm onBusy={setBusy} />}
-    {panel === "pricing" && <>
-      <h3>Free plan</h3>
-      <p>{freeFeatures} are included. No credits or payment are required.</p>
-      <p>Free is the only plan currently available.</p>
-    </>}
-    {panel === "about" && <>
-      <p>UseByDev helps you turn a description into a website or app preview. Explore projects, choose a template or write your own brief before signing in.</p>
-      <p>In your workspace, refine the result and share a link when you’re ready.</p>
-      <a href="#how-it-works" onClick={close}>How it works</a>
+    {panel === "pricing" && <div className={styles.plan}>
+      <div>
+        <h3>Free</h3>
+        <p>No credits or payment required. Sign in to start building.</p>
+        {describe
+          ? <button className={styles.primary} onClick={() => { dialog.current?.close(); close(); describe(); }}>Describe your idea <ArrowUp /></button>
+          : <a className={styles.primary} href="/#idea">Describe your idea <ArrowUp /></a>}
+      </div>
+      <div>
+        <h3>What’s included</h3>
+        <ul>
+          <li><PencilLine />Project drafts</li>
+          <li><Layers />Build plans</li>
+          <li><Monitor />Web previews</li>
+          <li><History />Project backups</li>
+        </ul>
+      </div>
+    </div>}
+    {panel === "cookies" && <>
+      <p>UseByDev currently uses no analytics or marketing trackers. <a href={legalDocumentHref("cookies")}>Cookie Policy</a></p>
+      <CookiePreferences standalone />
     </>}
   </dialog>;
 }
@@ -55,29 +75,31 @@ function FooterGroup({ heading, children }: { heading: string; children: ReactNo
   </section>;
 }
 
-export function Footer({ brand, show }: { brand: ReactNode; show: (panel: Panel) => void }) {
+export function Footer({ home = false, show }: { home?: boolean; show: (panel: Panel) => void }) {
+  const base = home ? "" : "/";
   function action(panel: Panel) {
     return <button type="button" aria-haspopup="dialog" onClick={() => show(panel)}>{titles[panel]}</button>;
   }
 
   return <footer className={styles.footer}>
     <div className={styles.footerBrand}>
-      {brand}
+      <Brand href={home ? "#top" : "/"} />
       <p>Create websites and apps with AI.</p>
     </div>
     <nav aria-label="Footer">
       <FooterGroup heading="Product">
-        <a href="#projects">Projects</a>
-        <a href="#templates">Templates</a>
+        <a href={base + "#projects"}>Explore projects</a>
+        <a href={base + "#templates"}>Templates</a>
         {action("pricing")}
       </FooterGroup>
       <FooterGroup heading="Resources">
-        <a href="#how-it-works">How it works</a>
-        <a href="#faq">FAQ</a>
+        <a href={base + "#how-it-works"}>How it works</a>
+        <a href={base + "#faq"}>FAQ</a>
         {action("support")}
+        <a href="/help">Help Centre</a>
       </FooterGroup>
       <div>
-        <FooterGroup heading="Company">{action("about")}</FooterGroup>
+        <FooterGroup heading="Company"><a href="/about">About UseByDev</a></FooterGroup>
         <div className={styles.legal}>
           <a href={legalDocumentHref("terms")}>Terms of Service</a>
           <a href={legalDocumentHref("privacy")}>Privacy Policy</a>
@@ -86,6 +108,7 @@ export function Footer({ brand, show }: { brand: ReactNode; show: (panel: Panel)
     </nav>
     <div className={styles.copyright}>
       <span>© {new Date().getUTCFullYear()} UseByDev</span>
+      {action("cookies")}
       <a href="#top">Back to top <ArrowUp size={16} aria-hidden="true" /></a>
     </div>
   </footer>;

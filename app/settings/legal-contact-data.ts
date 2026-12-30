@@ -8,15 +8,19 @@ export const contactTopics = {
 };
 
 export type ContactTopic = keyof typeof contactTopics;
-export type ContactRequest = { email: string; topic: ContactTopic; requestId: string };
+export const contactMessageLimit = 2000;
+export type ContactRequest = { email: string; topic: ContactTopic; requestId: string; message?: string };
 export type ContactItem = ContactRequest & { createdAt: string };
 
 export function readContact(input: unknown): ContactRequest | null {
   if (!input || typeof input !== "object") return null;
-  const { email, topic, requestId } = input as Partial<ContactRequest>;
+  const { email, topic, requestId, message } = input as Partial<ContactRequest>;
   if (!email || typeof email !== "string" || email.length > 254
     || !/^[^\s@<>?,;:&#%]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email.trim())
     || !topic || typeof topic !== "string" || !Object.hasOwn(contactTopics, topic)
     || typeof requestId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)) return null;
-  return { email: email.trim(), topic, requestId };
+  // Older clients and existing inbox entries may have requested a reply without a message.
+  if (message === undefined || message === null) return { email: email.trim(), topic, requestId };
+  if (typeof message !== "string" || !message.trim() || message.length > contactMessageLimit || message.includes("\0")) return null;
+  return { email: email.trim(), topic, requestId, message: message.trim() };
 }

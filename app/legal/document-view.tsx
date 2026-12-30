@@ -21,7 +21,7 @@ function DocumentInline({ text }: { text: string }) {
   });
 }
 
-function DocumentBlock({ text }: { text: string }) {
+export function DocumentBlock({ text }: { text: string }) {
   const lines = text.split("\n");
   const table = lines.map((line) => /^\s*\|(.+)\|\s*$/.exec(line)?.[1].split("|").map((cell) => cell.trim()));
   const [headers, divider, ...rows] = table;

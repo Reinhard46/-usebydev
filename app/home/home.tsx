@@ -3,23 +3,16 @@
 import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import Image from "next/image";
 import {
-  Apple, ArrowRight, ArrowUp, ArrowUpRight, ChevronDown, MessageCircle, Mic,
-  Monitor, PanelsTopLeft, Plus, Rocket, Smartphone, Sparkles,
+  Apple, ArrowRight, ArrowUp, ArrowUpRight, ChevronDown, Check, Mic,
+  Monitor, Plus, Smartphone, Sparkles,
 } from "lucide-react";
 import { briefLimit } from "../build/brief-text";
 import { notifyAccountTabs } from "../auth/account-events";
-import { Footer, HomePanel, type Panel } from "./footer";
+import { Brand, Footer, HomePanel, type Panel } from "./footer";
 import { readHomeDraft, saveHomeDraft } from "./draft";
 import { Featured, Templates, type Begin } from "./showcase";
 import SignIn from "./sign-in";
 import styles from "./home.module.css";
-
-function Brand() {
-  return <a className={styles.brand} href="#top" aria-label="UseByDev home">
-    <Image src="/favicon.svg" width={68} height={68} alt="" loading="eager" unoptimized />
-    <span>UseBy<span>Dev</span></span>
-  </a>;
-}
 
 function Navigation() {
   return <nav aria-label="Explore">
@@ -90,7 +83,7 @@ function Hero({ prompt, update, begin, input }: {
     <Waves />
     <h1 id="home-title">What will you <em>build?</em></h1>
     <p role="status">{signedOut ? "You’re signed out." : "Start with your idea or explore a project below."}</p>
-    <form className={styles.composer} onSubmit={event => { event.preventDefault(); begin("Continue building in your workspace."); }}>
+    <form id="idea" className={styles.composer} onSubmit={event => { event.preventDefault(); begin("Continue building in your workspace."); }}>
       <textarea ref={input} placeholder="Describe your website or app..." aria-label="Describe your website or app" rows={2}
         maxLength={briefLimit} value={prompt} onChange={event => update(event.target.value)}
         onKeyDown={event => {
@@ -116,20 +109,21 @@ function Hero({ prompt, update, begin, input }: {
 }
 
 const steps = [
-  [MessageCircle, "Describe your idea", "Write a brief or choose a template."],
-  [Monitor, "Preview and refine", "Check the result on desktop and mobile."],
-  [Rocket, "Publish when ready", "Share a link to your web preview."],
+  ["Describe your idea", "Write a brief or choose a template. Sign in to start building."],
+  ["Preview and refine", "Check your shop on desktop and mobile. Adjust the layout, colours and text."],
+  ["Share your preview", "Publish when you’re ready. Anyone with the link can view your web preview."],
 ] as const;
 
 const questions = [
   ["Can I explore without an account?", "Yes. Browse projects and templates, then describe your idea. Sign in when you’re ready to build."],
-  ["How much does it cost?", "UseByDev currently offers a Free plan. You can create drafts, build plans, previews and backups without buying credits."],
+  ["How much does it cost?", "UseByDev currently offers a Free plan. You can create drafts, build plans, previews and backups without buying credits.", "pricing"],
   ["Can I build a website or a mobile app?", "Yes. Choose Website, Native app, iOS or Android to guide the brief. You’ll start with a web preview. A native build, device testing and an app store release each need separate setup."],
-  ["Who can see my drafts?", "Your drafts stay in your signed-in workspace. Anyone with a published preview link can see the version you shared."],
+  ["Who can see my drafts?", "Projects are saved in your browser. Publishing shares a web preview with anyone who has the link. Export a backup before clearing your browser data.", "privacy"],
+  ["Can I use my own designs and images?", "Yes. Use material you own or have permission to publish. Review generated content and any third-party licences before sharing your project.", "terms"],
   ["Can I make changes after publishing?", "Yes. Keep editing your draft and publish a new preview when you’re ready to share the changes."],
 ];
 
-function Details({ contact, describe }: { contact: () => void; describe: () => void }) {
+function Details({ show, describe }: { show: (panel: Panel) => void; describe: () => void }) {
   const firstAnswer = useRef<HTMLDetailsElement>(null);
   useLayoutEffect(() => {
     // Pick an initial layout once. Preserve the visitor’s choices on resize.
@@ -140,22 +134,34 @@ function Details({ contact, describe }: { contact: () => void; describe: () => v
     <section className={styles.section} id="how-it-works">
       <h2>How it works</h2>
       <div className={styles.points}>
-        {steps.map(([Icon, heading, body]) =>
-          <article key={heading}><Icon aria-hidden="true" /><h3>{heading}</h3><p>{body}</p></article>)}
+        {steps.map(([heading, body], index) =>
+          <article key={heading}>
+            <div className={styles.stepArt} aria-hidden="true">
+              {index === 0 && <span>Build a shop for my handmade ceramics.<ArrowUp /></span>}
+              {index === 1 && <Image alt="" src="/showcase/forma.webp" width={260} height={161} unoptimized />}
+              {index === 2 && <><Check />Preview published</>}
+            </div>
+            <h3><span>{index + 1}</span>{heading}</h3><p>{body}</p>
+          </article>)}
       </div>
+      <a href="#templates" className={styles.textLink}>Browse templates <ArrowRight size={18} /></a>
     </section>
     <section className={styles.faq} id="faq" aria-labelledby="faq-title">
       <h2 id="faq-title">Frequently asked questions</h2>
       <div className={styles.questions}>
-        {questions.map(([title, description], index) =>
+        {questions.map(([title, description, more], index) =>
           <details key={title} ref={index === 0 ? firstAnswer : undefined}>
             <summary>{title}</summary>
-            <p>{description}</p>
+            <p>{description}
+              {more === "pricing" && <> <button type="button" aria-haspopup="dialog" onClick={() => show("pricing")}>See pricing</button></>}
+              {more === "privacy" && <> <a href="/legal/privacy-policy">Privacy Policy</a></>}
+              {more === "terms" && <> <a href="/legal/terms-of-service">Terms of Service</a></>}
+            </p>
           </details>)}
       </div>
       <div className={styles.contact}>
         <p>Can’t find an answer?</p>
-        <button type="button" aria-haspopup="dialog" onClick={contact}>Contact support <ArrowUpRight aria-hidden="true" /></button>
+        <button type="button" aria-haspopup="dialog" onClick={() => show("support")}>Contact support <ArrowUpRight aria-hidden="true" /></button>
       </div>
     </section>
     <section className={styles.cta} aria-labelledby="ready-title">
@@ -181,7 +187,7 @@ export default function Home() {
     const field = input.current;
     if (!field) return;
     field.focus({ preventScroll: true });
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = document.documentElement.dataset.motion === "Reduced" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     field.scrollIntoView({ block: "center", behavior: reduced ? "instant" : "smooth" });
   }
 
@@ -204,11 +210,11 @@ export default function Home() {
     <main>
       <Hero input={input} prompt={prompt} update={update} begin={begin} />
       <Featured begin={begin} blocked={!!reason || !!panel} />
-      <Templates begin={begin} />
-      <Details contact={() => setPanel("support")} describe={describe} />
+      <Templates prompt={prompt} useIdea={text => { update(text); describe(); }} />
+      <Details show={setPanel} describe={describe} />
     </main>
-    <Footer brand={<Brand />} show={setPanel} />
-    {panel && <HomePanel panel={panel} close={() => setPanel(undefined)} />}
+    <Footer home show={setPanel} />
+    {panel && <HomePanel panel={panel} describe={describe} close={() => setPanel(undefined)} />}
     {reason && <SignIn reason={reason} close={() => { saveHomeDraft({ prompt }); setReason(""); }} />}
   </div>;
 }

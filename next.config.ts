@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   async headers() {
     // Leave customer-published pages and embedded previews under their own policies.
     const privateSurfaces = [
-      "/", "/admin/:path*", "/build/:path*", "/settings/:path*", "/projects/:path*",
+      "/", "/help", "/about", "/legal/:path*", "/admin/:path*", "/build/:path*", "/settings/:path*", "/projects/:path*",
       "/login", "/register", "/forgot-password", "/reset-password", "/verify-email",
       "/two-factor", "/change-password", "/change-email", "/api/auth/:path*",
     ];

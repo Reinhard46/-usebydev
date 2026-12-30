@@ -4,6 +4,8 @@ import { connection } from "next/server";
 import { legalDocumentFromSlug, legalDocumentTitles } from "../../settings/legal-data";
 import { readerDocument } from "../../settings/legal-documents.server";
 import DocumentView from "../document-view";
+import ReaderShell from "../reader-shell";
+import PublicDocument from "../public-document";
 
 type Props = { params: Promise<{ document: string }> };
 
@@ -22,5 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function LegalDocumentPage({ params }: Props) {
   const id = await documentId(params);
   await connection();
-  return <DocumentView {...readerDocument(id)} />;
+  const data = readerDocument(id);
+  if (id === "terms" || id === "privacy" || id === "cookies") return <PublicDocument {...data} />;
+  return <ReaderShell><DocumentView {...data} /></ReaderShell>;
 }

@@ -41,9 +41,15 @@ test("acceptance must match the signed-in account, reviewed text and timestamp",
   }
 });
 
-test("contact requests accept only a reply address, supported topic and request ID", () => {
+test("guest requests validate messages and still read existing reply requests", () => {
   const data = { email: "person@example.invalid", topic: "privacy", requestId: "10000000-0000-4000-8000-000000000000" };
   assert.deepEqual(readContact({ ...data, email: " person@example.invalid ", other: 3 }), data);
+  assert.deepEqual(readContact({ ...data, message: null }), data);
+  assert.deepEqual(readContact({ ...data, message: " Help\nplease " }), { ...data, message: "Help\nplease" });
+  assert.equal(readContact({ ...data, message: "a".repeat(2000) }).message.length, 2000);
+  for (const message of ["", "  ", "a".repeat(2001), {}, 1, "a\0b"]) {
+    assert.equal(readContact({ ...data, message }), null);
+  }
   for (const changes of [{ email: "invalid" }, { email: "one@example.invalid,two@example.invalid" },
     { email: "test@example.invalid\n" + "another" }, { topic: "constructor" }, { topic: "unknown" },
     { requestId: "bad" }, { requestId: null }]) assert.equal(readContact({ ...data, ...changes }), null);
