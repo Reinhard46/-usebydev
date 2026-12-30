@@ -226,17 +226,61 @@ async function homepage(page) {
   check(await open.evaluate(button => button === document.activeElement));
   check(await brief.inputValue() === prompt);
   mark("home carousel and project expansion");
-  await page.getByRole("button", { name: "Next project" }).click();
-  await page.getByRole("button", { name: "Previous project" }).click();
   const projects = page.locator("#projects");
+  const track = projects.locator("[data-track]");
+  const pause = projects.getByRole("button", { name: "Pause scrolling" });
+  const play = projects.getByRole("button", { name: "Play scrolling" });
+  await pause.click();
+  await play.waitFor();
+  const locationOfCards = () => track.locator("button").evaluateAll(cards => cards.map(card => card.style.transform).join("|"));
+  const selectable = track.locator('button:not([hidden]):not([tabindex="-1"])');
+  const stopped = await locationOfCards();
+  await delay(150);
+  check(stopped === await locationOfCards());
+  if (page.viewportSize().width <= 579) {
+    mark("home project touch swipe");
+    await track.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const box = await track.boundingBox();
+    const finger = await page.context().newCDPSession(page);
+    const touch = (type, fraction) => finger.send("Input.dispatchTouchEvent", {
+      type, touchPoints: fraction === undefined ? [] : [{ x: box.x + box.width * fraction, y: box.y + box.height / 3 }],
+    });
+    const name = await selectable.first().getAttribute("data-title");
+    const moving = track.locator(`button[data-title="${name}"]`);
+    const start = (await moving.boundingBox()).x;
+    await touch("touchStart", .8);
+    for (let i = 1; i <= 6; i++) await touch("touchMove", .8 - .05 * i);
+    check((await moving.boundingBox()).x < start - box.width * .12);
+    await touch("touchMove", .15);
+    await touch("touchEnd");
+    await finger.detach();
+    await page.waitForFunction(() => !document.querySelector("[data-track][data-dragging]"));
+    check(!await modal.isVisible());
+  }
+  mark("home project preview");
+  await projects.getByRole("button", { name: "Next project" }).click();
+  await projects.getByRole("button", { name: "Previous project" }).click();
+  await selectable.first().click();
+  await modal.getByRole("button", { name: "Use this project" }).waitFor();
+  check(await modal.locator("input").count() === 0);
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "detached" });
+  check(await play.isVisible() && await brief.inputValue() === prompt);
   await projects.getByRole("button", { name: "View all" }).click();
-  check(await projects.getByRole("button", { name: /^Use / }).count() === 6);
+  check(await projects.getByRole("button", { name: /^Preview / }).count() === 6);
   check(await page.getByRole("searchbox").count() === 0);
-  await projects.getByRole("button", { name: /Use Rally/ }).click();
+  await projects.getByRole("button", { name: /Preview Rally/ }).click();
+  await modal.getByRole("heading", { name: "Rally" }).waitFor();
+  await modal.getByRole("button", { name: "Use this project" }).click();
   await modal.getByRole("button", { name: "Close dialog" }).click();
   await modal.waitFor({ state: "detached" });
   await projects.getByRole("button", { name: "Show less" }).click();
-  check(await projects.getByRole("button", { name: /^Use / }).count() === (page.viewportSize().width <= 800 ? 1 : 3));
+  await play.click();
+  await pause.waitFor();
+  const before = await locationOfCards();
+  await delay(400);
+  check(before !== await locationOfCards());
+  check(await brief.inputValue() === prompt);
   check(await page.locator("#templates button").count() === 8);
 
   mark("home footer navigation");

@@ -1,8 +1,9 @@
 import Image from "next/image";
-import { useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, Search, ShoppingBag } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Search, ShoppingBag, X } from "lucide-react";
 import { starters } from "../build/starters";
 import type { HomeDraft } from "./draft";
+import { placement, useProjectLoop } from "./use-project-loop";
 import styles from "./home.module.css";
 
 export type Begin = (reason: string, choice?: Omit<HomeDraft, "prompt">) => void;
@@ -26,7 +27,7 @@ type Project = typeof projects[number];
 function Cover({ id, eager = false }: { id: Project["id"]; eager?: boolean }) {
   const shop = id === "goodform";
   const editorial = id === "cedar";
-  const picture = <Image alt="" src={`/showcase/${id}.webp`} unoptimized fill loading={eager ? "eager" : "lazy"} />;
+  const picture = <Image alt="" src={`/showcase/${id}.webp`} draggable={false} unoptimized fill loading={eager ? "eager" : "lazy"} />;
   return <span className={styles.cover} data-cover={id} aria-hidden="true">
     {shop || editorial ? <>
       <span className={styles.coverImage}>{picture}</span>
@@ -41,38 +42,80 @@ function Cover({ id, eager = false }: { id: Project["id"]; eager?: boolean }) {
   </span>;
 }
 
-function ProjectCard({ project, begin, eager }: { project: Project; begin: Begin; eager?: boolean }) {
-  const { title, type, brief, id } = project;
-  return <button type="button" className={styles.card} aria-haspopup="dialog" aria-label={`Use ${title} — ${type}`}
-    onClick={() => begin(`Start with the ${title} project brief in your workspace.`, { starter: brief, target: id === "rally" ? "native" : "web" })}>
-    <Cover id={id} eager={eager} />
-    <span className={styles.caption}><span>{title} — {type}</span> <ArrowRight /></span>
+const initial = projects.length - 1;
+
+function ProjectCard({ project, index, preview }: { project: Project; index?: number; preview: () => void }) {
+  const { title, type, id } = project;
+  return <button type="button" className={styles.card} aria-haspopup="dialog" aria-label={`Preview ${title} — ${type}`}
+    data-title={title} style={index === undefined ? undefined : placement(index, initial, projects.length)}
+    onClick={preview}>
+    <Cover id={id} eager />
+    <span className={styles.caption}>
+      <span>{title}</span><span className={styles.projectType}>{type}</span><ArrowRight aria-hidden="true" />
+    </span>
   </button>;
 }
 
-export function Featured({ begin }: { begin: Begin }) {
+function ProjectPreview({ project, close, begin }: { project: Project; close: () => void; begin: Begin }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { title, type, id, brief } = project;
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  function startProject() {
+    close();
+    begin(`Start with the ${title} project brief in your workspace.`, { starter: brief, target: id === "rally" ? "native" : "web" });
+  }
+  return <dialog className={`${styles.panel} ${styles.projectPreview}`} ref={dialog} aria-labelledby="project-title"
+    onCancel={event => { event.preventDefault(); close(); }}
+    onClick={event => {
+      if (event.target !== event.currentTarget) return;
+      const box = event.currentTarget.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();
+    }}>
+    <header>
+      <div><h2 id="project-title">{title}</h2><span>{type}</span></div>
+      <button type="button" aria-label="Close preview" onClick={close}><X size={21} /></button>
+    </header>
+    <Cover id={id} eager />
+    <button type="button" className={styles.primary} aria-haspopup="dialog" onClick={startProject}>
+      Use this project <ArrowRight size={19} aria-hidden="true" />
+    </button>
+  </dialog>;
+}
+
+export function Featured({ begin, blocked }: { begin: Begin; blocked: boolean }) {
   const [expanded, setExpanded] = useState(false);
-  const [index, setIndex] = useState(1);
-  const at = (offset: number) => (index + offset + projects.length) % projects.length;
+  const [preview, setPreview] = useState<Project>();
+  const { rail, step, paused, setPaused, announcement } = useProjectLoop(initial, blocked || !!preview, expanded);
   return <section className={styles.featured} id="projects" aria-labelledby="featured-title" aria-roledescription={expanded ? undefined : "carousel"}>
     <div className={styles.projectTitle}>
       <h2 id="featured-title">Explore projects</h2>
       <button type="button" aria-controls="project-list" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? "Show less" : "View all"} <ArrowRight aria-hidden="true" />
       </button>
+      {!expanded && <button type="button" className={styles.playback} onClick={() => setPaused(!paused)}
+        aria-label={paused ? "Play scrolling" : "Pause scrolling"}>
+        {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+      </button>}
     </div>
     {expanded ? <div className={styles.grid} id="project-list">
-      {projects.map(project => <ProjectCard key={project.id} project={project} begin={begin} />)}
-    </div> : <div className={styles.rail} id="project-list">
-      {[-1, 0, 1].map(offset =>
-        <ProjectCard key={projects[at(offset)].id} begin={begin} project={projects[at(offset)]} eager />)}
+      {projects.map(project => <ProjectCard key={project.id} project={project} preview={() => setPreview(project)} />)}
+    </div> : <div className={styles.rail} ref={rail} id="project-list">
+      <div className={styles.track} data-track="">
+        {projects.map((project, index) => <ProjectCard key={project.id} project={project}
+          index={index} preview={() => setPreview(project)} />)}
+      </div>
       {([-1, 1] as const).map(direction =>
-        <button key={direction} className={styles.arrow} type="button" onClick={() => setIndex(at(direction))}
+        <button key={direction} className={styles.arrow} type="button" data-direction={direction} onClick={() => step.current(direction)}
           aria-label={direction < 0 ? "Previous project" : "Next project"}>
           {direction < 0 ? <ChevronLeft /> : <ChevronRight />}
         </button>)}
-      <span aria-live="polite" className="sr-only">{projects[index].title}, {index + 1} of {projects.length}</span>
+      <span aria-live="polite" className="sr-only">{announcement}</span>
     </div>}
+    {preview && <ProjectPreview project={preview} begin={begin} close={() => setPreview(undefined)} />}
   </section>;
 }
 

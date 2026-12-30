@@ -203,7 +203,7 @@ export default function Home() {
     </header>
     <main>
       <Hero input={input} prompt={prompt} update={update} begin={begin} />
-      <Featured begin={begin} />
+      <Featured begin={begin} blocked={!!reason || !!panel} />
       <Templates begin={begin} />
       <Details contact={() => setPanel("support")} describe={describe} />
     </main>
