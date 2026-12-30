@@ -14,7 +14,7 @@ const guides = [
   ["Preview on a phone", "In the project editor, select Mobile to check the smaller layout. After publishing a website, open Website QR code and scan it with your phone’s camera. A web preview is separate from a native iOS or Android release."],
   ["Publish and share a website", "Review the text, images and links in your preview. Remove anything private, then use the project’s publish controls. Anyone with the published link can open it. To share changes, edit your draft and publish again."],
   ["Back up or restore your work", "Your workspace projects are stored in this browser. Before changing devices or clearing site data, open Settings, then Privacy & Data. Under Project backups, export your project to a file. Use the import option there to restore it."],
-  ["Get help with your account", "Use Forgot password on the sign-in form to request a reset. If you can’t sign in, select the relevant topic in the form below. For data access or deletion requests, we’ll check your identity before taking action."],
+  ["Get help with your account", "Choose Forgot password on the sign-in form for the available recovery options. During private preview, ask the person who invited you for help with access. Never share your password or verification codes."],
 ] as const;
 
 export default function Help() {
@@ -24,7 +24,8 @@ export default function Help() {
       <div className={styles.guides}>
         <div className={styles.questions}>
           {guides.map(([title, answer], i) =>
-            <details key={title} open={i === 0} suppressHydrationWarning><summary>{title}</summary><p>{answer}</p></details>)}
+            <details key={title} id={title === "Get help with your account" ? "account-help" : undefined}
+              open={i === 0} suppressHydrationWarning><summary>{title}</summary><p>{answer}</p></details>)}
         </div>
         <nav aria-label="Get started">
           <a href="/#idea">Describe your idea <ArrowRight size={17} /></a>

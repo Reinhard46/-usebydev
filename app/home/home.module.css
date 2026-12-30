@@ -621,21 +621,15 @@
   .featured .projectTitle h2 { font-size: clamp(17px, 5vw, 20px); }
   .featured .projectTitle button { font-size: 13px; gap: 3px; }
 }
-.home .dialog { padding: clamp(20px, 4vw, 30px); border-radius: 20px; width: min(440px, calc(100% - 1.5rem)); }
+.home .dialog { padding: clamp(20px, 4vw, 30px); border-radius: 20px; width: min(440px, calc(100% - 1.5rem)); overscroll-behavior: contain; }
 .home .dialog::backdrop { background: #071d35a8; backdrop-filter: blur(6px); }
-.home .dialog h2 { font-size: 26px; outline: none; letter-spacing: -.04em; }
-.dialog :global(.auth-form) fieldset button { background: #056bd3; color: white; }
-.dialog :global(.auth-field) input { min-height: 44px; }
-.dialog :global(.auth-form) button { min-height: 44px; width: 100%; }
-.dialog :global(.auth-links) { justify-content: space-between; gap: .75rem; margin-top: 1rem; }
-.dialog :global(.auth-links) button { color: var(--cyan); font-weight: 640; }
-.dialog :global(.auth-message[role="alert"]) { color: #ffc3c3; }
-.dialog :global(.auth-availability) { min-height: 1.5rem; }
-.dialog :global(.auth-availability) p { margin: 0; }
-.dialog :global(.auth-availability) button { padding: 0 5px; min-height: auto; }
-.dialog :global(.auth-form) { padding-block-end: 22px; }
-.dialog :global(.auth-form) :is([role="alert"], [role="status"]) { margin: 0 0 -22px; }
-.dialog :global(.auth-form) + :global(.auth-links) { margin-top: .45rem; }
+.home .dialog h2 { font-size: clamp(22px, 6.4vw, 26px); line-height: 1.2; outline: none; letter-spacing: -.04em; }
+@media (max-height: 630px) {
+  .home .dialog { padding-block: 12px; }
+}
+.dialog :global(.account-dialog-heading) { margin: -4px -8px 0 0; }
+.dialog :global(.account-dialog-heading .icon-button) { width: 44px; height: 44px; }
+.dialog > p { margin-bottom: 0; }
 @media (max-width: 1020px) {
   .templateGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .coverHeader { font-size: 1.75cqw; }

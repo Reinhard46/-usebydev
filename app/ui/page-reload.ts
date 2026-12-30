@@ -2,7 +2,7 @@
 export const showPageReloadScript = String.raw`(() => {
   const root = document.documentElement;
   const path = location.pathname;
-  if (path === "/" || /^\/(about|help)\/?$/.test(path) || path.startsWith("/legal/")) return;
+  if (path === "/" || /^\/(about|help|login|register|forgot-password|reset-password|verify-email|two-factor)\/?$/.test(path) || path.startsWith("/legal/")) return;
   const navigation = performance.getEntriesByType("navigation")[0];
   const minimum = navigation?.type === "reload" ? 350 : 0;
   const started = performance.now();

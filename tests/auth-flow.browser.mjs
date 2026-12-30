@@ -281,7 +281,7 @@ async function homepage(page) {
   await delay(400);
   check(before !== await locationOfCards());
   check(await brief.inputValue() === prompt);
-  check(await page.locator("#templates button").count() === 8);
+  check(await page.locator("#templates button[aria-pressed]").count() === 8);
 
   mark("home footer navigation");
   const footer = page.getByRole("contentinfo");
@@ -291,7 +291,7 @@ async function homepage(page) {
   if (mobile) await footer.getByRole("button", { name: "Product", exact: true }).click();
   const pricing = footer.getByRole("button", { name: "Pricing" });
   await pricing.click();
-  await modal.getByText("Free plan", { exact: true }).waitFor();
+  await modal.getByRole("heading", { name: "Free", exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await modal.waitFor({ state: "detached" });
   check(await pricing.evaluate(button => button === document.activeElement));
@@ -319,8 +319,12 @@ async function homepage(page) {
       field.getBoundingClientRect().bottom < window.innerHeight;
   });
   check(await brief.inputValue() === prompt && !await modal.isVisible());
-  mark("home template cancellation before navigation");
+  mark("home template selection and project cancellation before navigation");
   await page.getByRole("button", { name: "Online store" }).click();
+  check(await page.locator("#template-idea").isVisible() && !await modal.isVisible());
+  await projects.getByRole("button", { name: "View all" }).click();
+  await projects.getByRole("button", { name: /Preview Forma/ }).click();
+  await modal.getByRole("button", { name: "Use this project" }).click();
   // Navigation can start before the browser delivers the dialog's queued close event.
   check(await modal.getByRole("button", { name: "Close dialog" }).evaluate((button, text) => {
     const draft = () => JSON.parse(sessionStorage.getItem("usebydev.home-draft") || "null");
@@ -607,8 +611,8 @@ try {
   check(failed.length === 1 && failed[0][0] === "Account email configured");
   const {context, page} = await fixture(390);
   await page.goto(origin + "/register");
-  await page.getByRole("status").first().waitFor();
-  check(await page.locator('.auth-form button[type="submit"]').isDisabled());
+  await page.getByRole("status").filter({ hasText: "private preview" }).waitFor();
+  check(await page.locator('.auth-form').count() === 0);
   for (const path of ["sign-up/email", "request-password-reset", "email-otp/request-password-reset"]) {
     check((await request(context, "/api/auth/" + path, {email:"test@example.invalid"})).status() === 503);
   }

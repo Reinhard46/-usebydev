@@ -40,6 +40,7 @@ export function useAccountAction() {
   return { run, busy, notice, setNotice, error, clearFeedback };
 }
 
-export function requireAccountSuccess(result: { error?: { message?: string } | null }) {
+export function requireAccountSuccess(result: { error?: { message?: string; status?: number } | null }) {
+  if (result.error?.status === 429) throw new Error("Too many attempts. Please wait a few minutes and try again.");
   if (result.error) throw new Error(result.error.message || "The request could not be completed. Try again.");
 }

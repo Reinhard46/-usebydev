@@ -8,10 +8,11 @@ import { useLegalReader } from "../legal/use-legal-reader";
 import { legalDocumentHref } from "../settings/legal-data";
 import { supportTicketIdPattern } from "../settings/support-data";
 import { notifyAccountTabs } from "./account-events";
-import { useAccountAvailability } from "./availability";
+import { useAccountAvailability, type AccountAvailability } from "./availability";
 import ChangeCredentials from "./change-credentials";
 import { authClient, useAccountSession } from "./client";
-import { AccountField, formValue } from "./fields";
+import { formValue } from "./fields";
+import { firstIssue, PublicField, type FieldIssue } from "./public-fields";
 import type { AuthFlow } from "./flow-labels";
 import { requireAccountSuccess, useAccountAction } from "./use-account-action";
 
@@ -58,12 +59,17 @@ function CredentialPage({ kind }: { kind: "password" | "email" }) {
   </>;
 }
 
-export function PublicAuthForm({ flow, onSwitch }: {
+export type DialogFlow = "login" | "register" | "forgot-password" | "reset-password";
+
+export function PublicAuthForm({ flow, onSwitch, onExplore, initial }: {
   flow: keyof typeof submitLabels;
-  onSwitch?: (next: "register" | "login") => void;
+  initial?: AccountAvailability;
+  onSwitch?: (next: DialogFlow) => void;
+  onExplore?: () => void;
 }) {
   const { onRead, reader } = useLegalReader();
-  const availability = useAccountAvailability();
+  const availability = useAccountAvailability(initial);
+  const [ready, setReady] = useState(false);
   const action = useAccountAction();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -72,11 +78,20 @@ export function PublicAuthForm({ flow, onSwitch }: {
   const [signedOut, setSignedOut] = useState(false);
   const [resetKey, setResetKey] = useState("");
   const [resetReady, setResetReady] = useState(flow !== "reset-password");
-  const [requested, setRequested] = useState<"link" | "code" | null>(null);
+  const [requested, setRequested] = useState<"link" | null>(null);
   const [useCode, setUseCode] = useState(false);
   const [loginMessage, setLoginMessage] = useState("");
   const [destination, setDestination] = useState("/build");
+  const [issue, setIssue] = useState<FieldIssue>();
+  const [checking, setChecking] = useState(false);
+  const waiting = !availability;
+  useEffect(() => {
+    if (!waiting) { setChecking(false); return; }
+    const timer = window.setTimeout(() => setChecking(true), 350);
+    return () => window.clearTimeout(timer);
+  }, [waiting]);
   const needsMail = mailFlows.has(flow);
+  const preview = availability?.configured && !availability.mail;
   const canSubmit = Boolean(availability?.configured) && (!needsMail || Boolean(availability?.mail));
   const verify = flow === "verify-email";
   const reset = flow === "reset-password";
@@ -85,12 +100,13 @@ export function PublicAuthForm({ flow, onSwitch }: {
   const twoFactor = flow === "two-factor";
 
   useEffect(() => {
+    setReady(true);
     try {
       const pending = sessionStorage.getItem(pendingEmailKey);
       if (pending) setEmail(current => current || pending);
     } catch { }
     setDestination(settingsReturn());
-    if (flow === "reset-password") {
+    if (!onSwitch && flow === "reset-password") {
       const key = new URLSearchParams(window.location.hash.slice(1)).get("reset");
       if (key) {
         setResetKey(key);
@@ -98,7 +114,7 @@ export function PublicAuthForm({ flow, onSwitch }: {
       }
       setResetReady(true);
     }
-    if (flow === "login") {
+    if (!onSwitch && flow === "login") {
       const query = new URLSearchParams(window.location.search);
       if (query.has("error")) setLoginMessage("Google sign-in didn’t finish. If you already have an account, sign in with your email and password.");
       else if (query.get("reset") === "done") setLoginMessage("Password updated. Sign in with your new password.");
@@ -109,10 +125,14 @@ export function PublicAuthForm({ flow, onSwitch }: {
     if (loggedOut) notifyAccountTabs("identity");
   }, [flow, onSwitch]);
 
-  function switchForm(next: "register" | "login") {
+  function switchForm(next: DialogFlow) {
     if (action.busy) return;
     action.clearFeedback();
     setVerifyRequired(false);
+    setIssue(undefined);
+    setRequested(null);
+    setUseCode(false);
+    setLoginMessage("");
     onSwitch?.(next);
   }
 
@@ -160,8 +180,10 @@ export function PublicAuthForm({ flow, onSwitch }: {
         requireAccountSuccess(await authClient.requestPasswordReset({ email: address }));
       }
       rememberEmail(address);
-      setRequested(useCode ? "code" : "link");
-      if (useCode) go("/reset-password");
+      if (useCode) {
+        if (onSwitch) switchForm("reset-password");
+        else go("/reset-password");
+      } else setRequested("link");
     } else if (reset) {
       if (password !== formValue(fields, "confirm")) throw new Error("The passwords must match.");
       if (resetKey) {
@@ -174,7 +196,10 @@ export function PublicAuthForm({ flow, onSwitch }: {
       }
       setResetKey("");
       notifyAccountTabs("identity");
-      go("/login?reset=done");
+      if (onSwitch) {
+        switchForm("login");
+        setLoginMessage("Password updated. Sign in with your new password.");
+      } else go("/login?reset=done");
     } else {
       const code = formValue(fields, "code").trim();
       const result = backup ? await authClient.twoFactor.verifyBackupCode({ code }) : await authClient.twoFactor.verifyTotp({ code });
@@ -184,57 +209,90 @@ export function PublicAuthForm({ flow, onSwitch }: {
   }
 
   if (!resetReady) return <p role="status">Opening recovery form…</p>;
-  return <>
+
+  const forgot = onSwitch
+    ? <button type="button" onClick={() => switchForm("forgot-password")}>Forgot password?</button>
+    : <Link href={accountLink("/forgot-password")} onClick={() => rememberEmail(email.trim())}>Forgot password?</Link>;
+  const support = <a href="/help#account-help">Help Centre</a>;
+  const explore = onExplore ? <button type="button" disabled={action.busy} onClick={onExplore}>Keep exploring</button>
+    : <a href="/">Keep exploring</a>;
+  const back = onSwitch ? <button type="button" disabled={action.busy} onClick={() => switchForm("login")}>Back to sign in</button>
+    : <Link href={accountLink("/login")}>Back to sign in</Link>;
+  const service = availability && !availability.configured ? <div className="account-service" role="alert">
+    <span>Sign-in is unavailable.</span>
+    <div><button type="button" onClick={availability.retry}>Retry</button>{support}</div>
+  </div> : waiting && checking ? <span role="status">Checking sign-in…</span> : null;
+
+  // No email-dependent fields or actions until the server confirms a sender.
+  // A service failure must still offer a retry instead of implying preview mode.
+  if (needsMail && !canSubmit) return <div className="account-entry account-access">
+    {preview ? <p role="status">{recovery
+      ? "Password resets aren’t available during the private preview. If you need access, ask the person who invited you."
+      : "UseByDev is in private preview. New accounts will be available at launch. You can still explore projects and templates."}</p> : service}
+    <div className="auth-links account-actions">
+      {back}
+      {preview && (recovery ? support : explore)}
+    </div>
+  </div>;
+
+  return <div className="account-entry">
     {loginMessage && <p role="status">{loginMessage}</p>}
     {signedOut && <p role="status">You’re signed out.</p>}
-    <div className="auth-availability" style={onSwitch ? undefined : { display: "contents" }}>
-    {availability?.failed ? <p role="alert">Couldn’t check account services. <button type="button" className="secondary" onClick={availability.retry}>Retry</button></p>
-      : availability && (!availability.configured || (needsMail && !availability.mail)) &&
-      <p className="auth-message" role="status">{availability.configured ? "Account email delivery is pending. You’ll be able to use this form once a sender is connected."
-        : "Usebydev sign-in is not configured."}</p>}
-    </div>
     {reader}
-    {(flow === "register" || flow === "login") && <p className="auth-links">
-      <a href={legalDocumentHref("privacy")} aria-haspopup="dialog" onClick={onRead}>Privacy Policy</a>
-      <a href={legalDocumentHref("terms")} aria-haspopup="dialog" onClick={onRead}>Terms of Service</a>
-      {!onSwitch && <a href="/settings/support#privacy-contact" target="_blank" rel="noopener">Privacy and account help</a>}
-    </p>}
-    <form className="auth-form" onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      void action.run(() => submit(fields));
-    }}>
-      <fieldset disabled={!canSubmit || action.busy}>
-        {flow === "register" && <AccountField id="auth-name" label="Name" name="name" autoComplete="name" required maxLength={80} />}
-        {!twoFactor && !resetKey && <AccountField id="auth-email" label="Email address" name="email" type="email" autoComplete="email" value={email}
-          onChange={(event) => { setEmail(event.currentTarget.value); setRequested(null); }} maxLength={254} required />}
-        {(verify || (reset && !resetKey) || twoFactor) && <AccountField key={String(backup)} id="auth-code" name="code"
-          label={backup ? "Recovery code" : "Verification code"} autoComplete="one-time-code"
+    <form key={flow} className="auth-form" method="post" noValidate aria-busy={!availability || action.busy}
+      onInput={event => {
+        const target = event.target;
+        if (target instanceof HTMLInputElement && (issue?.id === target.id ||
+            (issue?.id === "auth-confirm" && target.name === "password"))) setIssue(undefined);
+        action.clearFeedback();
+      }}
+      onSubmit={event => {
+        event.preventDefault();
+        if (!canSubmit || action.busy) return;
+        const problem = firstIssue(event.currentTarget);
+        setIssue(problem);
+        if (problem) return;
+        const fields = new FormData(event.currentTarget);
+        void action.run(() => submit(fields));
+      }}>
+      <fieldset disabled={!ready || !canSubmit || action.busy}>
+        {flow === "register" && <PublicField id="auth-name" label="Name" name="name" autoComplete="name"
+          required maxLength={80} issue={issue} />}
+        {!twoFactor && !resetKey && <PublicField id="auth-email" label="Email address" name="email" type="email"
+          autoComplete={flow === "login" ? "username" : "email"} autoCapitalize="none" spellCheck={false} value={email}
+          onChange={event => { setEmail(event.currentTarget.value); setRequested(null); setVerifyRequired(false); }}
+          maxLength={254} required issue={issue} />}
+        {(verify || (reset && !resetKey) || twoFactor) && <PublicField key={String(backup)} id="auth-code" name="code"
+          label={backup ? "Recovery code" : "Verification code"} autoComplete="one-time-code" issue={issue}
           inputMode={backup ? "text" : "numeric"} pattern={backup ? undefined : "[0-9]{6}"} maxLength={backup ? 64 : 6} required />}
-        {(flow === "login" || flow === "register" || reset) && <AccountField id="auth-password" label={reset ? "New password" : "Password"}
+        {(flow === "login" || flow === "register" || reset) && <PublicField id="auth-password"
+          label={reset ? "New password" : "Password"} extra={flow === "login" ? forgot : undefined}
           name="password" type="password" autoComplete={flow === "login" ? "current-password" : "new-password"}
-          minLength={flow === "login" ? undefined : 12} maxLength={128} required />}
-        {(flow === "register" || reset) && <AccountField id="auth-confirm" label="Confirm password" name="confirm"
-          type="password" autoComplete="new-password" maxLength={128} required />}
+          minLength={flow === "login" ? undefined : 12} hint={flow === "login" ? undefined : "At least 12 characters"}
+          maxLength={128} required issue={issue} />}
+        {(flow === "register" || reset) && <PublicField id="auth-confirm" label="Confirm password" name="confirm"
+          type="password" autoComplete="new-password" maxLength={128} required issue={issue} />}
         {flow === "login" && <label className="auth-checkbox"><input type="checkbox" name="remember" />Keep me signed in</label>}
         <button type="submit" className="secondary">{action.busy ? "Working…" : recovery && useCode ? "Send reset code" : submitLabels[flow]}</button>
       </fieldset>
       {social && <button type="button" className="secondary auth-google" disabled={action.busy || !availability.configured}
         onClick={() => void action.run(startGoogle)}>Continue with Google</button>}
-      {requested === "link" && <p role="status">If an account matches that email, a reset link will arrive shortly. It expires in 15 minutes. Check your spam folder too.</p>}
-      {action.error && <p className="auth-message" role="alert">{action.error}</p>}
-      {action.notice && <p role="status">{action.notice}</p>}
+      <div className="account-feedback">
+        {action.error ? <p className="auth-message" role="alert">{action.error}</p>
+          : action.notice ? <p role="status">{action.notice}</p>
+          : requested === "link" ? <p role="status">If an account matches that email, a reset link will arrive shortly. It expires in 15 minutes. Check your spam folder too.</p>
+          : service || (flow === "login" && preview && <span role="status">Private preview · Existing accounts only</span>)}
+      </div>
     </form>
-    <div className="auth-links">
+    <div className="auth-links account-actions">
       {flow === "login" ? <>
-        <Link href={accountLink("/forgot-password")}>Forgot password?</Link>
-        {onSwitch ? <button type="button" disabled={action.busy} onClick={() => switchForm("register")}>Create account</button>
-          : <Link href={accountLink("/register")}>Create account</Link>}
-        {verifyRequired && <Link href={accountLink("/verify-email")}>Verify email</Link>}
-      </> : onSwitch ? <button type="button" disabled={action.busy} onClick={() => switchForm("login")}>Back to sign in</button>
-        : <Link href={accountLink("/login")}>Back to sign in</Link>}
-      {recovery && <button type="button" disabled={action.busy}
-        onClick={() => { setUseCode(!useCode); setRequested(null); action.clearFeedback(); }}>
+        {verifyRequired && availability?.mail && <Link href={accountLink("/verify-email")}>Verify email</Link>}
+        {preview ? <>{explore}{support}</> : availability?.mail && <span>New to UseByDev? {onSwitch
+          ? <button type="button" disabled={action.busy} onClick={() => switchForm("register")}>Create account</button>
+          : <Link href={accountLink("/register")}>Create account</Link>}</span>}
+      </> : back}
+      {recovery && <button type="button" disabled={action.busy || !canSubmit}
+        onClick={() => { setUseCode(!useCode); setRequested(null); setIssue(undefined); action.clearFeedback(); }}>
         {useCode ? "Use an email link instead" : "Use an email code instead"}
       </button>}
       {verify && <button type="button" disabled={action.busy || !canSubmit}
@@ -244,14 +302,21 @@ export function PublicAuthForm({ flow, onSwitch }: {
           requireAccountSuccess(await authClient.emailOtp.sendVerificationOtp({ email: email.trim().toLowerCase(), type: "email-verification" }));
           action.setNotice("If your account needs verification, you’ll receive a code.");
         })}>Resend code</button>}
-      {reset && <Link href={accountLink("/forgot-password")}>Request another link or code</Link>}
-      {twoFactor && <button type="button" disabled={action.busy} onClick={() => setBackup(!backup)}>{backup ? "Use authenticator app" : "Use a recovery code"}</button>}
+      {reset && (onSwitch ? <button type="button" disabled={action.busy} onClick={() => switchForm("forgot-password")}>Request another code</button>
+        : <Link href={accountLink("/forgot-password")}>Request another link or code</Link>)}
+      {twoFactor && <button type="button" disabled={action.busy} onClick={() => { setBackup(!backup); setIssue(undefined); action.clearFeedback(); }}>
+        {backup ? "Use authenticator app" : "Use a recovery code"}</button>}
       {!onSwitch && flow !== "login" && <Link href="/build">Back to workspace</Link>}
     </div>
-  </>;
+    {(flow === "register" || flow === "login") && <div className="auth-links account-policies">
+      <a href={legalDocumentHref("privacy")} aria-haspopup="dialog" onClick={onRead}>Privacy Policy</a>
+      <a href={legalDocumentHref("terms")} aria-haspopup="dialog" onClick={onRead}>Terms of Service</a>
+      {!onSwitch && !preview && <a href="/help#contact">Privacy and account help</a>}
+    </div>}
+  </div>;
 }
 
-export default function AuthScreen({ flow }: { flow: AuthFlow }) {
+export default function AuthScreen({ flow, initial }: { flow: AuthFlow; initial?: AccountAvailability }) {
   if (flow === "change-password" || flow === "change-email") return <CredentialPage kind={flow === "change-password" ? "password" : "email"} />;
-  return <PublicAuthForm key={flow} flow={flow} />;
+  return <PublicAuthForm key={flow} flow={flow} initial={initial} />;
 }
