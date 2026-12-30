@@ -18,7 +18,7 @@ const descriptions: Record<LegalDocumentId, string> = {
 };
 
 export default function LegalSettings() {
-  const { onRead, reader } = useLegalReader();
+  const { onRead, reader } = useLegalReader("workspace");
   const [catalog, setCatalog] = useState<LegalDocumentSummary>();
   const [loadError, setLoadError] = useState("");
   const [revision, setRevision] = useState(0);

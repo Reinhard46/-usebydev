@@ -253,6 +253,9 @@ export default function PrivacySettings({ projects, onProjectsRestored }: {
   const userId = session.data?.user.id;
   const [blocked, setBlocked] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  // Keep the requested controls above the asynchronously loaded account cards.
+  // Decide once on entry so a refresh never moves an open backup form.
+  const [backupsFirst] = useState(() => typeof window !== "undefined" && location.hash === "#project-backups");
   const expire = useCallback(() => setBlocked(true), []);
 
   async function retry() {
@@ -268,6 +271,9 @@ export default function PrivacySettings({ projects, onProjectsRestored }: {
   }
 
   const failed = session.error || blocked;
+  const backups = <PrivacyCard title="Project backups" description="Save a copy of projects on this browser or add projects from a backup file.">
+    {projects && <ProjectBackupControls key={userId ?? "guest"} projectCount={projects.length} onProjectsRestored={onProjectsRestored} />}
+  </PrivacyCard>;
   return <div className="privacy-settings">
     {failed ? <>
       <PrivacyCard title="Check your account">
@@ -279,10 +285,9 @@ export default function PrivacySettings({ projects, onProjectsRestored }: {
       </PrivacyCard>
       <PrivacyCard title="Your data"><CookiePreferences /></PrivacyCard>
     </> : session.isPending && !userId ? <p role="status">Checking your sign-in…</p> : <>
+      {backupsFirst && backups}
       <AccountPrivacy key={userId ?? "guest"} account={userId} onExpired={expire} />
-      <PrivacyCard title="Project backups" description="Save a copy of projects on this browser or add projects from a backup file.">
-        {projects && <ProjectBackupControls key={userId ?? "guest"} projectCount={projects.length} onProjectsRestored={onProjectsRestored} />}
-      </PrivacyCard>
+      {!backupsFirst && backups}
     </>}
   </div>;
 }

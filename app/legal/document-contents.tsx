@@ -16,7 +16,7 @@ export default function DocumentContents({ sections }: { sections: DocumentSecti
     {sections.length > 1 && <div className="legal-section-search">
       <label className="sr-only" htmlFor={inputId}>Find in this document</label>
       <Search size={16} aria-hidden="true" />
-      <input id={inputId} type="search" placeholder="Find in this document" value={query}
+        <input id={inputId} type="search" placeholder="Find in page" value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Escape" && query) {

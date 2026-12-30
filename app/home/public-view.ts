@@ -6,10 +6,12 @@ export const restorePublicView = String.raw`(() => {
   const groups = Array.from(document.querySelectorAll("#top footer button[aria-controls]"));
   const first = document.querySelector("#faq details");
   if (first) first.open = matchMedia("(min-width: 801px)").matches;
-  if (location.hash === "#account-help") {
-    const help = document.getElementById("account-help");
-    if (help) help.open = true;
+  function revealTopic() {
+    const help = document.getElementById(location.hash.slice(1));
+    if (help?.matches("details[data-help-topic]")) help.open = true;
   }
+  if (!saved) revealTopic();
+  window.addEventListener("hashchange", revealTopic);
 
   if (saved) {
     details.forEach((item, i) => {

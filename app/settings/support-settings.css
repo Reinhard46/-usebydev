@@ -17,6 +17,8 @@
 .support-help-topics details { border-bottom: 1px solid var(--line); }
 .support-help-topics summary { padding: .65rem 0; cursor: pointer; font-weight: 600; }
 .support-help-topics details p { margin: 0 0 .75rem; color: var(--muted); }
+.support-help-topics ol { margin: 0 0 .75rem; padding-left: 1.4rem; list-style: decimal; color: var(--muted); }
+.support-help-topics li + li { margin-top: .45rem; }
 .support-help-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
 .support-help-actions a { text-decoration: none; }
 .support-form { display: grid; gap: .9rem; margin-top: 1rem; }

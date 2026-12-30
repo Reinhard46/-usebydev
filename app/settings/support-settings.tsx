@@ -6,6 +6,8 @@ import Link from "next/link";
 import { Check, ChevronRight } from "lucide-react";
 import { ContactForm, ContactInbox } from "./legal-contact";
 import { useSettingsTarget } from "./use-settings-target";
+import { topics } from "../help/topics";
+import { workspaceTopics } from "../help/workspace-topics";
 import { useAccountAvailability } from "../auth/availability";
 import { useAccountSession } from "../auth/client";
 import type { Project } from "../build/project-data";
@@ -450,30 +452,12 @@ function WorkspaceHelp({ ready = true }: { ready?: boolean }) {
     <details className="support-help">
       <summary>Workspace help</summary>
       <div className="support-help-topics">
-        <details>
-          <summary>Start or reopen a project</summary>
-          <p id="start-a-project"><Link href="/build">Open Build</Link> to start a new project or choose one of your saved projects to continue working.</p>
-        </details>
-        <details>
-          <summary>Preview or publish a website</summary>
-          <p id="publish-a-website">Open the project in Build, review its preview, then use the project’s publish controls when it is ready.</p>
-        </details>
-        <details>
-          <summary>Restore a project backup</summary>
-          <p id="restore-a-backup">Open <SettingsLink href="/settings/privacy">Privacy &amp; Data</SettingsLink> and use Project backups to export or import a project backup file.</p>
-        </details>
-        <details>
-          <summary>Preview on a phone</summary>
-          <p id="preview-on-a-phone">Choose Mobile in the project editor to preview a smaller screen. To open a published website on a phone, use Website QR code and scan it with the phone’s camera.</p>
-        </details>
-        <details>
-          <summary>Link a GitHub repository</summary>
-          <p>Open a project from <SettingsLink href="/settings/source-control">Source Control</SettingsLink> and choose GitHub in the project toolbar to save its repository URL.</p>
-        </details>
-        <details>
-          <summary>Manage a project’s website address</summary>
-          <p id="project-domains">Open the project’s App hosting panel and choose Domains to review or update its website address.</p>
-        </details>
+        {topics.filter(topic => workspaceTopics.includes(topic.id)).map(({ id, title, steps, action, href }) =>
+          <details key={id}>
+            <summary>{title}</summary>
+            <ol id={id}>{steps.map(step => <li key={step}>{step}</li>)}</ol>
+            <p><a href={href}>{action}</a></p>
+          </details>)}
       </div>
       <div className="support-help-actions">
         <Link className="secondary" href="/build">Open Build</Link>

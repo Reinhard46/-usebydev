@@ -29,7 +29,7 @@ const descriptions: Record<Exclude<AdditionalSection, "security" | "region" | "a
   sessions: "Review the devices signed in to your Usebydev account.",
   audit: "Review account actions and project activity by date, action, or search term.",
   notifications: "Choose which alerts you receive and when you receive them.",
-  support: "Contact the Usebydev team in-app. Replies appear here and in your notifications.",
+  support: "Contact the UseByDev team in-app. Replies appear here and in your notifications.",
   privacy: "Control how your profile is shared and manage your data, retention, and cookie preferences.",
   legal: "Read Usebydev’s legal documents and check your Terms of Service acceptance.",
   connectors: "Manage GitHub repository links and learn how to describe an external API.",
@@ -84,7 +84,8 @@ export default function AdditionalWorkspaceSettings({ section, profile, projects
 }) {
   if (section === "about") return <AboutSettings onOpenSection={onOpenSection} />;
   if (section === "region") return <RegionSettings />;
-  if (section === "team") return <TeamSettings />;
+  if (section === "team") return <TeamSettings projectsReady={!!projects && !projectsUnreadable}
+    onProjectsChange={onProjectsChange} retry={projectsUnreadable ? retryProjects : undefined} />;
   if (section === "security") return <AccountSecuritySettings profile={profile} />;
 
   function sectionButton(page: SettingsPage, label = settingsPageLabels[page]) {

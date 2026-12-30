@@ -9,12 +9,13 @@ import ReaderShell from "./reader-shell";
 
 type Props = {
   data: LegalReaderData;
+  workspace: boolean;
   close: () => void;
   read: (id: LegalDocumentId) => void;
   feedback: ReactNode;
 };
 
-export default function ReaderDialog({ data, close, read, feedback }: Props) {
+export default function ReaderDialog({ data, close, read, feedback, workspace }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
@@ -50,7 +51,7 @@ export default function ReaderDialog({ data, close, read, feedback }: Props) {
       return;
     }
     const id = href.startsWith("/legal/") && legalDocumentFromSlug(href.slice(7));
-    if (!id && (href !== "/settings/legal" || location.pathname !== "/settings/legal")) return;
+    if (!id && (!workspace || href !== location.pathname)) return;
     event.preventDefault();
     link.closest<HTMLDialogElement>(".legal-search-dialog")?.close();
     if (id) read(id);
@@ -59,8 +60,8 @@ export default function ReaderDialog({ data, close, read, feedback }: Props) {
 
   return <dialog ref={dialog} className="legal-reader-dialog" aria-label={legalDocumentTitles[data.id]}
     onClickCapture={navigate} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); close(); }}>
-    <ReaderShell close={close}>
-      <DocumentView key={data.id} {...data} />
+    <ReaderShell close={close} workspace={workspace}>
+      <DocumentView key={data.id} {...data} workspace={workspace} />
     </ReaderShell>
     {feedback}
   </dialog>;

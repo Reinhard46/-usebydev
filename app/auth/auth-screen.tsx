@@ -5,6 +5,7 @@ import Link from "next/link";
 import { isAdminDestination } from "../admin/destinations";
 import { useRouter } from "next/navigation";
 import { useLegalReader } from "../legal/use-legal-reader";
+import { workspaceTopics } from "../help/workspace-topics";
 import { legalDocumentHref } from "../settings/legal-data";
 import { supportTicketIdPattern } from "../settings/support-data";
 import { notifyAccountTabs } from "./account-events";
@@ -30,6 +31,15 @@ function rememberEmail(email: string) {
 function settingsReturn() {
   const next = new URLSearchParams(window.location.search).get("next");
   if (!next) return "/build";
+  // A browser keeps the fragment on a redirect, but the server only sees the path.
+  // Carry forward only specific workspace sections, including through account recovery.
+  const sections = [
+    "/settings/privacy#project-backups", "/settings/privacy#cookie-preferences",
+    "/settings/deployment#mobile-credentials-title",
+    ...workspaceTopics.map(topic => "/settings/support#" + topic),
+  ];
+  if (sections.includes(next)) return next;
+  if (sections.includes(next + window.location.hash)) return next + window.location.hash;
   const supportTicketPrefix = "/settings/support#ticket-";
   if (next.startsWith(supportTicketPrefix) && supportTicketIdPattern.test(next.slice(supportTicketPrefix.length))) return next;
   if (isAdminDestination(next)) return next;

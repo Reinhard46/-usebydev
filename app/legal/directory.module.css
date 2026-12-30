@@ -1,0 +1,24 @@
+.directory { width: min(90%, 850px); margin: clamp(30px, 6vw, 76px) auto 0; }
+.directory h1 { font-size: clamp(32px, 5vw, 54px); font-weight: 770; line-height: 1.1; letter-spacing: -.05em; }
+.directory p { color: var(--soft); margin-top: 14px; }
+.directory nav { border-block: 1px solid var(--line); margin-block: 32px; }
+.directory nav a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 19px 4px;
+  font-size: 18px;
+  font-weight: 650;
+}
+.directory nav a + a { border-top: 1px solid var(--line); }
+.directory small { color: var(--soft); max-width: 21rem; overflow-wrap: anywhere; font-size: 14px; font-weight: 500; }
+.directory small[data-draft] { color: #ffdea7; }
+.directory svg, .directory p a { color: var(--cyan); }
+.directory p a { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 700px) {
+  .directory nav a { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; font-size: 16px; }
+  .directory small { grid-area: 2 / 2; font-size: 13px; }
+  .directory svg { grid-row: 1 / 3; }
+  .directory svg:last-child { grid-column: 3; }
+}

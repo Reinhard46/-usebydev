@@ -116,6 +116,55 @@ async function checkReaderHeader(page) {
   }
 }
 
+async function checkGuestDestinations(page) {
+  const reader = page.locator("dialog.legal-reader-dialog[open]");
+  await page.goto(origin + "/login?next=/settings/security#read-cookie-policy");
+  await reader.waitFor();
+  const mobile = page.viewportSize().width <= 680;
+  if (mobile) await reader.getByText("Browse documents and help", { exact: true }).click();
+  const sidebar = reader.locator(mobile ? "details.legal-mobile-nav[open]" : ".legal-document-navigation");
+  const links = await sidebar.locator("a").evaluateAll(items => items.map(a => a.getAttribute("href")));
+  assert(links.includes("/#projects") && links.includes("/about") && links.includes("/help#contact"));
+  assert(links.includes("/help#skills") && links.includes("/help#knowledge"));
+  assert(!links.some(href => href.startsWith("/settings/")));
+  assert.equal(links.filter(href => href.startsWith("/legal/")).length, 6);
+
+  await reader.locator(".legal-search-trigger").click();
+  await reader.locator("#legal-search-query").fill("Projects");
+  await reader.getByRole("dialog", { name: "Search documents and help" })
+    .getByRole("link", { name: "Explore projects" }).waitFor();
+  await reader.locator("#legal-search-query").fill("GitHub");
+  await reader.locator('.legal-search-results a[href="/help#source-control"]').waitFor();
+  await page.keyboard.press("Escape");
+  await sidebar.getByRole("link", { name: "Native apps" }).click();
+  await page.waitForURL(origin + "/help#native-apps");
+  await page.locator("details#native-apps[open]").waitFor();
+  assert(await page.evaluate(() => {
+    const box = document.querySelector("#native-apps summary").getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= innerHeight;
+  }));
+  const topics = await page.locator("[data-help-topic], #contact").evaluateAll(items => items.map(e => "/help#" + e.id));
+  for (const href of links.filter(href => href.startsWith("/help#"))) assert(topics.includes(href), href);
+  await page.reload();
+  await page.locator("details#native-apps[open]").waitFor();
+
+  await page.goto(origin + "/legal");
+  assert.equal(await page.getByRole("navigation", { name: "Legal documents" }).getByRole("link").count(), 6);
+  await page.getByRole("link", { name: /Data Processing Addendum/ }).click();
+  await page.getByRole("link", { name: "Request a reply without signing in" }).click();
+  await page.waitForURL(origin + "/help#contact");
+  await page.locator("#contact textarea").waitFor();
+  assert.equal(await page.locator("input[type=password]").count(), 0);
+
+  await page.goto(origin + "/login?next=/settings/security#read-cookie-policy");
+  await reader.getByRole("link", { name: "Open cookie preferences" }).click();
+  const cookies = page.locator('dialog[data-panel="cookies"][open]');
+  await cookies.waitFor();
+  await page.keyboard.press("Escape");
+  await cookies.waitFor({ state: "detached" });
+  await page.waitForURL(origin + "/legal/cookie-policy");
+}
+
 async function check(browser, width) {
   const mobile = width <= 800;
   const page = await browser.newPage({
@@ -154,6 +203,7 @@ async function check(browser, width) {
     if (mobile && group) assert(await link.isVisible(), name + " closed its footer group");
   }
   await checkModalScroll(page);
+  await checkGuestDestinations(page);
   await checkReaderHeader(page);
   await page.close();
 }

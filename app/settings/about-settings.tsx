@@ -75,7 +75,7 @@ function PlatformInformation({ system }: { system: Disclosure }) {
   const button = useRef<HTMLButtonElement>(null);
   const manual = useRef<HTMLTextAreaElement>(null);
   const status = useId();
-  const info = [`Usebydev ${version} (${build})`, `Release channel: ${channel}`, `Build date: ${buildDate}`].join("\n");
+  const info = [`UseByDev ${version} (${build})`, `Release channel: ${channel}`, `Build date: ${buildDate}`].join("\n");
 
   useLayoutEffect(() => () => { attempt.current++; }, []);
   useLayoutEffect(() => {
@@ -137,7 +137,7 @@ function PlatformInformation({ system }: { system: Disclosure }) {
 export default function AboutSettings({ onOpenSection }: {
   onOpenSection: (page: SettingsPage, followLink: boolean, topic?: SupportTopic) => void;
 }) {
-  const { onRead, reader } = useLegalReader();
+  const { onRead, reader } = useLegalReader("workspace");
   const { main, disclosure, rememberLink } = useAboutView();
 
   function destination(page: SettingsPage, topic?: SupportTopic) {
@@ -155,8 +155,8 @@ export default function AboutSettings({ onOpenSection }: {
     <header className="ub-about-hero">
       <AboutArt />
       <div className="ub-about-intro">
-        <h1 id="workspace-detail-title">About Usebydev</h1>
-        <p>Usebydev brings your project brief, code and live preview together in one workspace for building websites and apps.</p>
+        <h1 id="workspace-detail-title">About UseByDev</h1>
+        <p>UseByDev brings your project brief, code and live preview together in one workspace for building websites and apps.</p>
       </div>
     </header>
 
@@ -208,6 +208,6 @@ export default function AboutSettings({ onOpenSection }: {
         )}
       </section>
     </div>
-    <footer>© {builtAt.getUTCFullYear()} Usebydev</footer>
+    <footer>© {builtAt.getUTCFullYear()} UseByDev</footer>
   </main>;
 }

@@ -15,7 +15,7 @@ function selectedDocument() {
   return location.hash.startsWith(hashPrefix) ? legalDocumentFromSlug(location.hash.slice(hashPrefix.length)) : undefined;
 }
 
-export function useLegalReader() {
+export function useLegalReader(context: "public" | "workspace" = "public") {
   const [reader, setReader] = useState<Reader>();
   const [request, setRequest] = useState<Request>();
   const [feedbackHost, setFeedbackHost] = useState<HTMLElement>();
@@ -126,6 +126,6 @@ export function useLegalReader() {
     : <div className="legal-reader-feedback" role="status">Opening {legalDocumentTitles[request.id]}…</div>);
 
   return { onRead, reader: reader
-    ? createPortal(<reader.Dialog data={reader.data} read={read} close={close} feedback={feedback} />, document.body)
+    ? createPortal(<reader.Dialog data={reader.data} workspace={context === "workspace"} read={read} close={close} feedback={feedback} />, document.body)
     : feedback && createPortal(feedback, feedbackHost ?? document.body) };
 }

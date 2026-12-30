@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { headers } from "next/headers";
+import { usebydevAuth } from "../../auth/server";
 import { legalDocumentFromSlug, legalDocumentTitles } from "../../settings/legal-data";
 import { readerDocument } from "../../settings/legal-documents.server";
 import DocumentView from "../document-view";
@@ -25,6 +27,15 @@ export default async function LegalDocumentPage({ params }: Props) {
   const id = await documentId(params);
   await connection();
   const data = readerDocument(id);
-  if (id === "terms" || id === "privacy" || id === "cookies") return <PublicDocument {...data} />;
-  return <ReaderShell><DocumentView {...data} /></ReaderShell>;
+  // The documents remain public even when the account service is unavailable.
+  let workspace = false;
+  try {
+    const auth = await usebydevAuth();
+    const session = await auth?.api.getSession({
+      headers: await headers(), query: { disableCookieCache: true, disableRefresh: true },
+    });
+    workspace = Boolean(session?.user.emailVerified);
+  } catch { /* Use public help links. */ }
+  if (id === "terms" || id === "privacy" || id === "cookies") return <PublicDocument {...data} workspace={workspace} />;
+  return <ReaderShell workspace={workspace}><DocumentView {...data} workspace={workspace} /></ReaderShell>;
 }

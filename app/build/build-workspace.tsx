@@ -53,6 +53,7 @@ import { repositoryChanged } from "../github/repository-url";
 import { planOptions, targets, toggleTargetSelection } from "./project-data";
 import type { PlanMode, Project, Target } from "./project-data";
 import { SharedProjects } from "./shared-projects";
+import { useSettingsTarget } from "../settings/use-settings-target";
 import { ensureProjectWorkspace } from "./project-workspace";
 import { addWorkspaceNotice } from "./workspace-notices";
 import { useWorkspaceNotifications } from "../settings/use-workspace-notifications";
@@ -196,6 +197,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const overLimit = visibleBrief.length > briefLimit;
   const hasInput = Boolean(prompt.trim()) || briefImages.length > 0 || missingPhotos > 0;
   const sidebarOpen = mobileLayout ? mobileSidebar : !sidebarHidden;
+  useSettingsTarget("projects", !!loadedProjects && !settingsPage && pathname === "/build");
   const sidebarAction = sidebarOpen ? "Close sidebar" : "Open sidebar";
   const linkedProject = loadedProjects?.find(({ id }) => id === settingsProjectId);
 
@@ -1304,7 +1306,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             )}
           </div>
           {error && <p className="error" role="status">{error}</p>}
-          <section className="projects" id="build-projects" aria-busy={!loadedProjects}>
+          <section className="projects" id="build-projects" aria-label="Project library" tabIndex={-1} aria-busy={!loadedProjects}>
             <div className="projects-heading"><h2><Grid2X2 size={16} />{shelf} <span className="project-count">{shelf==="Trash"?allProjects.length-projects.length:shelf==="Favorites"?projects.filter(p=>p.favorite).length:projects.length}</span></h2>
               <div className="shelf-actions">
                 {userId && <SharedProjects key={userId} store={store} update={setProjects} disabled={composerBusy || !loadedProjects} />}

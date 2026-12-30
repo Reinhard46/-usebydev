@@ -6,8 +6,9 @@ import type { DocumentSectionLink } from "./document-contents";
 import { documentIcons, ReaderNavigation, ReaderRelatedLinks } from "./reader-navigation";
 import LegalTermsAcceptance from "./terms-acceptance";
 import { usebydevLegalGuides } from "./usebydev-legal-guides";
+import { readerHref } from "./reader-links";
 
-function DocumentInline({ text }: { text: string }) {
+function DocumentInline({ text, workspace }: { text: string; workspace: boolean }) {
   const tokens = text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^\s()]+\))/g);
   return tokens.map((token, index) => {
     if (index % 2 === 0) return token;
@@ -17,11 +18,11 @@ function DocumentInline({ text }: { text: string }) {
     if (!link) return token;
     const [, label, href] = link;
     const safeHref = /^(?:https?:\/\/|mailto:|#|\/(?![\/\\]))/i.test(href);
-    return safeHref ? <a key={index} href={href}>{label}</a> : label;
+    return safeHref ? <a key={index} href={readerHref(href, workspace)}>{label}</a> : label;
   });
 }
 
-export function DocumentBlock({ text }: { text: string }) {
+export function DocumentBlock({ text, workspace }: { text: string; workspace: boolean }) {
   const lines = text.split("\n");
   const table = lines.map((line) => /^\s*\|(.+)\|\s*$/.exec(line)?.[1].split("|").map((cell) => cell.trim()));
   const [headers, divider, ...rows] = table;
@@ -29,20 +30,21 @@ export function DocumentBlock({ text }: { text: string }) {
     && divider.every((cell) => /^:?-{3,}:?$/.test(cell))
     && rows.every((row) => row?.length === headers.length)) {
     return <table className="legal-document-table">
-      <thead><tr>{headers.map((cell, index) => <th key={index} scope="col"><DocumentInline text={cell} /></th>)}</tr></thead>
+      <thead><tr>{headers.map((cell, index) => <th key={index} scope="col"><DocumentInline workspace={workspace} text={cell} /></th>)}</tr></thead>
       <tbody>{rows.map((row, index) => <tr key={index}>
-        {row.map((cell, column) => <td key={column}><DocumentInline text={cell} /></td>)}
+        {row.map((cell, column) => <td key={column}><DocumentInline workspace={workspace} text={cell} /></td>)}
       </tr>)}</tbody>
     </table>;
   }
   const bullets = lines.map((line) => /^\s*[-*•]\s+(.+)$/.exec(line)?.[1]);
   if (bullets.every((bullet) => bullet !== undefined)) {
-    return <ul>{bullets.map((bullet, index) => <li key={index}><DocumentInline text={bullet} /></li>)}</ul>;
+    return <ul>{bullets.map((bullet, index) => <li key={index}><DocumentInline workspace={workspace} text={bullet} /></li>)}</ul>;
   }
-  return <p><DocumentInline text={text} /></p>;
+  return <p><DocumentInline workspace={workspace} text={text} /></p>;
 }
 
-export default function DocumentView({ id, document, packages }: LegalReaderData) {
+export default function DocumentView({ id, document, packages, workspace }: LegalReaderData & { workspace: boolean }) {
+  const support = readerHref("/settings/support", workspace);
   const title = legalDocumentTitles[id];
   const Icon = documentIcons[id];
   const guide = document ? undefined : usebydevLegalGuides[id];
@@ -57,7 +59,7 @@ export default function DocumentView({ id, document, packages }: LegalReaderData
 
   return <div className="legal-document-layout">
     <aside className="legal-document-panel legal-document-navigation">
-      <ReaderNavigation current={id} />
+      <ReaderNavigation workspace={workspace} current={id} />
     </aside>
 
     <main key={id} className="legal-document-panel legal-document-article" aria-labelledby="legal-document-title" tabIndex={0}>
@@ -73,7 +75,7 @@ export default function DocumentView({ id, document, packages }: LegalReaderData
 
       <details className="legal-mobile-nav">
         <summary>Browse documents and help</summary>
-        <ReaderNavigation current={id} />
+        <ReaderNavigation workspace={workspace} current={id} />
       </details>
       {contents.length > 0 && <details className="legal-mobile-nav legal-mobile-contents">
         <summary>On this page</summary>
@@ -82,7 +84,7 @@ export default function DocumentView({ id, document, packages }: LegalReaderData
 
       {sections.map((section) => <section key={section.id} id={section.id} className="legal-document-section">
         <h2>{section.title}</h2>
-        {section.blocks.map((block, index) => <DocumentBlock key={index} text={block} />)}
+        {section.blocks.map((block, index) => <DocumentBlock workspace={workspace} key={index} text={block} />)}
       </section>)}
 
       {packages.length > 0 && <section id="package-licenses" className="legal-document-section">
@@ -105,17 +107,17 @@ export default function DocumentView({ id, document, packages }: LegalReaderData
       {!document && !guide && !packages.length && <section className="legal-document-section">
         <h2>Awaiting publication</h2>
         <p>This document is awaiting publication in Usebydev. Contact Support for the applicable document.</p>
-        <p><a className="legal-action" href="/settings/support">Contact Support</a></p>
+        <p><a className="legal-action" href={support}>Contact Support</a></p>
       </section>}
       {(guide || id === "cookies") && <section className="legal-document-section legal-guide-actions" aria-label="Related actions">
         {id === "cookies"
-          ? <a className="legal-action" href="/settings/privacy#cookie-preferences">Open cookie preferences</a>
-          : <a className="legal-action" href="/settings/privacy">Open Privacy &amp; Data</a>}
-        <a className="legal-back" href="/settings/support">Contact Support</a>
+          ? <a className="legal-action" href={readerHref("/settings/privacy#cookie-preferences", workspace)}>Open cookie preferences</a>
+          : <a className="legal-action" href={readerHref("/settings/privacy", workspace)}>Open Privacy &amp; Data</a>}
+        {workspace && <a className="legal-back" href={support}>Contact Support</a>}
       </section>}
 
       {["terms", "privacy", "cookies", "dpa", "subprocessors"].includes(id) &&
-        <p className="legal-guest-contact"><a href="/settings/support#privacy-contact">Request a reply without signing in</a></p>}
+        <p className="legal-guest-contact"><a href="/help#contact">Request a reply without signing in</a></p>}
 
       {id === "terms" && document && <LegalTermsAcceptance digest={document.digest} version={document.version} />}
     </main>
@@ -125,7 +127,7 @@ export default function DocumentView({ id, document, packages }: LegalReaderData
         <p className="legal-panel-label">On this page</p>
         <DocumentContents sections={contents} />
       </>}
-      <ReaderRelatedLinks current={id} />
+      <ReaderRelatedLinks workspace={workspace} current={id} />
     </aside>
   </div>;
 }

@@ -54,7 +54,7 @@ export function ContactForm({ onBusy, publicForm = false }: { onBusy?: (busy: bo
   }
 
   const fields = <>
-    <p>We’ll reply by email. You don’t need an account.</p>
+    <p>You can send a request without an account. We’ll save it in the support inbox for review.</p>
     {!guest && <p>We’ll verify your identity before discussing account details or acting on a request.</p>}
     <form onSubmit={submit} aria-label="Request a reply" onChange={() => setStatus(undefined)}>
       <label>Reply email<input name="email" type="email" autoComplete="email" maxLength={254} required readOnly={status === "sending"} /></label>

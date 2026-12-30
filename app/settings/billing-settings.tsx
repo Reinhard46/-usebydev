@@ -221,7 +221,7 @@ function BillingNotifications({ settings, openNotifications }: {
   return <section ref={card} className="appearance-card notification-card notification-settings" aria-labelledby="billing-notifications-title"
     data-preferences-ready={ready} aria-busy={busy || loading || retrying}>
     <h2 id="billing-notifications-title">Billing notifications</h2>
-    <p>Billing service not connected. You can save preferences for future billing alerts.</p>
+    <p>Billing alerts are off during preview. You can save preferences for later.</p>
     <div className="billing-notice">
       {loadingError ? <>
         <p role="alert">{retrying ? "Retrying…" : ready ? "Alerts may be out of date." : "Couldn’t load alert settings."}</p>
@@ -258,6 +258,7 @@ export default function BillingSettings({ projects, unreadable, retryProjects, n
         <div>
           <h2 id="billing-plan-title">Current plan</h2>
           <div className="billing-plan">Free <span>{planStatus(verified, !!userId)}</span></div>
+          <p>UseByDev is free during preview. Payments and paid upgrades are unavailable.</p>
         </div>
         <button type="button" className="secondary" onClick={() => onOpenSection("plans", true)}>
           Plans &amp; Credits <ChevronRight size={15} aria-hidden="true" />

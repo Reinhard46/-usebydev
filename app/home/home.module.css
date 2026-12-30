@@ -769,7 +769,19 @@
 .help { padding-top: 40px; max-width: 1000px; }
 .guides { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7%; align-items: start; margin-top: 35px; }
 .guides .questions { grid-area: auto; }
+.guides details, .helpContact { scroll-margin-top: 1rem; }
+.guides details:target summary { color: var(--cyan); }
+.guides ol { padding: 0 0 12px 1.5rem; list-style: decimal; color: #e0f0ff; line-height: 1.55; }
+.guides li { padding-left: .25rem; }
+.guides li + li { margin-top: .5rem; }
+.guides li::marker { color: var(--cyan); font-weight: 650; }
+.guideActions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1rem; }
+.guideActions span { font-size: .8125rem; color: var(--soft); }
+.guideActions a { padding-block: .5rem; }
 .guides nav { display: grid; color: var(--cyan); }
+@media (min-width: 801px) and (min-height: 420px) {
+  .guides nav { position: sticky; top: 2.5rem; }
+}
 .guides nav a { display: flex; gap: 18px; min-height: 48px; align-items: center; justify-content: space-between; }
 .guides nav a:hover { color: white; }
 .helpContact { margin-top: 55px; }

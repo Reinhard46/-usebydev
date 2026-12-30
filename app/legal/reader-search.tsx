@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Search, X } from "lucide-react";
 
-type Result = { label: string; href: string };
+type Result = { label: string; href: string; keywords?: string };
 
 export default function ReaderSearch({ links }: { links: Result[] }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -13,7 +12,8 @@ export default function ReaderSearch({ links }: { links: Result[] }) {
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
   const results = normalizedQuery
-    ? links.filter(({ label }) => label.toLowerCase().includes(normalizedQuery))
+    ? links.filter(({ label, keywords }) => label.toLowerCase().includes(normalizedQuery)
+      || keywords?.toLowerCase().includes(normalizedQuery))
     : links.slice(0, 6);
 
   useEffect(() => {
@@ -49,14 +49,17 @@ export default function ReaderSearch({ links }: { links: Result[] }) {
         <div className="legal-section-search">
           <label className="sr-only" htmlFor="legal-search-query">Search documents and help</label>
           <Search size={16} aria-hidden="true" />
-          <input ref={input} id="legal-search-query" type="search" placeholder="Search by title" value={query}
+          <input ref={input} id="legal-search-query" type="search" placeholder="Search by title or topic" value={query}
             onChange={(event) => setQuery(event.target.value)} />
         </div>
         {results.length ? <ul className="legal-nav-list legal-search-results">
           {results.map(({ label, href }) => <li key={href}>
-            <Link href={href} prefetch={false} onNavigate={() => dialog.current?.close()}>
+            <a href={href} onClick={event => {
+              if (!event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
+                dialog.current?.close();
+            }}>
               {label}<ArrowUpRight size={14} aria-hidden="true" />
-            </Link>
+            </a>
           </li>)}
         </ul> : <p className="legal-search-empty" role="status">No matching documents or help pages.</p>}
       </div>

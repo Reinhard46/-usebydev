@@ -5,7 +5,7 @@ export const usebydevLegalGuides: Partial<Record<LegalDocumentId, string>> = {
 UseByDev is a workspace for creating, editing, previewing, and publishing projects. The draft below describes how the service works and the responsibilities involved in using it. The approved agreement will identify the operator, the parties it applies to, and when it comes into effect.
 
 ## 2. Accounts and workspace access
-Keep your account details current and use invitations to give other people access to your workspace. If you suspect that someone else has accessed your account, review active sessions in [Sessions & sign-ins](/settings/sessions) and contact [Support](/settings/support).
+Keep your account details current. Team lets you [share a working copy](/help#team) of a website with another existing account. Check the files before sharing. Email invitations are unavailable during preview. If you suspect that someone else has accessed your account, review active sessions in [Sessions & sign-ins](/settings/sessions) and contact [Support](/settings/support).
 
 ## 3. Project materials and generated output
 Use materials you have permission to upload, edit, and publish. Review generated code, text, and images before using them in a live project. Check whether any third-party libraries, fonts, images, or other materials carry their own licence terms.
@@ -26,7 +26,7 @@ The approved agreement will cover changes to the service and explain any applica
 Export a backup of any browser projects you want to keep before clearing your browser data or closing your account. Use [Support](/settings/support) for help with published copies or a dispute. The approved agreement will specify how suspension, termination, liability, and disputes are handled.
 
 ## 9. Reviewing and accepting a version
-[Legal & Terms](/settings/legal) displays the version available for review and shows acceptance for the signed-in account once the approved Terms of Service are published. Cookie choices are managed in [Privacy & Data](/settings/privacy#cookie-preferences).`,
+[Legal & Terms](/settings/legal) displays the version available for review and shows acceptance for the signed-in account once the approved Terms of Service are published. You can [manage cookie preferences](/settings/privacy#cookie-preferences) in this browser.`,
   privacy: `## 1. UseByDev and how to reach us
 UseByDev provides a workspace for building, previewing, and publishing projects. For questions, access, correction or deletion, [request a reply from Support](/help#contact). You can use this form without signing in. The legal identity of the operator and the final privacy contact details are pending confirmation.
 

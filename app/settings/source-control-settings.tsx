@@ -126,6 +126,8 @@ export default function SourceControlSettings({ projects, currentProjectId, unre
   return <section className="appearance-card" aria-labelledby="project-repositories-heading">
     <h2 id="project-repositories-heading">Project repositories</h2>
     <p>Save one GitHub URL per project in this browser. Linking does not upload or sync files.</p>
+    <p>To send files, open the project and choose GitHub, then Push latest files. Review the branch and changes before confirming.
+      {" "}<a className="repository-text-link" href="/help#source-control">GitHub guide</a></p>
     {unreadable && <div className="repository-storage-warning" role="alert">
       {projectStorageKey ? "Couldn’t read saved projects." : "Couldn’t verify your account."}
       <button type="button" className="secondary" onClick={() => projectStorageKey ? retry() : void session.refetch()}>Retry</button>

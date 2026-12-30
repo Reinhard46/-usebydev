@@ -6,6 +6,7 @@ import {
   copyOlderProjects, downloadProjectBackup, downloadRecoveryCopy, inspectProjects, legacyProjects, readProjectBackup,
 } from "./project-backup";
 import { useProjectStorage } from "./project-scope";
+import { useSettingsTarget } from "../settings/use-settings-target";
 import { legacyProjectKey } from "./project-storage";
 import type { Project } from "./project-data";
 
@@ -28,6 +29,7 @@ export default function ProjectBackupControls({ projectCount, onProjectsRestored
   const [review, setReview] = useState<ReturnType<typeof legacyProjects>>();
   const [selected, setSelected] = useState<string[]>([]);
   const [health, setHealth] = useState<{ unreadable: boolean; damaged: number; valid: number; writable: boolean }>();
+  useSettingsTarget("backups", !!store.projectStorageKey);
 
   useEffect(() => {
     active.current = true;
@@ -116,7 +118,7 @@ export default function ProjectBackupControls({ projectCount, onProjectsRestored
       <button type="button" className="secondary" disabled={busy} onClick={() => void run(() => downloadRecoveryCopy(store))}>Download recovery copy</button>
       {" "}For manual recovery only. Keep this file private.
     </p>}
-    <details className="project-backup-controls" onToggle={event => {
+    <details id="project-backups" className="project-backup-controls" onToggle={event => {
       if (event.currentTarget.open && store.userId) setShowAccount(true);
     }}>
       <summary className="secondary">Project backups</summary>
