@@ -4,6 +4,7 @@ import { buildPlan, originalRequest, recentChat } from "./ai";
 import { startInitialBuild } from "./initial-build";
 import { ChatWork } from "./chat-work";
 import { VisualReference } from "./visual-reference";
+import { readHomeDraft } from "../home/draft";
 import { useBuilder } from "./use-builder";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -309,6 +310,17 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       // Keep the conversation available for the current page.
     }
   }, [briefRestored, prompt, briefImages.length, missingPhotos, chatTurns, closedDrafts, chatOpen, hasInput, selectedTargets, planMode, feedback, draftContext, chosenMode]);
+
+  // Restore account state first so an incoming idea can preserve the current draft in Messages.
+  useLayoutEffect(() => {
+    if (!briefRestored || !userId || pathname !== "/build" || onReturnToProject) return;
+    const draft = readHomeDraft(true);
+    if (!draft) return;
+    if (hasInput || chatTurns.length) switchDraft();
+    chooseMode("build");
+    setSelectedTargets(draft.target ? [draft.target] : []);
+    setPrompt(draft.starter ? joinBrief(draft.starter, draft.prompt) : draft.prompt);
+  }, [briefRestored, userId, pathname, onReturnToProject]);
 
   useLayoutEffect(() => {
     const field = composer.current;

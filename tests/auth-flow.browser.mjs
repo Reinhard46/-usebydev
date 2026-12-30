@@ -193,6 +193,56 @@ async function checkIsolation(first, user, email, password) {
   }
 }
 
+async function homepage(page) {
+  mark("home draft and navigation");
+  await page.goto(origin + "/");
+  const brief = page.getByLabel("Describe your website or app");
+  const prompt = "An afternoon pottery class";
+  await brief.fill(prompt);
+  await page.reload();
+  await page.waitForFunction(text => document.querySelector("textarea")?.value === text, prompt);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  const open = page.getByRole("button", { name: "Build", exact: true });
+  const modal = page.getByRole("dialog");
+  mark("home account availability retry");
+  await page.route("**/api/auth/availability", route => route.fulfill({ status: 503 }), { times: 1 });
+  await open.click();
+  await modal.getByRole("button", { name: "Retry" }).click();
+  await modal.locator('input[name="email"]:enabled').waitFor();
+  await modal.getByRole("button", { name: "Create account" }).click();
+  await modal.getByRole("button", { name: "Back to sign in" }).click();
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "detached" });
+  check(await open.evaluate(button => button === document.activeElement));
+  check(await brief.inputValue() === prompt);
+  mark("home carousel and public search");
+  await page.getByRole("button", { name: "Next project" }).click();
+  await page.getByRole("button", { name: "Previous project" }).click();
+  await page.getByRole("link", { name: "View all" }).click();
+  const search = page.getByRole("searchbox");
+  await search.fill("no such project");
+  await search.fill("Rall");
+  await page.getByRole("button", { name: "Mobile apps" }).click();
+  await page.getByRole("button", { name: /Use Rally/ }).first().click();
+  await modal.getByRole("button", { name: "Close dialog" }).click();
+  await modal.waitFor({ state: "detached" });
+  check(await search.inputValue() === "Rall");
+  await search.fill("");
+  mark("home template cancellation before navigation");
+  await page.getByRole("button", { name: "Online store" }).click();
+  // Navigation can start before the browser delivers the dialog's queued close event.
+  check(await modal.getByRole("button", { name: "Close dialog" }).evaluate((button, text) => {
+    const draft = () => JSON.parse(sessionStorage.getItem("usebydev.home-draft") || "null");
+    const selected = draft();
+    button.click();
+    const cancelled = draft();
+    return Boolean(selected?.starter) && selected.target === "web" &&
+      cancelled?.prompt === text && !cancelled.starter && !cancelled.target;
+  }, prompt));
+  await modal.waitFor({ state: "detached" });
+  check(await brief.inputValue() === prompt);
+}
+
 async function flow(width) {
   const { context, page } = await fixture(width);
   const email = "person-" + width + "@example.invalid";
@@ -200,11 +250,12 @@ async function flow(width) {
   const get = path => request(context, path);
   const post = (path, body) => request(context, "/api/auth/" + path, body);
   mark("anonymous private pages");
-  for (const path of ["/", "/build", "/settings/security", "/projects/local", "/projects/local/preview", "/admin", "/change-email"]) {
+  for (const path of ["/build", "/settings/security", "/projects/local", "/projects/local/preview", "/admin", "/change-email"]) {
     const res = await get(path);
     check(res.status() === 307 && new URL(res.headers().location,origin).pathname === "/login");
   }
   mark("public pages");
+  check((await get("/")).ok());
   check((await get("/login")).ok() && (await get("/register")).ok());
   check((await get("/share/email")).ok());
   mark("anonymous APIs");
@@ -215,6 +266,7 @@ async function flow(width) {
   for (const path of ["/api/studio", "/api/build", "/api/published", "/api/github/push", "/api/admin/connections", "/api/billing"]) {
     check([401,403].includes((await request(context, path, {})).status()));
   }
+  await homepage(page);
   mark("registration");
   await page.goto(origin + "/register?next=https%3A%2F%2Fexample.invalid");
   check(!await page.getByText("Continue with Google").count());
@@ -242,6 +294,10 @@ async function flow(width) {
   await page.waitForURL("**/build");
   await page.reload();
   check(new URL(page.url()).pathname === "/build");
+  mark("home draft in verified workspace");
+  await page.waitForFunction(() => document.querySelector("#brief")?.value === "An afternoon pottery class");
+  const root = await get("/");
+  check(root.status() === 307 && new URL(root.headers().location, origin).pathname === "/build");
   mark("verified editor and roles");
   check((await get("/projects/local")).ok());
   check((await get("/settings/profile")).ok());

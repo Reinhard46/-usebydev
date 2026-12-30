@@ -58,7 +58,10 @@ function CredentialPage({ kind }: { kind: "password" | "email" }) {
   </>;
 }
 
-function PublicAuthForm({ flow }: { flow: keyof typeof submitLabels }) {
+export function PublicAuthForm({ flow, onSwitch }: {
+  flow: keyof typeof submitLabels;
+  onSwitch?: (next: "register" | "login") => void;
+}) {
   const { onRead, reader } = useLegalReader();
   const availability = useAccountAvailability();
   const action = useAccountAction();
@@ -105,6 +108,13 @@ function PublicAuthForm({ flow }: { flow: keyof typeof submitLabels }) {
     setSignedOut(loggedOut);
     if (loggedOut) notifyAccountTabs("identity");
   }, [flow]);
+
+  function switchForm(next: "register" | "login") {
+    if (action.busy) return;
+    action.clearFeedback();
+    setVerifyRequired(false);
+    onSwitch?.(next);
+  }
 
   function go(next: string) {
     const destination = settingsReturn();
@@ -177,15 +187,17 @@ function PublicAuthForm({ flow }: { flow: keyof typeof submitLabels }) {
   return <>
     {loginMessage && <p role="status">{loginMessage}</p>}
     {signedOut && <p role="status">You’re signed out.</p>}
+    <div className="auth-availability" style={onSwitch ? undefined : { display: "contents" }}>
     {availability?.failed ? <p role="alert">Couldn’t check account services. <button type="button" className="secondary" onClick={availability.retry}>Retry</button></p>
       : availability && (!availability.configured || (needsMail && !availability.mail)) &&
       <p className="auth-message" role="status">{availability.configured ? "Account email delivery is pending. You’ll be able to use this form once a sender is connected."
         : "Usebydev sign-in is not configured."}</p>}
+    </div>
     {reader}
     {(flow === "register" || flow === "login") && <p className="auth-links">
       <a href={legalDocumentHref("privacy")} aria-haspopup="dialog" onClick={onRead}>Privacy Policy</a>
       <a href={legalDocumentHref("terms")} aria-haspopup="dialog" onClick={onRead}>Terms of Service</a>
-      <a href="/settings/support#privacy-contact" target="_blank" rel="noopener">Privacy and account help</a>
+      {!onSwitch && <a href="/settings/support#privacy-contact" target="_blank" rel="noopener">Privacy and account help</a>}
     </p>}
     <form className="auth-form" onSubmit={(event) => {
       event.preventDefault();
@@ -215,9 +227,12 @@ function PublicAuthForm({ flow }: { flow: keyof typeof submitLabels }) {
     </form>
     <div className="auth-links">
       {flow === "login" ? <>
-        <Link href={accountLink("/forgot-password")}>Forgot password?</Link><Link href={accountLink("/register")}>Create account</Link>
+        <Link href={accountLink("/forgot-password")}>Forgot password?</Link>
+        {onSwitch ? <button type="button" disabled={action.busy} onClick={() => switchForm("register")}>Create account</button>
+          : <Link href={accountLink("/register")}>Create account</Link>}
         {verifyRequired && <Link href={accountLink("/verify-email")}>Verify email</Link>}
-      </> : <Link href={accountLink("/login")}>Back to sign in</Link>}
+      </> : onSwitch ? <button type="button" disabled={action.busy} onClick={() => switchForm("login")}>Back to sign in</button>
+        : <Link href={accountLink("/login")}>Back to sign in</Link>}
       {recovery && <button type="button" disabled={action.busy}
         onClick={() => { setUseCode(!useCode); setRequested(null); action.clearFeedback(); }}>
         {useCode ? "Use an email link instead" : "Use an email code instead"}
@@ -231,7 +246,7 @@ function PublicAuthForm({ flow }: { flow: keyof typeof submitLabels }) {
         })}>Resend code</button>}
       {reset && <Link href={accountLink("/forgot-password")}>Request another link or code</Link>}
       {twoFactor && <button type="button" disabled={action.busy} onClick={() => setBackup(!backup)}>{backup ? "Use authenticator app" : "Use a recovery code"}</button>}
-      {flow !== "login" && <Link href="/build">Back to workspace</Link>}
+      {!onSwitch && flow !== "login" && <Link href="/build">Back to workspace</Link>}
     </div>
   </>;
 }

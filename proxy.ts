@@ -9,7 +9,9 @@ const privateHeaders = { "Cache-Control": "private, no-store" };
 export async function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
   const site = accountConfig();
-  const unavailable = () => new NextResponse("Sign-in is temporarily unavailable. Please try again.", {
+  const homepage = pathname === "/";
+  const publicPage = () => NextResponse.next({ headers: privateHeaders });
+  const unavailable = () => homepage ? publicPage() : new NextResponse("Sign-in is temporarily unavailable. Please try again.", {
     status: 503, headers: { ...privateHeaders, "Retry-After": "30" },
   });
   if (!site) return unavailable();
@@ -19,6 +21,10 @@ export async function proxy(request: NextRequest) {
     const session = await auth.api.getSession({
       headers: request.headers, query: { disableCookieCache: true, disableRefresh: true },
     });
+    if (homepage) {
+      if (!session?.user.emailVerified) return publicPage();
+      return NextResponse.redirect(new URL("/build", site.baseURL), { status: 307, headers: privateHeaders });
+    }
     if (!session?.user.emailVerified) {
       const login = new URL(session ? "/verify-email" : "/login", site.baseURL);
       const destination = new URL(pathname, site.baseURL);
@@ -27,7 +33,7 @@ export async function proxy(request: NextRequest) {
         const value = searchParams.get(key);
         if (value && /^[a-zA-Z0-9_-]{1,100}$/.test(value)) destination.searchParams.set(key, value);
       }
-      if (pathname !== "/" && pathname !== "/build") login.searchParams.set("next", destination.pathname + destination.search);
+      if (pathname !== "/build") login.searchParams.set("next", destination.pathname + destination.search);
       return NextResponse.redirect(login, { status: 307, headers: privateHeaders });
     }
     if (pathname === "/admin" || pathname.startsWith("/admin/")) {
