@@ -225,19 +225,56 @@ async function homepage(page) {
   await modal.waitFor({ state: "detached" });
   check(await open.evaluate(button => button === document.activeElement));
   check(await brief.inputValue() === prompt);
-  mark("home carousel and public search");
+  mark("home carousel and project expansion");
   await page.getByRole("button", { name: "Next project" }).click();
   await page.getByRole("button", { name: "Previous project" }).click();
-  await page.getByRole("link", { name: "View all" }).click();
-  const search = page.getByRole("searchbox");
-  await search.fill("no such project");
-  await search.fill("Rall");
-  await page.getByRole("button", { name: "Mobile apps" }).click();
-  await page.getByRole("button", { name: /Use Rally/ }).first().click();
+  const projects = page.locator("#projects");
+  await projects.getByRole("button", { name: "View all" }).click();
+  check(await projects.getByRole("button", { name: /^Use / }).count() === 6);
+  check(await page.getByRole("searchbox").count() === 0);
+  await projects.getByRole("button", { name: /Use Rally/ }).click();
   await modal.getByRole("button", { name: "Close dialog" }).click();
   await modal.waitFor({ state: "detached" });
-  check(await search.inputValue() === "Rall");
-  await search.fill("");
+  await projects.getByRole("button", { name: "Show less" }).click();
+  check(await projects.getByRole("button", { name: /^Use / }).count() === (page.viewportSize().width <= 800 ? 1 : 3));
+  check(await page.locator("#templates button").count() === 8);
+
+  mark("home footer navigation");
+  const footer = page.getByRole("contentinfo");
+  const mobile = page.viewportSize().width <= 800;
+  check(await footer.getByRole("link", { name: "Terms of Service" }).isVisible());
+  check(await footer.getByRole("link", { name: "Privacy Policy" }).isVisible());
+  if (mobile) await footer.getByRole("button", { name: "Product", exact: true }).click();
+  const pricing = footer.getByRole("button", { name: "Pricing" });
+  await pricing.click();
+  await modal.getByText("Free plan", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "detached" });
+  check(await pricing.evaluate(button => button === document.activeElement));
+  const answer = page.locator("#faq details").first();
+  check(await answer.evaluate(item => item.open) === !mobile);
+  await answer.locator("summary").click();
+  check(await answer.evaluate(item => item.open) === mobile);
+
+  mark("home support topic selection");
+  const activate = item => mobile ? item.tap() : item.click();
+  await activate(page.locator("#faq").getByRole("button", { name: "Contact support" }));
+  const topic = modal.getByRole("combobox", { name: "Topic" });
+  await activate(topic);
+  await activate(modal.getByRole("option", { name: "Privacy question" }));
+  check(await topic.innerText() === "Privacy question");
+  check(await modal.locator('input[name="topic"]').inputValue() === "privacy");
+  await activate(modal.getByRole("button", { name: "Close dialog" }));
+  await modal.waitFor({ state: "detached" });
+
+  mark("home return to draft");
+  await page.getByRole("button", { name: "Describe your idea" }).click();
+  await page.waitForFunction(() => {
+    const field = document.querySelector("textarea");
+    return field === document.activeElement && field.getBoundingClientRect().top >= 0 &&
+      field.getBoundingClientRect().bottom < window.innerHeight;
+  });
+  check(await brief.inputValue() === prompt && !await modal.isVisible());
   mark("home template cancellation before navigation");
   await page.getByRole("button", { name: "Online store" }).click();
   // Navigation can start before the browser delivers the dialog's queued close event.

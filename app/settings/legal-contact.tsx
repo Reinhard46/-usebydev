@@ -2,13 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import AppSelect from "../ui/app-select";
 import { contactTopics, readContact } from "./legal-contact-data";
 import type { ContactItem } from "./legal-contact-data";
 import "./legal-contact.css";
 
 const api = "/api/auth/workspace-legal/";
 
-export function ContactForm() {
+const options = Object.entries(contactTopics).map(([value, label]) => ({ value, label }));
+
+export function ContactForm({ onBusy }: { onBusy?: (busy: boolean) => void }) {
+  const [selectedTopic, setSelectedTopic] = useState("product");
   const pending = useRef(false);
   const previous = useRef<{ key: string; id: string } | null>(null);
   const [status, setStatus] = useState<"sending" | "sent" | "error" | "invalid" | "limited">();
@@ -24,9 +28,11 @@ export function ContactForm() {
     const request = readContact({ email, topic, requestId: previous.current.id });
     if (!request) return setStatus("invalid");
     pending.current = true;
+    onBusy?.(true);
     setStatus("sending");
     try {
       const response = await fetch(api + "contact", {
+        signal: onBusy ? AbortSignal.timeout(20000) : undefined,
         method: "POST", headers: { "Content-Type": "application/json", "X-Contact-Form": "legal" },
         body: JSON.stringify(request), cache: "no-store",
       });
@@ -34,23 +40,32 @@ export function ContactForm() {
       if (!response.ok || (await response.json()).received !== true) throw new Error();
       previous.current = null;
       form.reset();
+      setSelectedTopic("product");
       setStatus("sent");
     } catch {
       setStatus("error");
     } finally {
       pending.current = false;
+      onBusy?.(false);
     }
   }
 
-  return <details className="legal-contact support-card appearance-card">
-    <summary id="privacy-contact">Privacy and account help without signing in</summary>
+  const fields = <>
     <p>Request a reply from Support. We use your address to follow up and remove it from this inbox when the request is closed.</p>
     <p>We’ll verify your identity before discussing account details or acting on a request.</p>
     <form onSubmit={submit} aria-label="Request a reply" onChange={() => setStatus(undefined)}>
       <label>Reply email<input name="email" type="email" autoComplete="email" maxLength={254} required readOnly={status === "sending"} /></label>
-      <label>Topic<select name="topic" disabled={status === "sending"}>
+      {onBusy ? <div onMouseDown={event => {
+        // A tap synthesizes a mouse press that can move focus to the dialog and dismiss the list before click.
+        if (event.target instanceof Element && event.target.closest('[role="option"]')) event.preventDefault();
+      }}>
+        <label htmlFor="contact-topic">Topic</label>
+        <input type="hidden" name="topic" value={selectedTopic} />
+        <AppSelect id="contact-topic" label="Topic" value={selectedTopic} options={options} disabled={status === "sending"}
+          onChange={value => { setSelectedTopic(value); setStatus(undefined); }} />
+      </div> : <label>Topic<select name="topic" disabled={status === "sending"}>
         {Object.entries(contactTopics).map(([key, title]) => <option value={key} key={key}>{title}</option>)}
-      </select></label>
+      </select></label>}
       <button type="submit" className="secondary" aria-disabled={status === "sending"}>Request a reply</button>
     </form>
     <p className="contact-feedback" role={status === "error" || status === "invalid" || status === "limited" ? "alert" : "status"}>
@@ -59,6 +74,11 @@ export function ContactForm() {
         : status === "invalid" ? "Check your reply email and topic."
         : status === "error" ? "We couldn’t confirm receipt. Try again." : ""}
     </p>
+  </>;
+  if (onBusy) return <div className="legal-contact">{fields}</div>;
+  return <details className="legal-contact support-card appearance-card">
+    <summary id="privacy-contact">Privacy and account help without signing in</summary>
+    {fields}
   </details>;
 }
 

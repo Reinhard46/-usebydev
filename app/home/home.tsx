@@ -1,16 +1,16 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import Image from "next/image";
 import {
-  Apple, ArrowRight, Check, ChevronDown, CodeXml, GitBranch, LockKeyhole, MessageCircle, Mic,
+  Apple, ArrowRight, ArrowUp, ArrowUpRight, ChevronDown, MessageCircle, Mic,
   Monitor, PanelsTopLeft, Plus, Rocket, Smartphone, Sparkles,
 } from "lucide-react";
 import { briefLimit } from "../build/brief-text";
 import { notifyAccountTabs } from "../auth/account-events";
-import { legalDocumentHref } from "../settings/legal-data";
+import { Footer, HomePanel, type Panel } from "./footer";
 import { readHomeDraft, saveHomeDraft } from "./draft";
-import { Cover, Featured, Showcase, type Begin } from "./showcase";
+import { Featured, Templates, type Begin } from "./showcase";
 import SignIn from "./sign-in";
 import styles from "./home.module.css";
 
@@ -70,7 +70,12 @@ const platforms = [
   ["web", "Website", Monitor], ["native", "Native app", Smartphone], ["ios", "iOS", Apple], ["android", "Android", Android],
 ] as const;
 
-function Hero({ prompt, update, begin }: { prompt: string; update: (text: string) => void; begin: Begin }) {
+function Hero({ prompt, update, begin, input }: {
+  prompt: string;
+  update: (text: string) => void;
+  begin: Begin;
+  input: Ref<HTMLTextAreaElement>;
+}) {
   const [signedOut, setSignedOut] = useState(false);
   useLayoutEffect(() => {
     const url = new URL(window.location.href);
@@ -86,7 +91,7 @@ function Hero({ prompt, update, begin }: { prompt: string; update: (text: string
     <h1 id="home-title">What will you <em>build?</em></h1>
     <p role="status">{signedOut ? "You’re signed out." : "Start with your idea or explore a project below."}</p>
     <form className={styles.composer} onSubmit={event => { event.preventDefault(); begin("Continue building in your workspace."); }}>
-      <textarea placeholder="Describe your website or app..." aria-label="Describe your website or app" rows={2}
+      <textarea ref={input} placeholder="Describe your website or app..." aria-label="Describe your website or app" rows={2}
         maxLength={briefLimit} value={prompt} onChange={event => update(event.target.value)}
         onKeyDown={event => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -111,76 +116,74 @@ function Hero({ prompt, update, begin }: { prompt: string; update: (text: string
 }
 
 const steps = [
-  [MessageCircle, "Describe your idea", "Tell the AI who it’s for, what it should do and how it should feel. Add a reference image or start from a template."],
-  [PanelsTopLeft, "Preview and refine", "Review the first web preview on desktop and mobile. Ask for changes in chat or edit the files yourself."],
-  [Rocket, "Publish when ready", "Share a link to a published web preview. Keep working on your draft until you’re ready to publish another version."],
-] as const;
-
-const features = [
-  [CodeXml, "Code editor", "Open the project files and make a precise change to the layout or styling."],
-  [GitBranch, "Integrations", "Connect a GitHub repository to bring your project into your development workflow."],
-  [LockKeyhole, "Account security", "Enable two-factor authentication and review signed-in devices in Account & Security."],
+  [MessageCircle, "Describe your idea", "Write a brief or choose a template."],
+  [Monitor, "Preview and refine", "Check the result on desktop and mobile."],
+  [Rocket, "Publish when ready", "Share a link to your web preview."],
 ] as const;
 
 const questions = [
-  ["Can I explore before signing up?", "Yes. Browse the showcase, search templates and write a brief here. Sign in or create an account when you want to use a starter or build."],
-  ["How do I use a project or template?", "Select a project or starter template, then sign in. Its brief opens in your workspace alongside any instructions you typed. Edit the brief before you build."],
-  ["Can I build an iOS or Android app?", "Choose a platform to guide the project. You’ll start with a web preview. A native build, device testing and an app store release each need separate setup."],
-  ["Who can see my drafts?", "Your workspace requires a verified account. The public examples here are separate from private projects. Anyone with a published preview link can see that version."],
-  ["How do I share a website?", "Open the project, choose Publish, then Publish preview. Copy the link and share it with anyone who needs to review the site."],
+  ["Can I explore without an account?", "Yes. Browse projects and templates, then describe your idea. Sign in when you’re ready to build."],
+  ["How much does it cost?", "UseByDev currently offers a Free plan. You can create drafts, build plans, previews and backups without buying credits."],
+  ["Can I build a website or a mobile app?", "Yes. Choose Website, Native app, iOS or Android to guide the brief. You’ll start with a web preview. A native build, device testing and an app store release each need separate setup."],
+  ["Who can see my drafts?", "Your drafts stay in your signed-in workspace. Anyone with a published preview link can see the version you shared."],
+  ["Can I make changes after publishing?", "Yes. Keep editing your draft and publish a new preview when you’re ready to share the changes."],
 ];
 
-function Details({ begin }: { begin: Begin }) {
+function Details({ contact, describe }: { contact: () => void; describe: () => void }) {
+  const firstAnswer = useRef<HTMLDetailsElement>(null);
+  useLayoutEffect(() => {
+    // Pick an initial layout once. Preserve the visitor’s choices on resize.
+    if (firstAnswer.current) firstAnswer.current.open = window.matchMedia("(min-width: 801px)").matches;
+  }, []);
+
   return <>
     <section className={styles.section} id="how-it-works">
       <h2>How it works</h2>
       <div className={styles.points}>
         {steps.map(([Icon, heading, body]) =>
-          <article key={heading}><Icon /><h3>{heading}</h3><p>{body}</p></article>)}
-      </div>
-      <div className={styles.example} id="features">
-        <div>
-          <span className={styles.eyebrow}><Sparkles size={18} /> Inside the builder</span>
-          <h2>From a brief to a web preview</h2>
-          <p>“Design a home goods store with a mint speaker, warm peach tones and a bold serif headline.”</p>
-          <ul>
-            {["Plan the storefront layout", "Design the hero and product collections", "Check the mobile preview"].map(step =>
-              <li key={step}><Check size={18} />{step}</li>)}
-          </ul>
-        </div>
-        <Cover id="goodform" />
-      </div>
-      <div className={styles.points}>
-        {features.map(([Icon, heading, body]) =>
-          <article key={heading}><Icon /><h3>{heading}</h3><p>{body}</p></article>)}
+          <article key={heading}><Icon aria-hidden="true" /><h3>{heading}</h3><p>{body}</p></article>)}
       </div>
     </section>
-    <section className={styles.section} id="faq">
-      <h2>Frequently asked questions</h2>
+    <section className={styles.faq} id="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">Frequently asked questions</h2>
       <div className={styles.questions}>
-        {questions.map(([title, description]) =>
-          <details key={title}>
-            <summary>{title}<Plus size={20} /></summary>
+        {questions.map(([title, description], index) =>
+          <details key={title} ref={index === 0 ? firstAnswer : undefined}>
+            <summary>{title}</summary>
             <p>{description}</p>
           </details>)}
       </div>
+      <div className={styles.contact}>
+        <p>Can’t find an answer?</p>
+        <button type="button" aria-haspopup="dialog" onClick={contact}>Contact support <ArrowUpRight aria-hidden="true" /></button>
+      </div>
     </section>
-    <section className={styles.cta}>
-      <h2>Ready to build?</h2>
-      <button className={styles.primary} type="button" aria-haspopup="dialog" onClick={() => begin("Start a project in your workspace.")}>
-        Start building <ArrowRight size={20} />
+    <section className={styles.cta} aria-labelledby="ready-title">
+      <h2 id="ready-title">Ready to <em>build?</em></h2>
+      <button className={styles.primary} type="button" onClick={describe}>
+        Describe your idea <ArrowUp aria-hidden="true" />
       </button>
     </section>
   </>;
 }
 
 export default function Home() {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [panel, setPanel] = useState<Panel>();
   const [prompt, setPrompt] = useState("");
   const [reason, setReason] = useState("");
   useLayoutEffect(() => {
     const saved = readHomeDraft();
     if (saved) setPrompt(saved.prompt);
   }, []);
+
+  function describe() {
+    const field = input.current;
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    field.scrollIntoView({ block: "center", behavior: reduced ? "instant" : "smooth" });
+  }
 
   function update(text: string) {
     setPrompt(text);
@@ -199,19 +202,13 @@ export default function Home() {
       <button type="button" aria-haspopup="dialog" onClick={() => begin("Open your UseByDev workspace.")}>Sign in</button>
     </header>
     <main>
-      <Hero prompt={prompt} update={update} begin={begin} />
+      <Hero input={input} prompt={prompt} update={update} begin={begin} />
       <Featured begin={begin} />
-      <Showcase begin={begin} />
-      <Details begin={begin} />
+      <Templates begin={begin} />
+      <Details contact={() => setPanel("support")} describe={describe} />
     </main>
-    <footer className={styles.footer}>
-      <Brand />
-      <Navigation />
-      <div>
-        <a href={legalDocumentHref("terms")}>Terms</a>
-        <a href={legalDocumentHref("privacy")}>Privacy</a>
-      </div>
-    </footer>
+    <Footer brand={<Brand />} show={setPanel} />
+    {panel && <HomePanel panel={panel} close={() => setPanel(undefined)} />}
     {reason && <SignIn reason={reason} close={() => { saveHomeDraft({ prompt }); setReason(""); }} />}
   </div>;
 }

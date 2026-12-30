@@ -4,6 +4,7 @@ export const contactTopics = {
   deletion: "Request deletion",
   account: "I can’t sign in",
   agreement: "Terms or processing agreement",
+  product: "Product or pricing question",
 };
 
 export type ContactTopic = keyof typeof contactTopics;
