@@ -36,7 +36,7 @@ export default function ProjectScope({ children }: { children: ReactNode }) {
   if (!userId && access !== "unavailable") return <main className="auth-screen">
     <section className="auth-screen-card">
       <h1>{session.data ? "Verify your email" : "Sign in to continue"}</h1>
-      <p><a href={session.data ? "/verify-email" : "/login"}>Continue to your account</a></p>
+      <p><a href={session.data ? "/verify-email" : "/login?next=/build"}>Continue to your account</a></p>
     </section>
   </main>;
   return <ProjectContext.Provider value={store} key={store.projectStorageKey ?? "unavailable"}>

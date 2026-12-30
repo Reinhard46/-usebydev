@@ -119,13 +119,13 @@ async function submit(page) {
 }
 async function accountResponseChecks(get) {
   mark("account response headers");
-  for (const path of ["/login", "/reset-password", "/projects/local","/build","/api/auth/get-session"]) {
+  for (const path of ["/login?next=/build", "/reset-password", "/projects/local","/build","/api/auth/get-session"]) {
     const response = await get(path);
     const h = response.headers();
     check(response.ok() && h["x-content-type-options"] === "nosniff");
     check(h["content-security-policy"]?.includes("frame-ancestors 'self'"));
     check(h["referrer-policy"] === "same-origin");
-    if (path !== "/login" && path !== "/reset-password") check(h["cache-control"]?.includes("no-store"));
+    if (path !== "/reset-password") check(h["cache-control"]?.includes("no-store"));
   }
   mark("invalid and oversized input");
   const endpoint = origin + "/api/auth/sign-in/email";
@@ -194,9 +194,19 @@ async function checkIsolation(first, user, email, password) {
 }
 
 async function homepage(page) {
-  mark("home draft and navigation");
-  await page.goto(origin + "/");
+  mark("home entry links");
   const brief = page.getByLabel("Describe your website or app");
+  for (const path of ["/login", "/build"]) {
+    await page.goto(origin + path);
+    await brief.waitFor();
+    check(page.url() === origin + "/");
+  }
+  await page.goto(origin + "/login?next=/settings/security");
+  await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  await page.getByRole("link", { name: /usebydev\.com Home/i }).click();
+  await brief.waitFor();
+  check(page.url() === origin + "/");
+  mark("home draft and navigation");
   const prompt = "An afternoon pottery class";
   await brief.fill(prompt);
   await page.reload();
@@ -250,13 +260,14 @@ async function flow(width) {
   const get = path => request(context, path);
   const post = (path, body) => request(context, "/api/auth/" + path, body);
   mark("anonymous private pages");
-  for (const path of ["/build", "/settings/security", "/projects/local", "/projects/local/preview", "/admin", "/change-email"]) {
+  for (const path of ["/settings/security", "/projects/local", "/projects/local/preview", "/admin", "/change-email"]) {
     const res = await get(path);
-    check(res.status() === 307 && new URL(res.headers().location,origin).pathname === "/login");
+    const login = new URL(res.headers().location, origin);
+    check(res.status() === 307 && login.pathname === "/login" && login.searchParams.get("next") === path);
   }
   mark("public pages");
   check((await get("/")).ok());
-  check((await get("/login")).ok() && (await get("/register")).ok());
+  check((await get("/login?next=/build")).ok() && (await get("/register")).ok());
   check((await get("/share/email")).ok());
   mark("anonymous APIs");
   for (const path of ["/api/admin/projects","/api/build","/api/published","/api/github/repositories"]) {
@@ -370,7 +381,9 @@ async function flow(width) {
     form.submit();
   });
   check((await logout).status() === 303);
-  await resetPage.waitForURL(/\/login(?:\?|$)/);
+  await resetPage.getByText("You’re signed out.", { exact: true }).waitFor();
+  check(resetPage.url() === origin + "/");
+  await resetPage.getByLabel("Describe your website or app").waitFor();
   check((await request(recovery.context,"/build")).status() === 307);
   if (width === 390) await extraChecks(recovery, email);
   await recovery.context.close();
@@ -478,7 +491,7 @@ async function workspaceChecks(context) {
 async function checkGoogle() {
   mark("Google authorization redirect");
   const {context,page} = await fixture(1280);
-  await page.goto(origin + "/login");
+  await page.goto(origin + "/login?next=/build");
   await page.getByText("Continue with Google").waitFor();
   const res = await request(context,"/api/auth/sign-in/social",{provider:"google",callbackURL:"/build", disableRedirect:true});
   const data = await res.json();
@@ -518,7 +531,7 @@ try {
   for (const path of ["sign-up/email", "request-password-reset", "email-otp/request-password-reset"]) {
     check((await request(context, "/api/auth/" + path, {email:"test@example.invalid"})).status() === 503);
   }
-  await page.goto(origin + "/login");
+  await page.goto(origin + "/login?next=/build");
   await page.locator('.auth-form button[type="submit"]:enabled').waitFor();
   await context.close();
   console.log("Email availability checks passed");

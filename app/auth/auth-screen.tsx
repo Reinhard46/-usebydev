@@ -104,10 +104,10 @@ export function PublicAuthForm({ flow, onSwitch }: {
       else if (query.get("reset") === "done") setLoginMessage("Password updated. Sign in with your new password.");
       else if (query.get("verified") === "1") setLoginMessage("Email verified. You can sign in now.");
     }
-    const loggedOut = flow === "login" && new URLSearchParams(window.location.search).get("signedOut") === "1";
+    const loggedOut = !onSwitch && flow === "login" && new URLSearchParams(window.location.search).get("signedOut") === "1";
     setSignedOut(loggedOut);
     if (loggedOut) notifyAccountTabs("identity");
-  }, [flow]);
+  }, [flow, onSwitch]);
 
   function switchForm(next: "register" | "login") {
     if (action.busy) return;
@@ -123,7 +123,7 @@ export function PublicAuthForm({ flow, onSwitch }: {
   }
 
   function accountLink(path: string) {
-    return destination === "/build" ? path : path + "?next=" + encodeURIComponent(destination);
+    return destination === "/build" && path !== "/login" ? path : path + "?next=" + encodeURIComponent(destination);
   }
 
   async function startGoogle() {

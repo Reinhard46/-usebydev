@@ -7,6 +7,7 @@ import {
   Monitor, PanelsTopLeft, Plus, Rocket, Smartphone, Sparkles,
 } from "lucide-react";
 import { briefLimit } from "../build/brief-text";
+import { notifyAccountTabs } from "../auth/account-events";
 import { legalDocumentHref } from "../settings/legal-data";
 import { readHomeDraft, saveHomeDraft } from "./draft";
 import { Cover, Featured, Showcase, type Begin } from "./showcase";
@@ -70,10 +71,20 @@ const platforms = [
 ] as const;
 
 function Hero({ prompt, update, begin }: { prompt: string; update: (text: string) => void; begin: Begin }) {
+  const [signedOut, setSignedOut] = useState(false);
+  useLayoutEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("signedOut") !== "1") return;
+    notifyAccountTabs("identity");
+    setSignedOut(true);
+    url.searchParams.delete("signedOut");
+    window.history.replaceState(null, "", url);
+  }, []);
+
   return <section className={styles.hero} aria-labelledby="home-title">
     <Waves />
     <h1 id="home-title">What will you <em>build?</em></h1>
-    <p>Start with your idea or explore a project below.</p>
+    <p role="status">{signedOut ? "You’re signed out." : "Start with your idea or explore a project below."}</p>
     <form className={styles.composer} onSubmit={event => { event.preventDefault(); begin("Continue building in your workspace."); }}>
       <textarea placeholder="Describe your website or app..." aria-label="Describe your website or app" rows={2}
         maxLength={briefLimit} value={prompt} onChange={event => update(event.target.value)}

@@ -11,15 +11,17 @@ export async function readiness(origin) {
     ["Authentication configured", state?.configured === true],
     ["Account email configured", state?.mail === true],
   ];
-  const login = await get("/login");
+  const login = await get("/login?next=/build");
   checks.push(["Login page available", login.status === 200]);
   checks.push(["Login framing restricted", login.headers.get("content-security-policy")?.includes("frame-ancestors 'self'") === true]);
   await login.body?.cancel();
-  const build = await get("/build");
-  const destination = new URL(build.headers.get("location") ?? "/", origin);
-  checks.push(["Signed-out Build redirects to login", build.status === 307 && destination.origin === origin && destination.pathname === "/login"]);
-  checks.push(["Private responses prevent caching", build.headers.get("cache-control")?.includes("no-store") === true]);
-  await build.body?.cancel();
+  for (const path of ["/login", "/build"]) {
+    const response = await get(path);
+    const destination = new URL(response.headers.get("location") ?? path, origin);
+    checks.push([`Signed-out ${path} opens the homepage`, response.status === 307 && destination.href === origin + "/"]);
+    checks.push([`${path} redirect prevents caching`, response.headers.get("cache-control")?.includes("no-store") === true]);
+    await response.body?.cancel();
+  }
   if (origin.startsWith("https://")) {
     checks.push(["HTTPS enforcement", /(?:^|;)\s*max-age=[1-9]\d*/i.test(login.headers.get("strict-transport-security") ?? "")]);
   }

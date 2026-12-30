@@ -19,7 +19,7 @@ async function signOutForm(request: Request, origin: string) {
   const result = await auth?.api.signOut({ headers: request.headers, asResponse: true, body: { disableRedirect: true } });
   if (result && !result.ok) return result;
 
-  const headers = new Headers({ ...noStore, Location: "/login?signedOut=1" });
+  const headers = new Headers({ ...noStore, Location: "/?signedOut=1" });
   for (const cookie of result?.headers.getSetCookie() ?? []) headers.append("Set-Cookie", cookie);
   return new Response(null, { status: 303, headers });
 }

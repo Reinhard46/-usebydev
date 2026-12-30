@@ -25,7 +25,10 @@ export default async function AccountPage({ params }: Props) {
   const { title, description } = authFlows[flow];
   return <main className="auth-screen">
     <section className="auth-screen-card" aria-labelledby="auth-screen-title">
-      <Link className="auth-screen-brand" href="/build"><Image src="/favicon.svg" alt="" width={34} height={34} />usebydev.com</Link>
+      <Link className="auth-screen-brand" href="/">
+        <Image src="/favicon.svg" alt="" width={34} height={34} />usebydev.com
+        {flow === "login" && <span>Home</span>}
+      </Link>
       <h1 id="auth-screen-title">{title}</h1>
       <p>{description}</p>
       <AuthScreen flow={flow} />

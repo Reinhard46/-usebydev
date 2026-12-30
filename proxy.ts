@@ -11,6 +11,15 @@ export async function proxy(request: NextRequest) {
   const site = accountConfig();
   const homepage = pathname === "/";
   const publicPage = () => NextResponse.next({ headers: privateHeaders });
+  // Old bookmarks can point at the sign-in screen that used to be the entry page.
+  // Account callbacks and links with a return destination still need the full form.
+  if (pathname === "/login") {
+    const signedOut = searchParams.size === 1 && searchParams.get("signedOut") === "1";
+    if (!site || (searchParams.size && !signedOut)) return publicPage();
+    return NextResponse.redirect(new URL(signedOut ? "/?signedOut=1" : "/", site.baseURL), {
+      status: 307, headers: privateHeaders,
+    });
+  }
   const unavailable = () => homepage ? publicPage() : new NextResponse("Sign-in is temporarily unavailable. Please try again.", {
     status: 503, headers: { ...privateHeaders, "Retry-After": "30" },
   });
@@ -24,6 +33,9 @@ export async function proxy(request: NextRequest) {
     if (homepage) {
       if (!session?.user.emailVerified) return publicPage();
       return NextResponse.redirect(new URL("/build", site.baseURL), { status: 307, headers: privateHeaders });
+    }
+    if (!session && pathname === "/build") {
+      return NextResponse.redirect(new URL("/", site.baseURL), { status: 307, headers: privateHeaders });
     }
     if (!session?.user.emailVerified) {
       const login = new URL(session ? "/verify-email" : "/login", site.baseURL);
@@ -49,5 +61,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/build/:path*", "/projects/:path*", "/settings/:path*", "/admin/:path*", "/change-password", "/change-email"],
+  matcher: ["/", "/login", "/build/:path*", "/projects/:path*", "/settings/:path*", "/admin/:path*", "/change-password", "/change-email"],
 };
