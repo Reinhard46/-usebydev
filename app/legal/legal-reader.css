@@ -59,8 +59,21 @@ html[data-theme="light"] .legal-document-page {
   font-weight: 650;
 }
 
-.legal-brand strong, .legal-brand small { display: block; line-height: 1.2; }
-.legal-brand small { color: var(--legal-muted); font-size: .6875rem; font-weight: 500; }
+.legal-brand { gap: 3px; white-space: nowrap; }
+.legal-brand img { flex: none; width: 54px; height: 54px; margin-left: -7px; }
+.legal-brand strong {
+  display: block;
+  color: #f8fbff;
+  font-size: 1.1875rem;
+  font-weight: 820;
+  line-height: 1.1;
+  letter-spacing: -.045em;
+}
+.legal-brand strong span { color: #40f5ff; }
+.legal-brand small { display: block; margin-top: 2px; color: #afbdcc; font-size: .71875rem; line-height: 1.2; font-weight: 500; }
+html[data-theme="light"] .legal-brand strong { color: var(--legal-text); }
+html[data-theme="light"] .legal-brand strong span { color: #00749a; }
+html[data-theme="light"] .legal-brand small { color: var(--legal-muted); }
 
 .legal-header-actions {
   display: flex;
@@ -426,8 +439,9 @@ html[data-theme="light"] .legal-document-page {
   .legal-search-trigger kbd, .legal-brand small { display: none; }
   .legal-header-actions { gap: .35rem; }
   .legal-document-top-inner { gap: .45rem; }
-  .legal-brand { gap: .35rem; font-size: .8125rem; }
-  .legal-brand img { width: 1.5rem; height: 1.5rem; }
+  .legal-brand { gap: 2px; }
+  .legal-brand strong { font-size: 1.0625rem; }
+  .legal-brand img { width: 44px; height: 44px; margin-left: -4px; }
   .legal-back, .legal-search-trigger { gap: .25rem; padding-inline: .4rem; }
 
   .legal-document-top-inner,
@@ -480,9 +494,9 @@ html[data-theme="light"] .legal-document-page {
   .legal-document-layout { height: calc(100dvh - var(--legal-header-height) - 4rem); }
 }
 @media (max-width: 420px) {
-  .legal-brand span, .legal-header-actions .legal-back svg { display: none; }
-  .legal-brand { min-width: 1.5rem; }
-  .legal-header-actions { min-width: 0; }
+  .legal-document-top-inner { flex-wrap: wrap; row-gap: .2rem; padding-block: .25rem; }
+  .legal-header-actions .legal-back svg { display: none; }
+  .legal-header-actions { flex: 1 1 min-content; justify-content: flex-end; }
   .legal-header-actions .legal-back { text-align: center; line-height: 1.25; }
   .legal-document-layout, .legal-document-top-inner { width: calc(100% - 1rem); }
   .legal-document-article { padding: .85rem; }

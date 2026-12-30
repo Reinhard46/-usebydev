@@ -78,6 +78,44 @@ async function checkModalScroll(page) {
   await page.waitForFunction(y => scrollY < y, before[1]);
 }
 
+async function checkReaderHeader(page) {
+  const reader = page.locator(".legal-document-page");
+  async function checkBrand() {
+    const brand = reader.getByRole("link", { name: "UseByDev home" });
+    await brand.locator('img[src="/favicon.svg"]').evaluate(img => img.decode());
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await brand.locator("strong").innerText(), "UseByDev");
+    assert(await brand.locator("strong").isVisible());
+    assert.equal(await brand.locator("small").isVisible(), page.viewportSize().width > 680);
+    assert(await reader.locator(".legal-document-top-inner").evaluate(header => {
+      const brand = header.querySelector(".legal-brand").getBoundingClientRect();
+      const back = header.querySelector(".legal-back").getBoundingClientRect();
+      const search = header.querySelector(".legal-search-trigger").getBoundingClientRect();
+      return brand.left >= 0 && (brand.right <= back.left || brand.bottom <= back.top)
+        && back.right <= search.left && search.right <= innerWidth;
+    }), "Reader brand and navigation must fit without overlap");
+  }
+
+  await page.goto(origin + "/login?next=/settings/security#read-cookie-policy");
+  await checkBrand();
+  await reader.getByRole("button", { name: "Search", exact: true }).click();
+  await reader.locator("#legal-search-query").fill("Third-Party Licenses");
+  await reader.locator(".legal-search-results a").click();
+  await reader.getByRole("heading", { name: "Third-Party Licenses", exact: true }).waitFor();
+  await checkBrand();
+  await reader.getByRole("button", { name: "Close", exact: true }).click();
+  await reader.waitFor({ state: "detached" });
+
+  await page.goto(origin + "/legal/third-party-licenses");
+  await checkBrand();
+  if (page.viewportSize().width === 390) {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await checkBrand();
+    await page.evaluate(() => { document.documentElement.style.fontSize = "125%"; });
+    await checkBrand();
+  }
+}
+
 async function check(browser, width) {
   const mobile = width <= 800;
   const page = await browser.newPage({
@@ -116,6 +154,7 @@ async function check(browser, width) {
     if (mobile && group) assert(await link.isVisible(), name + " closed its footer group");
   }
   await checkModalScroll(page);
+  await checkReaderHeader(page);
   await page.close();
 }
 

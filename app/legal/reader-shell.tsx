@@ -9,9 +9,9 @@ export default function ReaderShell({ children, close }: { children: ReactNode; 
   return <div className="legal-document-page">
     <header className="legal-document-top">
       <div className="legal-document-top-inner">
-        <a className="legal-brand" href="/build" aria-label="Usebydev home">
-          <Image src="/code-u.svg" width={32} height={32} alt="" />
-          <span><strong>Usebydev</strong><small>usebydev.com</small></span>
+        <a className="legal-brand" href="/build" aria-label="UseByDev home">
+          <Image src="/favicon.svg" width={54} height={54} alt="" loading="eager" unoptimized />
+          <span><strong>UseBy<span>Dev</span></strong><small>usebydev.com</small></span>
         </a>
         <div className="legal-header-actions">
           {close
