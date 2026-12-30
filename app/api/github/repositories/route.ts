@@ -13,14 +13,17 @@ function repositoryResponse(data: GitHubRepositoryList, installationUrl?: string
 
 export async function GET(request: NextRequest) {
   const config = await githubConfig();
-  const actor = config ? await githubActor(request.headers) : undefined;
+  const actor = await githubActor(request.headers);
+  if (!actor) return Response.json({ error: "Sign in with a verified account." }, {
+    status: 401, headers: { "Cache-Control": "private, no-store" },
+  });
   if (!config) return repositoryResponse({ state: "unconfigured" });
   // The settings overview needs availability only. Do not fetch a repository list.
   if (request.nextUrl.searchParams.get("status") === "1") {
     return Response.json({ state: "configured" }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  const token = githubSession(config, request.cookies.get(sessionCookieName(config))?.value, actor?.session);
+  const token = githubSession(config, request.cookies.get(sessionCookieName(config))?.value, actor.session);
   if (!token) return repositoryResponse({ state: "disconnected" });
 
   const query = request.nextUrl.searchParams;

@@ -6,7 +6,6 @@ import { isPlatformOwner } from "../../auth/platform-owner";
 import { recordStudioFailure } from "../../admin/deployments/records";
 import { usebydevAuth, workspaceDatabase } from "../../auth/server";
 import { accountConfig } from "../../auth/config";
-import { platformOwnerRole } from "../../auth/platform-role";
 import { teamCopies } from "../../studio/team-copies";
 import { identifier, Issue, record } from "../../studio/model";
 import { adminReport, backup, backupHistory, gallery, getBackup, history, initialize, leads, like, limit, listBackups, listSites, team, updateSite, usage } from "../../studio/database";
@@ -41,8 +40,9 @@ export async function POST(request: Request) {
     if (request.headers.get("origin") !== config.baseURL || request.headers.get("content-type")?.split(";")[0] !== "application/json")
       throw new Issue("Open Build from UseByDev.",403);
     const auth = await usebydevAuth();
-    const session = await auth?.api.getSession({ headers: request.headers });
+    const session = await auth?.api.getSession({ headers: request.headers, query: { disableCookieCache: true } });
     if (!session) throw new Issue("Sign in again to continue.",401);
+    if (!session.user.emailVerified) throw new Issue("Verify your email first.",403);
     const actor = session.user.id;
     if (request.headers.get("X-Workspace-Account") !== encodeURIComponent(actor))
       throw new Issue("This account has changed. Reopen Build.",403);
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
     const db = initialize(store);
     limit(db,"account:"+actor,180,60000);
     const data = await read(request);
-    const admin = session.user.platformRole === platformOwnerRole;
+    const admin = isPlatformOwner(db, actor);
     switch (data.action) {
       case "restoreRelease": {
         if (!session.user.emailVerified || !isPlatformOwner(db,actor)) throw new Issue("Owner access required.",403);

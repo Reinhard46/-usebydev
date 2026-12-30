@@ -5,7 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test:auth": "node tests/auth-flow.browser.mjs",
+    "check:auth": "node tests/auth-readiness.mjs",
+    "test:workspace": "node tests/auth-flow.browser.mjs --workspace"
   },
   "dependencies": {
     "@codemirror/lang-css": "6.3.1",
@@ -36,6 +39,8 @@
     "typescript": "^7.0.2"
   },
   "devDependencies": {
-    "@types/nodemailer": "8.0.2"
+    "@better-auth/utils": "0.5.1",
+    "@types/nodemailer": "8.0.2",
+    "playwright-core": "1.66.1"
   }
 }

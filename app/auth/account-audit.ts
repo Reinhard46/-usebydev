@@ -6,7 +6,15 @@ import { after } from "next/server";
 import { auditDays, auditExportLimit, auditRanges } from "../settings/audit-data";
 import type { AccountAudit, AuditEvent, AuditGroup } from "../settings/audit-data";
 
+// The link endpoint receives no email. Associate its successful reset with
+// the account resolved by Better Auth, never with a caller-supplied identity.
+const resetUsers = new WeakMap<Request, { id: string; email: string }>();
+export function rememberPasswordReset(request: Request, user: { id: string; email: string }) {
+  resetUsers.set(request, { id: user.id, email: user.email });
+}
+
 const auditedActions: Record<string, string> = {
+  "/reset-password": "Password reset",
   "/get-session": "Account profile read",
   "/sign-in/email": "Password sign-in",
   "/sign-up/email": "Account created",
@@ -28,7 +36,7 @@ const auditedActions: Record<string, string> = {
   "/workspace-sessions/history/clear": "Session history cleared",
 };
 const accountEmailActions = new Set(["/sign-in/email", "/sign-up/email", "/email-otp/verify-email", "/email-otp/reset-password"]);
-const securityEmailActions = new Set(["/change-password", "/email-otp/reset-password", "/email-otp/change-email", "/two-factor/disable", "/two-factor/generate-backup-codes"]);
+const securityEmailActions = new Set(["/change-password", "/reset-password", "/email-otp/reset-password", "/email-otp/change-email", "/two-factor/disable", "/two-factor/generate-backup-codes"]);
 const signInActions = new Set(["/sign-in/email", "/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
 
 export function initialiseAccountAudit(database: DatabaseSync) {
@@ -122,7 +130,9 @@ export function accountAudit(database: DatabaseSync, sendSecurityAlert?: (userId
             const activated = path === "/two-factor/verify-totp" && previous && !previous.enabled && !failure;
             const action = activated ? "Two-factor authentication enabled" : auditedActions[path];
 
-            let user = result?.user ?? ctx.context.newSession?.user;
+            let user = path === "/reset-password" ? ctx.request && resetUsers.get(ctx.request)
+              : result?.user ?? ctx.context.newSession?.user;
+            if (path === "/reset-password" && !user) return;
             if (!user) {
               const { email } = (ctx.body ?? {}) as { email?: unknown };
               user = accountEmailActions.has(path) && typeof email === "string"

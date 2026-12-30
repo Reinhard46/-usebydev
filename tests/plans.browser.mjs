@@ -1,3 +1,4 @@
+import { signInFixture } from "./workspace-session.mjs";
 // Run against a local production build with Chrome and playwright-core installed.
 // node tests/plans.browser.mjs <local port>
 import { createRequire } from "node:module";
@@ -14,12 +15,13 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
   let unavailable = false;
   let errors = 0;
+  await signInFixture(context, origin);
   await context.route("**/*", route => {
     const req = route.request();
     const url = new URL(req.url());
     if (url.origin !== origin || req.method() !== "GET") return route.abort();
     if (url.pathname === "/api/auth/get-session") {
-      return route.fulfill(unavailable ? { status: 503, json: {} } : { json: null });
+      return route.fulfill(unavailable ? { status: 503, json: {} } : { json: { user: { id: "fixture", emailVerified: true }, session: { userId: "fixture" } } });
     }
     return url.pathname.startsWith("/api/") ? route.abort() : route.continue();
   });

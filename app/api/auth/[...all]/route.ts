@@ -1,11 +1,14 @@
-import { accountConfig } from "../../../auth/config";
-import { mailAvailable, usebydevAuth, withEmailChangeDelivery } from "../../../auth/server";
+import { readBytes } from "../../../connections/body";
+import { Problem } from "../../../connections/store";
+import { limitAccountRequest, requiresAccountLimit } from "../../../auth/request-limits";
+import { accountConfig, googleAuthConfig } from "../../../auth/config";
+import { mailAvailable, usebydevAuth, workspaceDatabase, withEmailChangeDelivery } from "../../../auth/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const noStore = { "Cache-Control": "no-store" };
-const needsMail = new Set(["/sign-up/email", "/email-otp/send-verification-otp", "/email-otp/request-password-reset", "/email-otp/request-email-change"]);
+const needsMail = new Set(["/sign-up/email", "/request-password-reset", "/email-otp/send-verification-otp", "/email-otp/request-password-reset", "/email-otp/request-email-change"]);
 
 async function signOutForm(request: Request, origin: string) {
   if (request.headers.get("origin") !== origin) {
@@ -23,11 +26,11 @@ async function signOutForm(request: Request, origin: string) {
 
 async function handle(request: Request) {
   const url = new URL(request.url);
-  const path = url.pathname.slice("/api/auth".length);
+  const path = url.pathname.slice("/api/auth".length).replace(/\/+$/, "");
   const config = accountConfig();
   const configured = Boolean(config);
   const mail = configured && (path === "/availability" || needsMail.has(path)) && await mailAvailable();
-  if (request.method === "GET" && path === "/availability") return Response.json({ configured, mail }, { headers: noStore });
+  if (request.method === "GET" && path === "/availability") return Response.json({ configured, mail, google: configured && !!googleAuthConfig() }, { headers: noStore });
   if (!configured && request.method === "GET" && path === "/get-session") return Response.json(null, { headers: noStore });
   try {
     if (path === "/sign-out" && request.method === "POST" && request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
@@ -37,6 +40,40 @@ async function handle(request: Request) {
       return Response.json({ code: "ACCOUNT_SERVICE_UNAVAILABLE", message: configured
         ? "Account email delivery is not connected. This action requires an emailed code." : "Usebydev sign-in is not configured." },
       { status: 503, headers: noStore });
+    }
+    if (path.startsWith("/reset-password/") || (path === "/reset-password" && url.searchParams.has("token"))) {
+      return Response.json({ message: "Open the link in your reset email." }, { status: 400, headers: noStore });
+    }
+    const limited = requiresAccountLimit(path);
+    const credentials = limited || path.startsWith("/two-factor/") ||
+      ["/sign-in/social", "/delete-user", "/reset-password", "/change-password",
+        "/email-otp/request-email-change", "/email-otp/change-email"].includes(path);
+    if (request.method === "POST" && credentials) {
+      if (request.headers.get("origin") !== config!.baseURL ||
+          request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+        return Response.json({ message: "Use the sign-in page." }, { status: 403, headers: noStore });
+      }
+      // Bound the actual stream before parsing, even when Content-Length is absent.
+      let bytes: Buffer;
+      try {
+        bytes = await readBytes(request, 16_384);
+      } catch (error) {
+        return new Response(null, { status: error instanceof Problem ? error.status : 400, headers: noStore });
+      }
+      request = new Request(request.url, {
+        method: request.method, headers: request.headers, signal: request.signal, body: new Uint8Array(bytes),
+      });
+      const fields: unknown = await request.clone().json().catch(() => null);
+      if (!fields || typeof fields !== "object" || Array.isArray(fields)) {
+        return Response.json({ message: "Invalid account request." }, { status: 400, headers: noStore });
+      }
+      if (limited) {
+        const db = await workspaceDatabase();
+        if (!db) return new Response(null, { status: 503, headers: noStore });
+        const wait = limitAccountRequest(db, config!.secret, path, fields);
+        if (wait) return Response.json({ code: "TOO_MANY_REQUESTS", message: "Too many attempts. Please try again later." },
+          { status: 429, headers: { ...noStore, "Retry-After": String(wait) } });
+      }
     }
     if (path === "/delete-user" && request.method === "POST") {
       const body = await request.clone().json().catch(() => null);
@@ -53,10 +90,22 @@ async function handle(request: Request) {
         return Response.json({ message: "Refresh your sign-in details and try again." }, { status: 403, headers: noStore });
       }
     }
-    if (path === "/email-otp/request-email-change" || currentInbox) {
-      return await withEmailChangeDelivery(() => auth!.handler(request));
+    const response = path === "/email-otp/request-email-change" || currentInbox
+      ? await withEmailChangeDelivery(() => auth!.handler(request))
+      : await auth!.handler(request);
+    response.headers.set("Cache-Control", "private, no-store");
+    // The browser authenticates with the signed HttpOnly cookie alone.
+    if (response.ok && response.headers.get("content-type")?.includes("application/json")) {
+      const data = await response.clone().json();
+      if (data && typeof data === "object" && ("token" in data || data.session?.token)) {
+        delete data.token;
+        if (data.session) delete data.session.token;
+        const headers = new Headers(response.headers);
+        headers.delete("content-length");
+        return Response.json(data, { status: response.status, headers });
+      }
     }
-    return await auth!.handler(request);
+    return response;
   } catch {
     console.error("The Usebydev account service could not handle a request.");
     return Response.json({ message: "The account service is temporarily unavailable." }, { status: 503, headers: noStore });

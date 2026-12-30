@@ -608,7 +608,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
         const form = panel.offsetParent;
         const button = panel.parentElement.getBoundingClientRect();
         const bar = footer.getBoundingClientRect();
-        const action = viewport.querySelector(".projects-heading button:last-child")?.getBoundingClientRect();
+        const action = viewport.querySelector(".projects-heading > div > button")?.getBoundingClientRect();
         const end = action ? Math.min(button.right, action.left - 8) : button.right;
         const right = end - panel.offsetWidth >= bar.left ? end : Math.max(bar.right, bar.left + panel.offsetWidth);
         const origin = form.getBoundingClientRect().left + form.clientLeft;

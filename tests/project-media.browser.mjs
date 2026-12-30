@@ -1,3 +1,4 @@
+import { signInFixture } from "./workspace-session.mjs";
 // Run against a local production build with the same Chrome setup as build-mode.browser.mjs.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -7,7 +8,7 @@ const port = Number(process.argv[2]);
 assert.ok(Number.isInteger(port) && port > 0 && port < 65536);
 const origin = "http://127.0.0.1:" + port;
 const browser = await chromium.launch({channel:"chrome",headless:true});
-const key = "usebydev.projects.v2.guest";
+const key = "usebydev.projects.v2.account." + "fixture";
 const fixture = {
   id:"media-test", name:"Media test", prompt:"Studio", target:"web",
   websiteCode:[
@@ -21,9 +22,11 @@ async function check(mobile) {
     viewport:mobile ? {width:390,height:844} : {width:1390,height:910},
     hasTouch:mobile, isMobile:mobile,
   });
+  await signInFixture(context, origin);
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
+    if (url.pathname === "/api/auth/get-session") return route.fulfill({ json: { user: { id: "fixture", emailVerified: true }, session: { userId: "fixture" } } });
     if (url.pathname.includes("/api/")) return route.fulfill({contentType:"application/json",body:"null"});
     return route.continue();
   });

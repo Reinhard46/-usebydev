@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 export function useAccountAvailability() {
-  const [availability, setAvailability] = useState<{ configured: boolean; mail: boolean; failed?: boolean }>();
+  const [availability, setAvailability] = useState<{ configured: boolean; mail: boolean; google?: boolean; failed?: boolean }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const request = new AbortController();

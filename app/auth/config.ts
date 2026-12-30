@@ -32,3 +32,11 @@ export function accountMailConfig() {
     return;
   }
 }
+
+// Imported only by the server. The browser receives a boolean, never provider credentials.
+export function googleAuthConfig() {
+  const clientId = process.env.USEBYDEV_GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = process.env.USEBYDEV_GOOGLE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return;
+  return { clientId, clientSecret, disableIdTokenSignIn: true, requireEmailVerification: true };
+}

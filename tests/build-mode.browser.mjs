@@ -1,3 +1,4 @@
+import { signInFixture } from "./workspace-session.mjs";
 // Run against an isolated local production build with Chrome and playwright-core.
 // node tests/build-mode.browser.mjs <local port> [mobile]
 import assert from "node:assert/strict";
@@ -16,6 +17,7 @@ try {
     viewport: mobile ? { width: 390, height: 844 } : { width: 1536, height: 960 },
     serviceWorkers: "block", hasTouch: mobile, isMobile: mobile,
   });
+  await signInFixture(page.context(), origin);
   page.setDefaultTimeout(6500);
   const errors = [];
   page.on("pageerror", () => errors.push(true));

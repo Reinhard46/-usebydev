@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,7 +11,7 @@ import { emailOTP, twoFactor } from "better-auth/plugins";
 import nodemailer from "nodemailer";
 import { initializeConnections } from "../connections/store";
 import { accountSender, deliver } from "../connections/providers";
-import { accountAudit, initialiseAccountAudit } from "./account-audit";
+import { accountAudit, initialiseAccountAudit, rememberPasswordReset } from "./account-audit";
 import { accountNotifications, initialiseNotifications, loadAccountNotificationPreferences } from "./account-notifications";
 import { inQuietHours } from "../settings/notification-preferences";
 import { accountSessionManagement } from "./account-session-management";
@@ -19,7 +20,8 @@ import { accountLegal, initialiseLegal } from "./account-legal";
 import { accountProfile, initialiseProfile } from "./account-profile";
 import { accountPrivacy, findPublicProfiles, initialisePrivacy, readPublicProfile } from "./account-privacy";
 import { initialiseSessionHistory, recordSessionEnd } from "./session-history";
-import { accountConfig, accountMailConfig } from "./config";
+import { initialiseRequestLimits } from "./request-limits";
+import { accountConfig, accountMailConfig, googleAuthConfig } from "./config";
 
 // Better Auth waits for its email callback but logs and swallows callback errors.
 // Keep delivery failures scoped to the current email-change request, never to
@@ -78,22 +80,41 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
     }
   }
 
+  const google = googleAuthConfig();
   const auth = betterAuth({
     appName: "Usebydev",
     baseURL: config.baseURL,
     secret: config.secret,
     database,
     trustedOrigins: [config.baseURL],
+    socialProviders: google ? { google } : {},
+    account: { encryptOAuthTokens: true, accountLinking: { enabled: false } },
+    verification: { storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } } },
+    logger: { disabled: true },
     disabledPaths: [
       "/sign-in/email-otp", "/email-otp/create-verification-otp", "/email-otp/get-verification-otp", "/forget-password/email-otp",
-      "/request-password-reset", "/reset-password", "/change-email",
+      "/change-email", "/link-social", "/unlink-account", "/get-access-token", "/refresh-token",
+      "/list-sessions", "/account-info",
     ],
     advanced: {
       useSecureCookies: !config.local,
+      defaultCookieAttributes: { httpOnly: true, sameSite: "lax", secure: !config.local },
       ipAddress: { ipAddressHeaders: ["x-forwarded-for"] },
     },
     databaseHooks: {
       session: {
+        create: {
+          async before(session, ctx) {
+            // The password flow has its own second-factor challenge. OAuth must
+            // never create a session around that challenge or sign in an owner.
+            if (ctx?.path?.startsWith("/callback/") || ctx?.path === "/sign-in/social") {
+              const row = database.prepare('SELECT emailVerified, twoFactorEnabled, platformRole FROM "user" WHERE id = ?').get(session.userId);
+              if (!row?.emailVerified || row.twoFactorEnabled || row.platformRole === "platform-owner") {
+                throw new APIError("FORBIDDEN", { message: "Use email sign-in for this account." });
+              }
+            }
+          },
+        },
         delete: {
           after: async (session, ctx) => {
             if (ctx?.path === "/sign-out") {
@@ -105,19 +126,48 @@ function initialiseAuth(config: NonNullable<ReturnType<typeof accountConfig>>) {
         },
       },
     },
-    session: { expiresIn: 60 * 60 * 24 * 14, freshAge: 60 * 15, cookieCache: { enabled: false } },
+    session: { expiresIn: 60 * 60 * 24 * 14, updateAge: 60 * 60 * 24, freshAge: 60 * 15, cookieCache: { enabled: false } },
     rateLimit: { enabled: true, storage: "database", window: 60, max: 60, customRules: {
       "/workspace-legal/contact": { window: 60, max: 4 },
       "/workspace-confirm-action": { window: 60, max: 5 },
       "/workspace-email/resend": { window: 60, max: 3 },
       "/sign-up/email": { window: 60, max: 5 },
       "/sign-in/email": { window: 60, max: 10 },
+      "/sign-in/social": { window: 60, max: 10 },
+      "/request-password-reset": { window: 60, max: 5 },
+      "/reset-password": { window: 60, max: 5 },
+      "/email-otp/send-verification-otp": { window: 60, max: 5 },
+      "/email-otp/verify-email": { window: 60, max: 5 },
+      "/email-otp/reset-password": { window: 60, max: 5 },
       "/email-otp/request-password-reset": { window: 60, max: 5 },
       "/email-otp/request-email-change": { window: 60, max: 5 },
     } },
     emailAndPassword: {
       enabled: true, minPasswordLength: 12, maxPasswordLength: 128, requireEmailVerification: true,
       autoSignIn: false, revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: 15 * 60,
+      async sendResetPassword({ user, token }) {
+        // Fragments stay out of HTTP requests, access logs and referrers.
+        const link = config.baseURL + "/reset-password#reset=" + encodeURIComponent(token);
+        // Schedule SMTP after the HTTP response, including on slow mail hosts.
+        after(async () => {
+          try {
+            await sendMessage(user.email, "Reset your UseByDev password", [
+              "Open this one-time link to choose a new password. It expires in 15 minutes.",
+              link, "If you did not request this, you can ignore this email.",
+            ].join("\n\n"));
+          } catch {
+            // Keep the same public response for registered and unregistered addresses.
+            console.error("Password reset email delivery failed.");
+          }
+        });
+      },
+      async onPasswordReset({ user }, request) {
+        // A completed recovery invalidates other outstanding links and codes.
+        database.prepare("DELETE FROM verification WHERE value = ? OR identifier = ?")
+          .run(user.id, "forget-password-otp-" + user.email.toLowerCase());
+        if (request) rememberPasswordReset(request, { id: user.id, email: user.email });
+      },
     },
     emailVerification: { sendOnSignUp: true },
     user: {
@@ -175,6 +225,7 @@ function accountServices() {
     try {
       const migration = await getMigrations(auth.options);
       await migration.runMigrations();
+      initialiseRequestLimits(database);
       initializeConnections(database);
       initialiseSessionHistory(database);
       initialiseAccountAudit(database);

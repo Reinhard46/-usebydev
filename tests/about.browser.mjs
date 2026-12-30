@@ -1,3 +1,4 @@
+import { signInFixture } from "./workspace-session.mjs";
 // Run with Chrome and playwright-core against a local production build.
 // node tests/about.browser.mjs <local port>
 import { createRequire } from "node:module";
@@ -10,10 +11,11 @@ let browser;
 
 async function checkAbout(viewport) {
   const context = await browser.newContext({ viewport, serviceWorkers: "block" });
-  const user = { id: "about-example", name: "Sample" };
+  const user = { emailVerified: true, id: "about-example", name: "Sample" };
   let offline = false;
   let failures = 0;
   let errors = 0;
+  await signInFixture(context, origin);
   await context.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());

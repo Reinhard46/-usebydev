@@ -1,3 +1,4 @@
+import { signInFixture } from "./workspace-session.mjs";
 // Run with Chrome and playwright-core against a local production build.
 // node tests/build-tooltips.browser.mjs <local port>
 import assert from "node:assert/strict";
@@ -12,12 +13,13 @@ try {
   assert(Number.isInteger(port) && port > 0 && port < 65536);
   const { chromium } = createRequire(import.meta.url)("playwright-core");
   browser = await chromium.launch({ channel: "chrome", headless: true });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 960 }, serviceWorkers: "block" });
+  await signInFixture(page.context(), origin);
   page.setDefaultTimeout(8000);
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin || route.request().method() !== "GET") return route.abort();
-    if (url.pathname === "/api/auth/get-session") return route.fulfill({ json: null });
+    if (url.pathname === "/api/auth/get-session") return route.fulfill({ json: { user: { id: "fixture", emailVerified: true }, session: { userId: "fixture" } } });
     return url.pathname.startsWith("/api/") ? route.abort() : route.continue();
   });
 
@@ -70,12 +72,13 @@ try {
   step = "toolbar labels";
   const attachments = footer.locator(".import-menu > summary");
   const mic = footer.locator(".mic-settings > summary");
-  for (const control of [attachments, platforms, plan, footer.locator(".chat-toggle"), mic,
+  for (const control of [attachments, platforms, plan, footer.locator(".smart-toggle"), mic,
     footer.locator(".mic-button"), footer.locator(".create")]) {
     const before = await box.boundingBox();
+    const expected = await control.evaluate(el => el.innerText.trim() ? el.title : el.getAttribute("aria-label"));
     await control.hover();
     await tooltip.waitFor();
-    assert.equal(await tooltip.innerText(), await control.getAttribute("aria-label"));
+    assert.equal(await tooltip.innerText(), expected);
     await nearToolbar(control);
     assert.deepEqual(await box.boundingBox(), before);
   }
@@ -147,7 +150,7 @@ try {
   await page.keyboard.press("Tab");
   await tooltip.waitFor();
   assert(await plan.evaluate(el => document.activeElement === el));
-  assert.equal(await tooltip.innerText(), "Plan mode");
+  assert.equal(await tooltip.innerText(), await plan.getAttribute("aria-label"));
   await nearToolbar(plan);
   await page.keyboard.press("Enter");
   await footer.locator(".plan-panel").waitFor();

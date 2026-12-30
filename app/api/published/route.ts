@@ -4,8 +4,7 @@ import { recordWebsite } from "../../admin/deployments/records";
 import { initialize } from "../../studio/database";
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { accountConfig } from "../../auth/config";
-import { platformOwnerRole } from "../../auth/platform-role";
+import { isPlatformOwner } from "../../auth/platform-owner";
 import { notifyProjectPublished, usebydevAuth, workspaceDatabase } from "../../auth/server";
 import { siteTitle } from "../../projects/site-content";
 import { parsePublishedSite, publicationRevision, publishSite } from "../../projects/site-publication";
@@ -18,18 +17,16 @@ type PublishAccess = "allowed" | "sign-in-required" | "owner-required";
 
 async function publishingAccess(request: Request): Promise<PublishAccess> {
   const secret = process.env.USEBYDEV_PUBLISH_PROXY_SECRET;
-  const config = accountConfig();
-  const loopbackHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(request.headers.get("host") ?? "");
-  if (!secret && (config?.local || (!config && loopbackHost))) return "allowed";
   if (secret) {
     const supplied = Buffer.from(request.headers.get("x-usebydev-publish-access") ?? "");
     const expected = Buffer.from(secret);
     if (supplied.length === expected.length && timingSafeEqual(supplied, expected)) return "allowed";
   }
   const auth = await usebydevAuth();
-  const session = await auth?.api.getSession({ headers: request.headers });
+  const session = await auth?.api.getSession({ headers: request.headers, query: { disableCookieCache: true } });
   if (!session) return "sign-in-required";
-  return session.user.platformRole === platformOwnerRole ? "allowed" : "owner-required";
+  const db = await workspaceDatabase();
+  return db && isPlatformOwner(db, session.user.id) ? "allowed" : "owner-required";
 }
 
 function denied(access: Exclude<PublishAccess, "allowed">) {

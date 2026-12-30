@@ -3,6 +3,24 @@ import type { NextConfig } from "next";
 const deploymentId = process.env.NEXT_DEPLOYMENT_ID;
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  async headers() {
+    // Leave customer-published pages and embedded previews under their own policies.
+    const privateSurfaces = [
+      "/", "/admin/:path*", "/build/:path*", "/settings/:path*", "/projects/:path*",
+      "/login", "/register", "/forgot-password", "/reset-password", "/verify-email",
+      "/two-factor", "/change-password", "/change-email", "/api/auth/:path*",
+    ];
+    return privateSurfaces.map(source => ({
+      source,
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Content-Security-Policy", value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" },
+        { key: "Referrer-Policy", value: "same-origin" },
+      ],
+    }));
+  },
   async redirects() {
     return [
       { source: "/studio", destination: "/build#build-projects", permanent: false },
