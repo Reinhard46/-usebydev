@@ -73,8 +73,15 @@ try {
   const send = composer.locator("button[type=submit].ub-build");
   const profile = page.getByRole("button", {name:"Profile", exact:true});
   const select = async label => {
-    await picker.click();
-    await options.getByRole("option", { name: label, exact: true }).click();
+    const option = options.getByRole("option", { name: label, exact: true });
+    if (mobile) {
+      await picker.tap();
+      await option.tap();
+    } else {
+      await picker.click();
+      await option.click();
+    }
+    assert(await picker.evaluate(el => el === document.activeElement));
     await options.waitFor({state:"hidden"});
     assert.equal((await picker.innerText()).trim(), label);
   };

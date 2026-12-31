@@ -55,6 +55,8 @@ html[data-theme="light"] .project-search > input[type="search"]:focus { outline-
   width: 100%;
   max-height: min(360px, 48dvh);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 46px;
   padding: 5px;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -73,10 +75,19 @@ html[data-theme="light"] .project-search > input[type="search"]:focus { outline-
   font-size: .89rem;
   border-radius: 7px;
 }
+.project-matches .project-search-all {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
+  min-height: 40px;
+  font-weight: 600;
+}
 .project-matches :is(a,button):is(:hover,:focus-visible) { background: var(--selected) }
 .project-matches span { min-width: 0 }
 .project-matches svg { flex: none }
-.project-matches strong, .project-matches small {
+.project-matches strong, .project-matches small, .project-search-folder {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;

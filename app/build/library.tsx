@@ -58,50 +58,50 @@ const status = (p: Project) =>
   p.trashed ? "In Trash" : publishedPath(p) ? "Published version" : p.awaitingBuild ? "Build pending" : "Draft";
 const types = (p: Project) => projectPlatforms(p).map(t => t.name).join(", ");
 
-export function matchingProjects(projects: Project[], shelf: Shelf, query: string) {
+export const defaultListing = { folder: "", sort: "edited" };
+
+// The sidebar preview, result count and full library must describe the same projects.
+export function projectListing(projects: Project[], shelf: Shelf, query: string, options: typeof defaultListing) {
+  const list = projects.filter(p => inShelf(p, shelf));
+  const folders = [
+    ...new Set(list.map(p => p.folder).filter((f): f is string => typeof f === "string" && !!f)),
+  ].sort();
+  const active = folders.includes(options.folder) ? options.folder : "";
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return projects.filter(p => {
-    if (!inShelf(p, shelf)) return false;
+  const shown = list.filter(p => {
+    if (active && p.folder !== active) return false;
     if (!words.length) return true;
     const haystack = [p.name, p.folder, p.prompt, status(p), types(p)].join(" ").toLowerCase();
     return words.every(word => haystack.includes(word));
-  });
+  }).sort((a, b) =>
+    options.sort === "name"
+      ? a.name.localeCompare(b.name)
+      : ((b.editedAt ?? 0) - (a.editedAt ?? 0)) * (options.sort === "oldest" ? -1 : 1),
+  );
+  return { active, folders, shown, sort: options.sort };
 }
 
 export function Library({
-  projects,
   update,
   shelf,
-  matches,
+  listing,
+  changeListing,
   filterBy,
 }: {
   filterBy: ProjectFilter;
-  matches: Project[];
-  projects: Project[];
+  listing: ReturnType<typeof projectListing>;
+  changeListing: (next: typeof defaultListing) => void;
   update: (next: Project[]) => void;
   shelf: Shelf;
 }) {
   const { query } = filterBy;
-  const [folder, filter] = useState("");
-  const [sort, order] = useState("edited");
+  const { active, folders, shown, sort } = listing;
   const [compact, layout] = useState(false);
   const [feedback, note] = useState("");
   useLayoutEffect(() => note(""), [query]);
   const [edit, setEdit] = useState<Change>();
   const [problem, setProblem] = useState("");
   const store = useProjectStorage();
-  const list = projects.filter((p) => inShelf(p, shelf));
-  const folders = [
-    ...new Set(list.map((p) => p.folder).filter((f): f is string => typeof f === "string" && !!f)),
-  ].sort();
-  const active = folders.includes(folder) ? folder : "";
-  const shown = matches
-    .filter(p => !active || p.folder === active)
-    .sort((a, b) =>
-      sort === "name"
-        ? a.name.localeCompare(b.name)
-        : ((b.editedAt ?? 0) - (a.editedAt ?? 0)) * (sort === "oldest" ? -1 : 1),
-    );
   const layoutKey = store.projectStorageKey + ".library-list";
   useLayoutEffect(() => {
     try {
@@ -167,7 +167,7 @@ export function Library({
           value={active}
           options={[{ value: "", label: "All folders" }, ...folders.map((value) => ({ value, label: value }))]}
           onChange={(v) => {
-            filter(v);
+            changeListing({ folder: v, sort });
             note("");
           }}
         />
@@ -179,7 +179,7 @@ export function Library({
             { value: "oldest", label: "Oldest first" },
             { value: "name", label: "Name A–Z" },
           ]}
-          onChange={order}
+          onChange={value => changeListing({ folder: active, sort: value })}
         />
         <div className="ub-views">
           {[LayoutGrid, List].map((Icon, i) => (
@@ -220,7 +220,7 @@ export function Library({
               <span className="project-meta">
                 <strong title={project.name}>{project.name}</strong>
                 <span className="kind">
-                  {status(project)} · {types(project)}
+                  {[status(project), types(project)].filter(Boolean).join(" · ")}
                 </span>
               </span>
             </>

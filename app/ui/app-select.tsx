@@ -191,9 +191,11 @@ export default function AppSelect<Value extends string>({ id, label, value, opti
 
   const expanded = open && !disabled;
   const activeId = expanded && current >= 0 ? `${listId}-${current}` : undefined;
+  // Touch also generates a mouse down before click. Keep focus on the trigger or search
+  // until the option is chosen, without interfering with touch scrolling.
   const optionRows = matches.map(({ option, index }) => <span key={option.value} id={`${listId}-${index}`} role="option"
     aria-selected={selected === index} aria-disabled={option.disabled || undefined} data-active={current === index}
-    onPointerDown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}
+    onMouseDown={(event) => event.preventDefault()}
     onClick={(event) => {
       event.preventDefault();
       if (!option.disabled) choose(index);

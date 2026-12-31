@@ -41,7 +41,7 @@ import { conversationReply } from "./project-smart-assistant";
 import { useProjectChatPreferences } from "../settings/chat-preferences";
 import ControlTooltips from "./control-tooltips";
 import ProfileMenu from "./profile-menu";
-import { Library, Starters, inShelf, matchingProjects, type Shelf } from "./library";
+import { Library, Starters, defaultListing, projectListing, type Shelf } from "./library";
 import { ProjectSearch } from "./project-search";
 import { readMode } from "./chat-state";
 import { IntentPicker, type Intent } from "./intent";
@@ -134,7 +134,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const unsavedBriefKey = projectStorageKey && "usebydev.unsaved-brief.v2." + projectStorageKey;
   const router = useRouter();
   const pathname = usePathname();
-  const [view, setView] = useState<Shelf | "Build">("Build");
+  const [view, setActiveView] = useState<Shelf | "Build">("Build");
+  const [listingOptions, changeListing] = useState(defaultListing);
   const [picker, setPicker] = useState<Picker>();
   const [projectQuery, searchProjects] = useState("");
   const shelf = view==="Build" ? "My projects" : view;
@@ -414,6 +415,14 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   useEffect(()=>()=>cancelAnimationFrame(nextFocus.current),[]);
+
+  function setView(name: Shelf | "Build") {
+    if ((name === "Build" ? "My projects" : name) !== shelf) {
+      changeListing(defaultListing);
+      searchProjects("");
+    }
+    setActiveView(name);
+  }
 
   function visit(name: Shelf | "Build", keepQuery = false) {
     if (!keepQuery && name !== view) searchProjects("");
@@ -802,9 +811,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const allProjects = loadedProjects ?? [];
   const projects = allProjects.filter(p=>!p.trashed);
   const projectFilter = { query: projectQuery, search: searchProjects };
-  const matches = useMemo(
-    () => matchingProjects(loadedProjects ?? [], shelf, projectQuery),
-    [loadedProjects, shelf, projectQuery],
+  const listing = useMemo(
+    () => projectListing(loadedProjects ?? [], shelf, projectQuery, listingOptions),
+    [loadedProjects, shelf, projectQuery, listingOptions],
   );
 
   function planDraft(question: string, brief: string, revision = 0, selection = selectedTargets, mode = planMode) {
@@ -988,7 +997,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
         </> : <BuildNavigation active={view} visit={visit} pick={openPicker}
           searchField={<ProjectSearch {...projectFilter}
             placeholder={shelf === "My projects" ? "Search projects" : shelf === "Published websites" ? "Search published" : "Search " + shelf.toLowerCase()}
-            matches={view === "Build" || mobileLayout ? matches : undefined}
+            matches={view === "Build" || mobileLayout ? listing.shown : undefined}
+            folder={listing.active}
+            clearFolder={() => changeListing({ folder: "", sort: listing.sort })}
             showResults={() => visit(shelf, true)} />}
           ready={!!loadedProjects && !!userId} busy={composerBusy} usage={usage} failed={usageStatus==="failed"}
           toggle={() => {
@@ -1397,13 +1408,13 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           </div>
           {error && <p className="error" role="status">{error}</p>}
           <section className="projects" id="build-projects" aria-label="Project library" tabIndex={-1} aria-busy={!loadedProjects}>
-            <div className="projects-heading"><h2><Grid2X2 size={16} />{shelf} <span className="project-count">{allProjects.filter(p=>inShelf(p,shelf)).length}</span></h2>
+            <div className="projects-heading"><h2><Grid2X2 size={16} />{shelf} <span className="project-count">{listing.shown.length}</span></h2>
               <div className="shelf-actions">
                 {userId && <SharedProjects trigger={sharedButton} key={userId} store={store} update={setProjects} disabled={composerBusy || !loadedProjects} />}
                 <button className="secondary" disabled={composerBusy} onClick={() => openPicker("New project")}><Plus size={16} />New project</button>
               </div>
             </div>
-            {loadedProjects && <Library key={shelf} shelf={shelf} projects={allProjects} update={setProjects} matches={matches} filterBy={projectFilter} />}
+            {loadedProjects && <Library key={shelf} shelf={shelf} update={setProjects} listing={listing} changeListing={changeListing} filterBy={projectFilter} />}
             {loadedProjects && <ProjectBackupControls projectCount={projects.length} onProjectsRestored={setProjects} />}
           </section>
         </main>}

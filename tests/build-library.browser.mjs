@@ -163,7 +163,7 @@ try {
               { path: "styles.css", text: "h1{color:blue}" },
             ],
           },
-          { id: "sample2", name: "Second site", prompt: "Example", target: "ios" },
+          { id: "sample2", name: "Second site", prompt: "Example", target: "ios", folder: "Mobile" },
         ]),
       );
     });
@@ -185,6 +185,8 @@ try {
       }));
     };
     const tap = el => mobile ? el.tap() : el.click();
+    assert.equal(await rail.locator("kbd").count(), 0);
+    assert.doesNotMatch(await rail.innerText(), /⌘|Ctrl\s*\+?\s*K/i);
     await tap(search);
     await oneRing(search);
     await page.keyboard.type("site");
@@ -210,6 +212,28 @@ try {
     await rail.getByText("No matching projects.").waitFor();
     await tap(button(rail, "Clear search"));
     await oneRing(search);
+    // Filtering the library also scopes the sidebar preview, even behind a mobile drawer.
+    if (mobile) await page.keyboard.press("Escape");
+    const folder = page.locator(".ub-library-filter .app-select").first();
+    await tap(folder);
+    await tap(page.getByRole("option", { name: "Mobile", exact: true }));
+    assert.equal(await folder.innerText(), "Mobile");
+    const sort = page.getByRole("combobox", { name: "Sort projects" });
+    await tap(sort);
+    await tap(page.getByRole("option", { name: "Name A–Z", exact: true }));
+    assert.equal(await sort.innerText(), "Name A–Z");
+    await open();
+    await tap(search);
+    await search.fill("published");
+    assert.equal(await result.count(), 0);
+    assert.equal(await page.locator(".ub-library .project-card").count(), 0);
+    await tap(button(rail, "Search all folders"));
+    await oneRing(search);
+    assert.equal(await search.inputValue(), "published");
+    assert.equal(await result.count(), 1);
+    assert.equal(await page.locator(".ub-library .project-card").count(), 1);
+    assert.equal(await page.locator(".project-count").innerText(), "1");
+    await search.press("Escape");
     await visit("My projects");
     const visibleSearch = page.locator(".sidebar:not([inert]) .project-search input:visible, .workspace:not([inert]) .project-search input:visible");
     assert.equal(await visibleSearch.count(), 1);
