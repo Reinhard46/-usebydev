@@ -284,6 +284,7 @@ try {
   const change = "Add a gallery of glazed cups.";
   await field.fill(change);
   await page.locator(".projects-heading").getByRole("button", {name:"New project"}).click();
+  await page.getByRole("dialog", {name:"New project"}).getByRole("button", {name:"Start from scratch"}).click();
   assert.equal(await field.inputValue(), "");
   assert.equal(await composer.locator(".brief-plan").count(), 0);
   await page.getByRole("button", {name:"Messages", exact:true}).click();
@@ -291,6 +292,8 @@ try {
   await page.getByRole("dialog").getByRole("button", {name: /local artists/}).first().click();
   await buildPlan.waitFor();
   assert.equal(await field.inputValue(), change);
+  assert.equal(await composer.getByText("Continue without").count(), 0);
+  assert(await buildPlan.isEnabled());
   assert.equal(await composer.locator(".ub-ref-options [aria-pressed=true]").count(), 0);
   step = "build with plan and latest edit";
   if (mobile) {

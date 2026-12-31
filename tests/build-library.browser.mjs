@@ -1,0 +1,261 @@
+// Only run with the disposable workspace account created by auth-flow.browser.mjs.
+import { signInFixture } from "./workspace-session.mjs";
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+
+const origin = "http://127.0.0.1:" + Number(process.argv[2]);
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const button = (root, name) => root.getByRole("button", { name, exact: true });
+let stage = 0;
+try {
+  for (const width of [1440, 390]) {
+    const mobile = width < 760;
+    const context = await browser.newContext({
+      viewport: { width, height: mobile ? 844 : 960 },
+      hasTouch: mobile,
+      isMobile: mobile,
+      serviceWorkers: "block",
+    });
+    await signInFixture(context, origin);
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", () => errors.push(true));
+    page.setDefaultTimeout(5500);
+    let failSave = false,
+      slow = false;
+    await page.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin || (url.pathname === "/api/build" && route.request().method() !== "GET"))
+        return route.abort();
+      if (url.pathname === "/api/studio") {
+        const action = route.request().postDataJSON().action;
+        if (failSave && action === "saveResource") {
+          failSave = false;
+          return route.fulfill({ status: 503, json: { error: "Test retry." } });
+        }
+        if (slow && action === "resources") await new Promise((r) => setTimeout(r, 650));
+      }
+      return route.continue();
+    });
+    const rail = page.locator("#workspace-sidebar");
+    const dialog = page.locator("dialog[open]");
+    const brief = page.locator("#brief");
+    const open = async () => {
+      if (mobile && !(await rail.evaluate((el) => el.classList.contains("mobile-open"))))
+        await button(page, "Open sidebar").click();
+    };
+    const visit = async (name) => {
+      await open();
+      await button(rail, name).click();
+    };
+    const press = async (name) => button(dialog, name).click();
+    const suffix = String(width);
+    const overflow = async () =>
+      assert(
+        await page.evaluate(() =>
+          [document.documentElement, ...document.querySelectorAll(".build, .sidebar-main, .bench-body")].every(
+            (el) => el.scrollWidth <= el.clientWidth + 1,
+          ),
+        ),
+      );
+    stage = 1;
+    await page.goto(origin + "/build");
+    await brief.waitFor();
+    await brief.fill("Design a shop");
+    await open();
+    await rail.getByText("Creative tools", { exact: true }).waitFor();
+    await overflow();
+    stage = 2;
+    await visit("Saved prompts");
+    await press("New prompt");
+    await dialog.getByLabel("Name", { exact: true }).fill("Greeting " + suffix);
+    await dialog.locator("textarea").fill("Add a welcome banner.");
+    failSave = true;
+    await press("Save prompt");
+    await dialog.getByText("Test retry.").waitFor();
+    assert.equal(await dialog.locator("textarea").inputValue(), "Add a welcome banner.");
+    await press("Save prompt");
+    await dialog.getByText("Greeting " + suffix, { exact: true }).waitFor();
+    await dialog
+      .locator("article")
+      .filter({ hasText: "Greeting " + suffix })
+      .getByText("Add to brief")
+      .click();
+    assert.equal(await brief.inputValue(), "Design a shop\n\nAdd a welcome banner.");
+    stage = 3;
+    await visit("Asset library");
+    await button(dialog, "Upload file").waitFor();
+    const png = await page.evaluate(() => document.createElement("canvas").toDataURL().split(",")[1]);
+    await dialog
+      .locator("input[type=file]")
+      .setInputFiles({
+        name: "Logo" + suffix + ".png",
+        mimeType: "image/png",
+        buffer: Buffer.from(png, "base64"),
+      });
+    await dialog.getByLabel("Folder", { exact: true }).fill("Logos");
+    await press("Save asset");
+    await press("Favorite Logo" + suffix + ".png");
+    await dialog.getByText("Added to favourites.").waitFor();
+    await overflow();
+    await press("Close");
+    stage = 4;
+    await visit("Brand kit");
+    await press("New brand kit");
+    await dialog.getByLabel("Business name").fill("Sample " + suffix);
+    await dialog.getByLabel("Primary colour").fill("#123456");
+    await dialog.getByLabel("Typography").fill("Inter");
+    await dialog.getByRole("combobox", { name: "Logo from Asset library" }).click();
+    await page.getByRole("option", { name: "Logo" + suffix + ".png" }).click();
+    await overflow();
+    await press("Save brand kit");
+    await dialog
+      .locator("article")
+      .filter({ hasText: "Sample " + suffix })
+      .getByText("Use brand kit")
+      .click();
+    await page.locator(".ub-ref-options button").first().waitFor();
+    assert.match(await brief.inputValue(), /Typography: Inter/);
+    assert.match(await brief.inputValue(), /#123456/);
+    assert.match(await brief.inputValue(), /Design a shop/);
+    stage = 5;
+    await visit("Templates");
+    await dialog.getByLabel("Search templates").fill("portfolio");
+    await dialog.locator("textarea").fill("Include a work gallery.");
+    await overflow();
+    await press("Use template");
+    assert.match(await brief.inputValue(), /Include a work gallery/);
+    assert.match(await brief.inputValue(), /Design a shop/);
+    await visit("New project");
+    await press("Start with a template");
+    await dialog.locator("textarea").fill("Only this new brief.");
+    await press("Use template");
+    assert.equal(await brief.inputValue(), "Only this new brief.");
+    assert.equal(await page.locator(".ub-ref-options button").count(), 0);
+    stage = 6;
+    await visit("Shared projects");
+    await dialog.getByText("Use Team", { exact: false }).waitFor();
+    await press("Close shared projects");
+    await visit("New project");
+    await press("Start from scratch");
+    await page.waitForFunction(() => document.querySelector("#brief")?.value === "");
+    await brief.fill("A different draft");
+    await page.waitForFunction(() =>
+      Object.keys(localStorage).some((k) => k.startsWith("usebydev.unsaved-brief.v2.")),
+    );
+    await page.evaluate(() => {
+      const prefix = "usebydev.unsaved-brief.v2.";
+      const key = Object.keys(localStorage)
+        .find((k) => k.startsWith(prefix))
+        .slice(prefix.length);
+      if (!key.startsWith("usebydev.projects.v2.account.")) throw Error();
+      localStorage.setItem(
+        key,
+        JSON.stringify([
+          {
+            id: "sample",
+            name: "Sample site",
+            prompt: "Example",
+            target: "web",
+            publishedSite: "a".repeat(32),
+            websiteCode: [
+              { path: "index.html", text: "<!doctype html><html><body><h1>Sample site</h1></body></html>" },
+              { path: "styles.css", text: "h1{color:blue}" },
+            ],
+          },
+          { id: "sample2", name: "Second site", prompt: "Example", target: "ios" },
+        ]),
+      );
+    });
+    await page.reload();
+    await brief.waitFor();
+    assert.equal(await brief.inputValue(), "A different draft");
+    stage = 7;
+    if (mobile) await visit("Search projects");
+    else await page.keyboard.press("Control+k");
+    const search = page.locator("#ub-search");
+    await search.waitFor();
+    assert(await search.evaluate((el) => el === document.activeElement));
+    await search.fill("ios");
+    await search.fill("website published");
+    assert.equal(await page.locator(".ub-library .project-card").count(), 1);
+    await search.fill("");
+    const cards = page.locator(".ub-library");
+    await button(page, "List view").click();
+    await button(cards, "Rename project Sample site").click();
+    await dialog.getByLabel("Project name").fill("Studio");
+    await press("Save");
+    await button(cards, "Move to folder Studio").click();
+    await dialog.getByLabel("Folder name").fill("Client");
+    await press("Save");
+    await button(cards, "Favorite Studio").click();
+    await visit("Favorites");
+    await button(cards, "Duplicate project Studio").click();
+    await press("Save");
+    await visit("Published websites");
+    assert.equal(await cards.locator("article").count(), 1);
+    await cards.getByText("View website").waitFor();
+    await overflow();
+    stage = 8;
+    await visit("My projects");
+    await button(cards, "Move Studio (copy) to Trash").click();
+    await visit("Trash");
+    await button(cards, "Restore").click();
+    await visit("My projects");
+    await button(cards, "Move Studio (copy) to Trash").click();
+    await visit("Trash");
+    await button(cards, "Delete permanently Studio (copy)").click();
+    await press("Cancel");
+    await button(cards, "Delete permanently Studio (copy)").click();
+    await press("Confirm deletion");
+    assert.equal(await cards.locator("article").count(), 0);
+    await visit("Build");
+    assert.equal(await brief.inputValue(), "A different draft");
+    stage = 9;
+    slow = true;
+    await visit("Saved prompts");
+    await press("Close");
+    slow = false;
+    await visit("Asset library");
+    await page.waitForTimeout(800);
+    await dialog.getByText("Logo" + suffix + ".png", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await overflow();
+    await visit("Help Centre");
+    await page.waitForURL("**/settings/support");
+    await page.goBack();
+    await brief.waitFor();
+    assert.equal(await brief.inputValue(), "A different draft");
+    stage = 10;
+    await visit("My projects");
+    await cards.getByRole("link", { name: "Open Studio", exact: true }).click();
+    if (mobile) await button(page.locator(".project-pane-switch"), "Workspace").click();
+    await button(page, "Media").click();
+    const media = page.locator(".media-panel");
+    await button(media, "Asset library").click();
+    await dialog
+      .locator("article")
+      .filter({ hasText: "Logo" + suffix + ".png" })
+      .getByText("Use in project")
+      .click();
+    stage = 11;
+    await media
+      .locator(".media-grid button")
+      .filter({ hasText: "Logo" + suffix })
+      .first()
+      .click();
+    await button(media, "Save to Asset library").click();
+    await dialog.getByLabel("Name", { exact: true }).fill("Saved artwork " + suffix);
+    await press("Save asset");
+    await dialog.waitFor({ state: "hidden" });
+    await media.getByText("Saved to your asset library.").waitFor();
+    assert.equal(errors.length, 0);
+    await context.close();
+  }
+} catch {
+  console.error("UBDCHECK " + stage);
+  throw new Error("Workspace library check failed.");
+} finally {
+  await browser.close();
+}

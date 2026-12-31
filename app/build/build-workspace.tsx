@@ -41,7 +41,7 @@ import { conversationReply } from "./project-smart-assistant";
 import { useProjectChatPreferences } from "../settings/chat-preferences";
 import ControlTooltips from "./control-tooltips";
 import ProfileMenu from "./profile-menu";
-import { Library, Starters, shelves, type Shelf } from "./library";
+import { Library, Starters, inShelf, type Shelf } from "./library";
 import { readMode } from "./chat-state";
 import { IntentPicker, type Intent } from "./intent";
 import { BuildUsage, type Usage } from "./build-usage";
@@ -58,7 +58,9 @@ import { ensureProjectWorkspace } from "./project-workspace";
 import { addWorkspaceNotice } from "./workspace-notices";
 import { useWorkspaceNotifications } from "../settings/use-workspace-notifications";
 import { workspaceNoticeDetail, workspaceNoticeLink } from "../settings/notification-settings";
-import WorkspaceNavigation from "./workspace-navigation";
+import BuildNavigation, { type Picker, tools } from "./build-navigation";
+import ResourcePicker from "./resource-picker";
+import StartPicker from "./start-picker";
 import {
   Activity, ArrowLeft, ArrowUp, Bell, BookOpen, Bot, Camera, Check, ChevronRight, CircleHelp, CodeXml, CreditCard,
   GitBranch, Globe2, Grid2X2, Hand, Headphones, ImageIcon, Info,
@@ -131,11 +133,17 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const unsavedBriefKey = projectStorageKey && "usebydev.unsaved-brief.v2." + projectStorageKey;
   const router = useRouter();
   const pathname = usePathname();
-  const [shelf,setShelf]=useState<Shelf>("My projects");
+  const [view, setView] = useState<Shelf | "Build">("Build");
+  const [picker, setPicker] = useState<Picker>();
+  const shelf = view==="Build" ? "My projects" : view;
+  const sharedButton = useRef<HTMLButtonElement>(null);
+  const viewport = useRef<HTMLElement>(null);
+  const nextFocus = useRef(0);
   const [editingNext, setEditingNext]=useState(false);
   const [chosenMode,chooseMode]=useState<Intent>();
   const [selectedTargets, setSelectedTargets] = useState<Target[]>([]);
   const [briefRestored, setBriefRestored] = useState(false);
+  const restoredDraft = useRef(false);
   const [planMode, setPlanMode] = useState<PlanMode | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
@@ -243,6 +251,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }, []);
 
   useLayoutEffect(() => {
+    // Layout effects can reconnect after a suspended view. In-memory images are still attached.
+    if (restoredDraft.current) return;
+    restoredDraft.current = true;
     try {
       const saved = unsavedBriefKey && localStorage.getItem(unsavedBriefKey);
       if (saved) setPrompt((current) => current || saved);
@@ -341,7 +352,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   useEffect(() => {
     function close(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("dialog[open]")) {
+        if (window.matchMedia("(max-width: 760px)").matches && document.getElementById("workspace-sidebar")?.contains(document.activeElement))
+          requestAnimationFrame(()=>sidebarToggle.current?.focus({preventScroll:true}));
         if (headerPanel.current?.contains(document.activeElement)) headerPanelTrigger.current?.focus();
         setPanel(null);
         setMobileSidebar(false);
@@ -379,6 +392,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     }
   }
 
+  useLayoutEffect(() => {
+    if (settingsPage || !mobileLayout) return;
+    if (mobileSidebar) document.querySelector<HTMLElement>("#workspace-sidebar .rail-heading button")?.focus({preventScroll:true});
+  },[settingsPage, mobileLayout, mobileSidebar]);
+
   function toggleSidebar() {
     if (!mobileLayout) {
       updateSidebar(!sidebarHidden);
@@ -391,6 +409,54 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   function showBuild() {
     setPanel(null);
     setMobileSidebar(false);
+  }
+
+  useEffect(()=>()=>cancelAnimationFrame(nextFocus.current),[]);
+
+  function visit(name: Shelf | "Build", search = false) {
+    setView(name);
+    showBuild();
+    cancelAnimationFrame(nextFocus.current);
+    nextFocus.current = requestAnimationFrame(() => {
+      const main=viewport.current;
+      if (!main) return;
+      main.scrollTop=0;
+      const target = search ? document.getElementById("ub-search") : main;
+      (target ?? main).focus({preventScroll:true});
+    });
+  }
+
+  function openPicker(name: Picker) {
+    closeImportMenu();
+    if (mobileSidebar) sidebarToggle.current?.focus({preventScroll:true});
+    else if (importMenu.current?.contains(document.activeElement)) importMenu.current.querySelector("summary")?.focus({preventScroll:true});
+    showBuild();
+    setPicker(name);
+  }
+
+  function closePicker() {
+    setPicker(undefined);
+    if (mobileLayout) requestAnimationFrame(()=>sidebarToggle.current?.focus({preventScroll:true}));
+  }
+
+  function insertResource(text: string, photo?: BriefImage) {
+    if (composerBusy) return "Wait for the current request to finish.";
+    const alreadyAdded = prompt.trim()===text || prompt.endsWith("\n\n"+text);
+    const next = text && !alreadyAdded ? joinBrief(prompt,text) : prompt;
+    if (next.length > briefLimit) return "Shorten the combined brief by " + (next.length-briefLimit) + " characters. Your draft is unchanged.";
+    const attach = photo && !briefImages.some(item=>item.src===photo.src);
+    if (attach && briefImages.length>=imageLimit) return "Remove a photo before adding another.";
+    if (attach) {
+      setBriefImages(images=>[...images,photo]);
+      setMissingPhotos(n=>Math.max(0,n-1));
+    }
+    setPicker(undefined);
+    setStarter(undefined);
+    setAttachmentError("");
+    setPrompt(next);
+    setView("Build");
+    requestAnimationFrame(()=>composer.current?.focus());
+    return "";
   }
 
   function openSettingsPage(page: SettingsPage, followLink = false, topic?: SupportTopic) {
@@ -436,11 +502,18 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     requestAnimationFrame(() => (mobileLayout ? sidebarToggle.current : settingsButton.current)?.focus({ preventScroll: true }));
   }
 
-  function newProject() {
-    if (composerBusy) return;
+  function newProject(template?: string) {
+    if (composerBusy) return "Wait for the current request to finish.";
     showBuild();
+    setView("Build");
+    setPicker(undefined);
     switchDraft();
+    if (template) {
+      setSelectedTargets(["web"]);
+      setPrompt(template);
+    }
     requestAnimationFrame(() => composer.current?.focus());
+    return "";
   }
 
   function appendBrief(text: string, focus = true, join = joinBrief) {
@@ -751,6 +824,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   // Closing always starts fresh. Only a selection in Messages loads a saved draft.
   function switchDraft(index?: number) {
+    setView("Build");
     smart.close();
     const next = index === undefined ? undefined : closedDrafts[index];
     chooseMode(readMode(next?.intent));
@@ -886,7 +960,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   return <SettingsNavigation value={openSettingsPage}>
     <div className={`shell ${sidebarHidden ? "sidebar-hidden" : ""}`} data-build={!inSettings || undefined} data-settings={inSettings || undefined} data-animate-sidebar={animateSidebar}
       data-page-reload-pending={!loadedProjects || !briefRestored || undefined}>
-      {mobileLayout && <button type="button" className="scrim" disabled={!mobileSidebar} aria-hidden={!mobileSidebar} aria-label="Close navigation" onClick={() => setMobileSidebar(false)} />}
+      {mobileLayout && <button type="button" className="scrim" disabled={!mobileSidebar} aria-hidden={!mobileSidebar} aria-label="Close navigation" onClick={() => { setMobileSidebar(false);requestAnimationFrame(()=>sidebarToggle.current?.focus({preventScroll:true})); }} />}
       <aside id="workspace-sidebar" className={`sidebar ${mobileSidebar ? "mobile-open" : ""}`} inert={!sidebarOpen} aria-label={inSettings ? "Settings navigation" : "Workspace navigation"}>
         {workspaceBack ? <>
           <div className="brand">
@@ -904,23 +978,20 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           <div className="sidebar-footer">
             <button type="button" className="nav-item current" aria-current="true" onClick={openSettings}><Settings size={18} aria-hidden="true" />Settings</button>
           </div>
-        </> : <WorkspaceNavigation projects={loadedProjects ? projects : undefined} emptyMessage="No drafts yet"
-          onBuildNavigate={(event) => { event.preventDefault(); showBuild(); }}
-          onNewProjectNavigate={(event) => { event.preventDefault(); newProject(); }}
-          onSettingsNavigate={(event) => { event.preventDefault(); openSettings(); }}
-          settingsRef={(link) => { settingsButton.current = link; }}
-          onProjectClick={() => setMobileSidebar(false)}>
-          <div className="ub-library-nav">
-            {shelves.map(([name,Icon])=><button type="button" key={name} className="nav-item"
-              onClick={()=>{
-                setMobileSidebar(false);
-                if(name!=="Templates")setShelf(name);
-                requestAnimationFrame(()=>document.getElementById(name==="Templates"?"ub-templates":"ub-search")?.scrollIntoView({block:"center"}));
-              }}><Icon size={17}/>{name}</button>)}
-          </div>
-        </WorkspaceNavigation>}
+        </> : <BuildNavigation active={view} visit={visit} pick={openPicker}
+          ready={!!loadedProjects && !!userId} busy={composerBusy} usage={usage} failed={usageStatus==="failed"}
+          toggle={()=>{toggleSidebar();requestAnimationFrame(()=>sidebarToggle.current?.focus({preventScroll:true}));}}
+          shared={()=>{
+            showBuild();
+            requestAnimationFrame(()=>{
+              if(mobileLayout)sidebarToggle.current?.focus({preventScroll:true});
+              sharedButton.current?.click();
+            });
+          }}
+          settings={openSettings} settingsButton={button=>{settingsButton.current=button;}}
+          help={()=>openSettingsPage("support")} />}
       </aside>
-      <div ref={workspace} className="workspace" data-settings={inSettings || undefined}>
+      <div ref={workspace} className="workspace" inert={!inSettings && mobileLayout && mobileSidebar} data-settings={inSettings || undefined}>
         <header className="topbar">
           <div className="top-left">
             <button ref={sidebarToggle} type="button" className="icon-button sidebar-toggle" aria-label={sidebarAction} title={sidebarAction} aria-controls="workspace-sidebar" aria-expanded={sidebarOpen} onClick={toggleSidebar}>
@@ -932,7 +1003,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             {workspaceBack && !sidebarOpen && <button type="button" className="workspace-back workspace-header-back" aria-label={backLabel} onClick={workspaceBack}>
               <ArrowLeft size={17} aria-hidden="true" /><span>Back</span>
             </button>}
-            <strong>{inSettings ? "Settings" : "Build"}</strong>
+            {!inSettings && view!=="Build" ? <button type="button" className="workspace-back" onClick={()=>visit("Build")}><ArrowLeft size={16}/>Build</button> : <strong>{inSettings ? "Settings" : "Build"}</strong>}
           </div>
           <div className="top-actions">
             {panelActions.map(({ id, label, icon: Icon }) => <button key={id} type="button" className="icon-button" title={label} aria-label={label}
@@ -972,12 +1043,13 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             </> : <p>No project messages yet.</p>)}
             {panel === "messages" && !inSettings && userId && !activeDraft &&
               <button type="button" className="secondary" disabled={composerBusy}
-                onClick={() => { setPanel(null); toggleDraft(); }}><Bot size={16} />AI Chat</button>}
+                onClick={() => { setPanel(null); setView("Build"); toggleDraft(); }}><Bot size={16} />AI Chat</button>}
             {panel === "messages" && !inSettings && closedDrafts.length > 0 && (
               <button type="button" className="secondary" aria-haspopup="dialog" disabled={composerBusy}
                 onClick={() => {
                   headerPanelTrigger.current?.focus({ preventScroll: true });
                   setPanel(null);
+                  setView("Build");
                   setShowDrafts(true);
                 }}>Draft history</button>
             )}
@@ -1020,8 +1092,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             supportTopic={onReturnToProject ? projectSupportTopic :
               settingsPage === "support" && typeof window !== "undefined" ? window.history.state?.supportTopic : undefined}
             onOpenSection={openSettingsPage} onProjectsChange={setProjects} />
-          : <main className="build" aria-label="Build content" tabIndex={0}>
-          <div className="build-entry">
+          : <main ref={viewport} className="build" data-library={view!=="Build"||undefined} aria-label="Build content" tabIndex={0}>
+          <div className="build-entry" hidden={view!=="Build"}>
             <section className="intro">
               <h1>What will you <em>build?</em></h1>
               <p>Describe your idea, then use Smart to refine it.</p>
@@ -1180,6 +1252,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                       <button type="button" className="composer-menu-option" disabled={composerBusy || briefImages.length >= imageLimit} onClick={() => void addScreenshot()}>
                         <Camera size={18} aria-hidden="true" /><span>Screenshot</span>
                       </button>
+                      {userId && tools.map(([name,Icon])=><button type="button" className="composer-menu-option" key={name}
+                        disabled={composerBusy} onClick={()=>openPicker(name)}><Icon size={18} aria-hidden/><span>{name}</span></button>)}
                       <button type="button" className="composer-menu-option" aria-expanded={showBriefFiles} aria-controls="brief-file-options" onClick={() => setShowBriefFiles(!showBriefFiles)}>
                         <Paperclip size={18} aria-hidden="true" /><span>Files</span>
                       </button>
@@ -1307,10 +1381,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           </div>
           {error && <p className="error" role="status">{error}</p>}
           <section className="projects" id="build-projects" aria-label="Project library" tabIndex={-1} aria-busy={!loadedProjects}>
-            <div className="projects-heading"><h2><Grid2X2 size={16} />{shelf} <span className="project-count">{shelf==="Trash"?allProjects.length-projects.length:shelf==="Favorites"?projects.filter(p=>p.favorite).length:projects.length}</span></h2>
+            <div className="projects-heading"><h2><Grid2X2 size={16} />{shelf} <span className="project-count">{allProjects.filter(p=>inShelf(p,shelf)).length}</span></h2>
               <div className="shelf-actions">
-                {userId && <SharedProjects key={userId} store={store} update={setProjects} disabled={composerBusy || !loadedProjects} />}
-                <button className="secondary" disabled={composerBusy} onClick={newProject}><Plus size={16} />New project</button>
+                {userId && <SharedProjects trigger={sharedButton} key={userId} store={store} update={setProjects} disabled={composerBusy || !loadedProjects} />}
+                <button className="secondary" disabled={composerBusy} onClick={() => openPicker("New project")}><Plus size={16} />New project</button>
               </div>
             </div>
             {loadedProjects && <Library key={shelf} shelf={shelf} projects={allProjects} update={setProjects} />}
@@ -1318,6 +1392,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           </section>
         </main>}
       </div>
+      {!inSettings && picker && (picker==="Templates" || picker==="New project" ?
+        <StartPicker choose={picker} projects={projects} blank={()=>void newProject()} close={closePicker}
+          useText={picker==="New project" ? newProject : insertResource} copied={next=>{setPicker(undefined);setProjects(next);visit("My projects");}}/> :
+        userId && <ResourcePicker user={userId} tool={picker} brief={prompt} close={closePicker} useInBuild={insertResource}/>)}
       <ControlTooltips />
     </div>
   </SettingsNavigation>;

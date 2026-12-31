@@ -237,6 +237,32 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     return loadProjects().projects;
   }
 
+  function manageProject(expected: Project, action: "rename" | "copy" | "delete", name: string) {
+    const stored = readDisk();
+    const latest = stored.projects.find(p => p.id === expected.id);
+    if (!stored.persisted || !latest || unsaved.has(expected.id) || JSON.stringify(latest) !== JSON.stringify(expected))
+      throw new Error("This project changed. Reopen it and try again.");
+    if (action === "delete") {
+      if (!latest.trashed) throw new Error("Move this project to Trash first.");
+      persistProjects(stored.projects.filter(p => p.id !== latest.id));
+      for (const key of [".draft.", ".code-draft."]) localStorage.removeItem(projectStorageKey + key + latest.id);
+    } else {
+      const title = name.trim();
+      if (!title || title.length > 120 || latest.trashed) throw new Error("Check the project name.");
+      if (action === "copy") {
+        // Copies start independent of production links, team revisions and source control.
+        const id = crypto.randomUUID();
+        const copy = { ...latest, id, name: title, editedAt: Date.now(), favorite: false, publishedSite: undefined,
+          shareWebsiteUrl: undefined, teamCopy: undefined, repository: undefined };
+        persistProjects([copy, ...stored.projects]);
+        void rememberNewProject(id);
+      } else {
+        persistProjects(stored.projects.map(p => p.id === latest.id ? {...p, name:title, editedAt:Date.now()} : p));
+      }
+    }
+    return loadProjects().projects;
+  }
+
   function restoreProjects(backup: Project[]) {
     const current = readDisk();
     if (!current.persisted) throw new Error("Saved projects could not be read. Restore was cancelled.");
@@ -254,7 +280,7 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     return { projects: unsaved.size ? loadProjects().projects : projects, invalidLinks, count: restored.length, skipped: backup.length - restored.length };
   }
 
-  return { organize, projectStorageKey, userId, loadProjects, saveProject, saveRepositoryLink, saveBuildSettings, saveSkillChange, restoreProjects };
+  return { organize, manageProject, projectStorageKey, userId, loadProjects, saveProject, saveRepositoryLink, saveBuildSettings, saveSkillChange, restoreProjects };
 }
 
 export type ProjectStore = ReturnType<typeof projectStore>;

@@ -558,7 +558,7 @@ async function workspaceChecks(context) {
   useWorkspaceSession(context);
   try {
     for (const [name, mode] of [
-      ["plans"], ["about"], ["project-media"], ["build-tooltips"],
+      ["plans"], ["about"], ["build-library"], ["project-media"], ["build-tooltips"],
       ["build-mode","desktop"], ["build-mode","mobile"],
     ]) {
       mark("workspace " + name + " " + (mode || "both"));

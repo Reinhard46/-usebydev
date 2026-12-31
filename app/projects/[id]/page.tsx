@@ -324,13 +324,13 @@ export default function ProjectPage() {
   const refreshProjectSettings = useEffectEvent(() => {
     const saved = loadProjects().projects.find((entry) => entry.id === id);
     if (!saved) return;
-    const { knowledge, skills, planMode, repository, target, targets, stackPreferences, deploymentTarget } = saved;
-    setProject((current) => current?.id === id && (current.planMode !== planMode || current.repository !== repository
+    const { name, knowledge, skills, planMode, repository, target, targets, stackPreferences, deploymentTarget } = saved;
+    setProject((current) => current?.id === id && (current.name !== name || current.planMode !== planMode || current.repository !== repository
       || current.deploymentTarget !== deploymentTarget
       || JSON.stringify(current.stackPreferences) !== JSON.stringify(stackPreferences)
       || current.target !== target || current.targets?.join() !== targets?.join()
       || JSON.stringify(current.knowledge) !== JSON.stringify(knowledge) || JSON.stringify(current.skills) !== JSON.stringify(skills))
-      ? { ...current, knowledge, skills, planMode, repository, target, targets, stackPreferences, deploymentTarget }
+      ? { ...current, name, knowledge, skills, planMode, repository, target, targets, stackPreferences, deploymentTarget }
       : current);
   });
 

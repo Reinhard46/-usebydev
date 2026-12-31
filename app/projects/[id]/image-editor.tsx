@@ -7,6 +7,8 @@ import type { PreviewSelection } from "../website-selection";
 import type { pageMedia } from "../website-selection-source";
 import { isClip, originalCrop, type Crop, type MediaChange, type MediaItem } from "../website-media-data";
 import { cropPhoto, decodePhoto, library, prepareUpload, readable } from "./media-library";
+import { useProjectStorage } from "../../build/project-scope";
+import ResourcePicker from "../../build/resource-picker";
 import { websiteVersion } from "../../build/ai";
 
 type PageItem = ReturnType<typeof pageMedia>[number];
@@ -37,6 +39,9 @@ export default function ImageEditor({ action, references, files, request, scope,
   const key = scope + ".draft";
   const base = useRef(files);
   const stale = base.current !== files;
+  const { userId } = useProjectStorage();
+  const [source,setSource] = useState<File>();
+  const [libraryOpen,showLibrary] = useState(false);
   const [targets,setTargets] = useState<PageItem[]>([]);
   const [version,setVersion] = useState("");
   const [target,setTarget] = useState(request.target);
@@ -248,7 +253,7 @@ export default function ImageEditor({ action, references, files, request, scope,
   const heading = editing ? (clip ? "Edit video" : "Edit image") : question ? "Place media" : target ? (target.tag === "video" ? "Replace video" : "Replace image") : "Media library";
   const canSave = !!change && !locked && !rendering && !before;
   return <div className="media-panel" onKeyDown={event=>{
-    if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+    if (event.key === "Escape" && !source && !libraryOpen && !event.nativeEvent.isComposing) {
       event.stopPropagation();
       if (remove) setRemove(undefined);
       else if (discard) setDiscard(false);
@@ -256,6 +261,8 @@ export default function ImageEditor({ action, references, files, request, scope,
       else dismiss();
     }
   }}>
+    {source && userId && <ResourcePicker user={userId} tool="Asset library" brief="" source={source}
+      saved={()=>setWarning("Saved to your asset library.")} close={()=>setSource(undefined)} useInBuild={()=>""}/>}
     <div className="media-header">
       {(editing || question || choosing) && <button type="button" aria-label={choosing ? "Back to edit" : "Choose another image"} disabled={locked}
         onClick={()=>{if (question) setItem(undefined); else setChoosing(!choosing);setDiscard(false);}}><ArrowLeft size={17}/></button>}
@@ -263,6 +270,19 @@ export default function ImageEditor({ action, references, files, request, scope,
       <button type="button" aria-label="Close media" disabled={pending} onClick={dismiss}><X size={18}/></button>
     </div>
     <div className="media-body" ref={scroll} inert={pending}>
+      {item && userId && !choosing && item.src.startsWith("data:") &&
+        <div className="media-row"><button type="button" disabled={locked} onClick={()=>{
+          try {
+            const comma=item.src.indexOf(",");
+            const type=item.src.slice(5).split(/[;,]/)[0];
+            const ext = type==="image/svg+xml"?"svg":type.split("/")[1];
+            const payload=item.src.slice(comma+1);
+            const bytes=item.src.slice(0,comma).endsWith(";base64")
+              ? Uint8Array.from(atob(payload),c=>c.charCodeAt(0)) : decodeURIComponent(payload);
+            const name=item.name.split(/[\\/]/).pop()?.replace(/\.[a-z0-9]+$/i,"").slice(0,105) || "Project image";
+            setSource(new File([bytes],name+"."+ext,{type}));
+          }catch{setError("This artwork cannot be saved as a file.");}
+        }}><ImagePlus size={16}/>Save to Asset library</button></div>}
       {editing ? <>
         <div className="media-file">
           {thumbnail(item)}
@@ -341,6 +361,9 @@ export default function ImageEditor({ action, references, files, request, scope,
           {onAsk && !dirty && <button type="button" disabled={locked} onClick={onAsk}><Sparkles size={15}/>{file.tag==="svg" ? "Ask AI to redraw" : "Ask AI"}</button>}
         </div>}
         <label className="media-search"><Search size={15}/><input type="search" aria-label="Search media" value={query} placeholder="Search media" onChange={e=>setQuery(e.target.value)}/></label>
+        {userId && <div className="media-row"><button type="button" disabled={locked} onClick={()=>showLibrary(true)}><ImagePlus size={16}/>Asset library</button></div>}
+        {libraryOpen && userId && <ResourcePicker user={userId} tool="Asset library" brief="" close={()=>showLibrary(false)}
+          useInBuild={()=>""} onMedia={file=>{showLibrary(false);void upload([file]);}}/>}
         <h3>Project media</h3>
         <small>Unused uploads stay in this browser.</small>
         <div className="media-grid">

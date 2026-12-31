@@ -127,7 +127,7 @@ const examples: Record<Starter, Project["id"] | "menu" | "board"> = {
   Restaurant: "menu", Property: "northline", "Product launch": "goodform", "Local services": "brenolo",
 };
 
-function TemplateArt({ name }: { name: Starter }) {
+export function TemplateArt({ name }: { name: Starter }) {
   const id = examples[name];
   if (id === "menu") return <div className={styles.menuPreview} aria-hidden="true">
     <strong>Oliva</strong><span>Seasonal menu</span>

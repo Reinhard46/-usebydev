@@ -17,8 +17,8 @@ type Shared = {
   owned: number;
 };
 
-export function SharedProjects({ store, update, disabled }: {
-  store: ProjectStore; update: (projects: Project[]) => void; disabled: boolean;
+export function SharedProjects({ store, update, disabled, trigger }: {
+  trigger?: React.Ref<HTMLButtonElement>; store: ProjectStore; update: (projects: Project[]) => void; disabled: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -96,7 +96,7 @@ export function SharedProjects({ store, update, disabled }: {
   }
 
   return <>
-    <button type="button" className="secondary shared-open" disabled={disabled} aria-haspopup="dialog"
+    <button ref={trigger} type="button" className="secondary shared-open" disabled={disabled} aria-haspopup="dialog"
       aria-label="Shared projects" title="Shared projects" onClick={() => {
         dialog.current?.showModal();
         void perform("teamCopies");

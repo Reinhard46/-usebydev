@@ -7,6 +7,11 @@ const initialized = new WeakSet<DatabaseSync>();
 export function initialize(db: DatabaseSync) {
   if (initialized.has(db)) return db;
   db.exec(`
+    CREATE TABLE IF NOT EXISTS workspace_resources(
+      owner TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+      id TEXT NOT NULL, metadata TEXT NOT NULL, contents BLOB, updated INTEGER NOT NULL,
+      PRIMARY KEY(owner,id)
+    );
     CREATE TABLE IF NOT EXISTS studio_sites(
       id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
       version INTEGER NOT NULL, site TEXT NOT NULL, live INTEGER, published TEXT, listed INTEGER DEFAULT 0,
@@ -110,7 +115,7 @@ export function limit(db: DatabaseSync, bucket: string, max: number, windowMs: n
     throw new Issue("Too many requests. Please try again later.",429);
 }
 
-function atomic<T>(db: DatabaseSync, action: () => T): T {
+export function atomic<T>(db: DatabaseSync, action: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   try {
     const result = action();

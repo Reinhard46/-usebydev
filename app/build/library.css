@@ -23,3 +23,36 @@
 .ub-library-nav .nav-item { white-space:nowrap; width:100%; font-size:.92rem }
 .build .projects { margin-top:32px }
 @media(max-width:640px){.ub-starters{display:grid;grid-template-columns:1fr 1fr;gap:7px}.ub-starters button{font-size:.8rem;padding-inline:5px}}
+.build[data-library] {padding-top:clamp(20px,5dvh,64px)}
+.build[data-library] .projects {margin-top:0}
+.ub-library-filter {font-size:.85rem}
+.ub-library-filter>.app-select-field {max-width:min(220px,100%)}
+.ub-library-filter>label,.ub-library-filter .app-select {min-height:40px;background:var(--inset)}
+.ub-views {margin-left:auto;display:flex;gap:4px}
+.ub-views button {height:40px}
+.ub-library-filter button[aria-pressed=true] {background:#225de0;color:white}
+.ub-library .project-card {min-width:0}
+.ub-library .kind {white-space:normal;overflow-wrap:anywhere}
+.ub-card-tools {align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:3px}
+.ub-card-tools>button {min-height:36px;min-width:33px;justify-content:center}
+.ub-card-tools button:has(span) {margin-right:auto;max-width:calc(100% - 148px)}
+.ub-card-tools button svg {flex-shrink:0}
+.ub-card-tools button span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ub-public-link {font-size:.81rem;padding:6px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ub-public-link a {display:inline-flex;gap:5px;align-items:center}
+.ub-public-link button,.ub-public-link a {text-decoration:underline;text-underline-offset:3px}
+.ub-public-link input {width:100%;min-width:0;color:var(--muted);font-size:.78rem}
+.build .ub-library[data-list] {grid-template-columns:minmax(0,1fr);gap:9px}
+.ub-library[data-list] .project-card {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:5px}
+.ub-library[data-list] .project-card > :first-child {min-width:0;flex:1 1 220px}
+.ub-library[data-list] .project-meta {padding:10px 12px}
+.ub-library[data-list] .ub-card-tools {max-width:100%;padding:5px;flex:0 1 320px}
+.ub-library[data-list] .ub-public-link {max-width:100%;flex:0 1 230px}
+@container (max-width:640px){
+  .projects-heading {flex-wrap:wrap}
+  .ub-library-filter > label {width:100%}
+  .ub-library-filter > label input {font-size:1rem}
+  .ub-library-filter>.app-select-field {width:calc(50% - 4px);max-width:none}
+  .ub-card-tools button:has(span) {max-width:none;width:auto}
+  .ub-card-tools button {min-height:40px}
+}

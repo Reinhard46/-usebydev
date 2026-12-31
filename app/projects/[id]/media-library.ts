@@ -60,7 +60,7 @@ export async function prepareUpload(file: File) {
     });
     return { name: file.name, src };
   }
-  if (!["image/png","image/jpeg","image/webp"].includes(file.type) || !file.size || file.size > 12 * 1024 * 1024)
+  if (!["image/png","image/jpeg","image/webp","image/svg+xml"].includes(file.type) || !file.size || file.size > 12 * 1024 * 1024)
     throw Error("Choose a PNG, JPG or WebP up to 12 MB, or a short MP4 or WebM.");
   const url = URL.createObjectURL(file);
   try {
