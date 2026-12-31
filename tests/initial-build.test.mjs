@@ -195,3 +195,27 @@ test("a long first message keeps its ending after planning, even with a short co
   requests[0].resolve(Response.json(result));
   await job;
 });
+
+test("a chosen project name survives a failed build and retry with a generated title", async t => {
+  const { draft, store, requests, result, current } = setup(t);
+  draft.keepBuildName = true;
+  const first = startInitialBuild(store, draft);
+  requests[0].resolve(Response.json({ error: "Retry" }, { status: 502 }));
+  await first;
+  const retry = startInitialBuild(store, current());
+  requests[1].resolve(Response.json(result));
+  await retry;
+  assert.equal(current().name, draft.name);
+  assert.equal(current().keepBuildName, undefined);
+  assert.deepEqual(current().websiteCode, result.files);
+});
+
+test("a later rename takes priority over a pending build title", async t => {
+  const { draft, store, requests, result, current } = setup(t);
+  const building = startInitialBuild(store, draft);
+  store.saveProject({ ...draft, name: "New name" });
+  requests[0].resolve(Response.json(result));
+  await building;
+  assert.equal(current().name, "New name");
+  assert.ok(current().websiteCode);
+});

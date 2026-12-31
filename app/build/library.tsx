@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDownWideNarrow, ArrowRight, Folder, FolderPlus, LayoutGrid, List, Plus } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowRight, FolderPlus, LayoutGrid, List, Plus, Trash2, Undo2, X } from "lucide-react";
 import type { Project } from "./project-data";
 import ProjectCard, { labels, PublishedLink, publishedPath, status, types, type Change, type Patch } from "./project-card";
 import { ProjectSearch, focusProjectSearch, type ProjectFilter } from "./project-search";
@@ -9,6 +9,7 @@ import { useProjectStorage } from "./project-scope";
 import { starters } from "./starters";
 import { BenchDialog } from "./bench-dialog";
 import AppSelect from "../ui/app-select";
+import { ProjectFilters, type ListingOptions } from "./project-filters";
 import "./library.css";
 
 const tabs = ["My projects", "Recent", "Favorites"] as const;
@@ -38,7 +39,7 @@ const empty = {
   "Published websites": "When you publish a website from this browser, its link will appear here.",
 };
 
-export const defaultListing = { folder: "", sort: "edited" };
+export const defaultListing: ListingOptions = { folder: "", sort: "edited", state: "" };
 
 export function projectListing(projects: Project[], shelf: Shelf, query: string, options: typeof defaultListing) {
   let list = projects.filter(p => {
@@ -53,15 +54,16 @@ export function projectListing(projects: Project[], shelf: Shelf, query: string,
   const folders = [...new Set(projects.map(p => p.folder).filter((f): f is string => typeof f === "string" && !!f))];
   const active = options.folder;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = list.filter(p => {
-    if (active && p.folder !== active) return false;
+  const candidates = list.filter(p => {
     if (!words.length) return true;
     const haystack = [p.name, p.folder, p.prompt, status(p), types(p)].join(" ").toLowerCase();
     return words.every(word => haystack.includes(word));
-  }).sort((a, b) =>
+  });
+  const shown = candidates.filter(p => (!active || p.folder === active) &&
+    (!options.state || status(p) === options.state)).sort((a, b) =>
     options.sort === "name" ? a.name.localeCompare(b.name) : newest(a, b) * (options.sort === "oldest" ? -1 : 1),
   );
-  return { active, folders, shown, sort: options.sort };
+  return { active, folders, shown, candidates, options };
 }
 
 function readFolders(key: string) {
@@ -71,8 +73,9 @@ function readFolders(key: string) {
 }
 
 export function Library({
-  update, shelf, listing, changeListing, filterBy, selectTab, recent, viewAll, create, busy,
+  update, shelf, listing, changeListing, filterBy, selectTab, recent, viewAll, create, busy, mobile,
 }: {
+  mobile: boolean;
   filterBy: ProjectFilter;
   listing: ReturnType<typeof projectListing>;
   changeListing: (next: typeof defaultListing) => void;
@@ -85,9 +88,13 @@ export function Library({
   busy: boolean;
 }) {
   const { query } = filterBy;
-  const { active, shown, sort } = listing;
+  const { active, shown, options } = listing;
+  const { sort, state } = options;
   const [compact, layout] = useState(false);
   const [feedback, note] = useState("");
+  const [moved, setMoved] = useState<Pick<Project, "id" | "name">>();
+  const [undoFailed, setUndoFailed] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [edit, setEdit] = useState<Change>();
   const [creating, setCreating] = useState(false);
   const [problem, setProblem] = useState("");
@@ -98,7 +105,13 @@ export function Library({
   const folderKey = store.projectStorageKey + ".library-folders";
   const library = isLibraryShelf(shelf);
   const folders = [...new Set([...listing.folders, ...extraFolders, active].filter(Boolean))].sort();
-  useLayoutEffect(() => note(""), [query, shelf, active, !!recent]);
+  useLayoutEffect(() => note(""), [query, shelf, active, state, !!recent]);
+  useLayoutEffect(() => { setMoved(undefined); }, [shelf, !!recent]);
+  useEffect(() => {
+    if (!moved || paused || undoFailed) return;
+    const timer = window.setTimeout(() => setMoved(undefined), 10000);
+    return () => window.clearTimeout(timer);
+  }, [moved, paused, undoFailed]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
@@ -130,10 +143,28 @@ export function Library({
   function change(p: Project, patch: Patch) {
     try {
       update(store.organize(p.id, patch));
-      note(patch.trashed ? "Moved to Trash. You can restore this project." : patch.trashed === false ? "Project restored." : "");
+      if (patch.trashed) {
+        setMoved({ id: p.id, name: p.name });
+        setUndoFailed(false);
+        setPaused(false);
+      }
+      note(patch.trashed === false ? "Project restored." : "");
       returnFocus();
     } catch {
       note("Could not save. Check available browser storage and try again.");
+    }
+  }
+
+  function undo() {
+    if (!moved) return;
+    try {
+      // Patch only the trash flag on the latest stored copy, preserving any other edits.
+      update(store.organize(moved.id, { trashed: false }));
+      setMoved(undefined);
+      note("Project restored.");
+      returnFocus();
+    } catch {
+      setUndoFailed(true);
     }
   }
 
@@ -179,7 +210,7 @@ export function Library({
 
   const newFolder = () => setCreating(true);
   const message = !shown.length
-    ? query.trim() ? "No matching projects." : active ? "No projects in this folder." : empty[shelf]
+    ? query.trim() || state ? "No matching projects." : active ? "No projects in this folder." : empty[shelf]
     : query.trim() ? shown.length + (shown.length === 1 ? " result" : " results") : "";
   const hasCards = !recent || recent.length > 0;
   const folderName = creating || edit?.action === "folder";
@@ -205,21 +236,15 @@ export function Library({
           </button>)}
         </div>}
         <div className="ub-filters">
-          <AppSelect label="Project folder" value={active ? "folder:" + active : ""} withinWorkspace
-            options={[
-              { value: "", label: "All folders", prefix: <Folder size={15} /> },
-              ...folders.map(name => ({ value: "folder:" + name, label: name })),
-              ...(library ? [{ value: "create", label: "New folder", prefix: <FolderPlus size={15} /> }] : []),
-            ]}
-            onChange={value => value === "create" ? newFolder() : changeListing({ folder: value.slice(7), sort })}
-          />
+          <ProjectFilters options={options} change={changeListing} folders={folders}
+            candidates={listing.candidates} mobile={mobile} library={library} newFolder={newFolder} />
           <AppSelect label="Sort projects" value={sort} withinWorkspace
             options={[
               { value: "edited", label: "Last edited", prefix: <ArrowDownWideNarrow size={15} /> },
               { value: "oldest", label: "Oldest first" },
               { value: "name", label: "Name A–Z" },
             ]}
-            onChange={value => changeListing({ folder: active, sort: value })}
+            onChange={value => changeListing({ ...options, sort: value })}
           />
         </div>
         <div className="ub-views" role="group" aria-label="Project layout">
@@ -236,6 +261,18 @@ export function Library({
       </div>
     </>}
     <div role="status" className="ub-library-note">{feedback || (!recent && message)}</div>
+    {moved && <div role="group" aria-label="Undo move to Trash" className="project-undo"
+      onFocus={() => setPaused(true)}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); }}
+      onKeyDown={event => {
+        if (event.key === "Escape") { event.preventDefault(); setMoved(undefined); returnFocus(); }
+      }}>
+      <Trash2 size={17} aria-hidden />
+      <span role="status">{undoFailed ? "Could not restore. Check browser storage or open Trash." :
+        <><strong title={moved.name}>{moved.name}</strong> moved to Trash</>}</span>
+      <button type="button" onClick={undo}><Undo2 size={15} />{undoFailed ? "Retry" : "Undo"}</button>
+      <button type="button" aria-label="Dismiss" onClick={() => { setMoved(undefined); returnFocus(); }}><X size={16} /></button>
+    </div>}
     {hasCards && <div className="project-grid ub-library" data-list={(!recent && compact) || undefined}>
       {(recent ?? shown).map(project => <ProjectCard key={project.id} project={project}
         edit={setEdit} change={change} now={now} published={shelf === "Published websites"} />)}

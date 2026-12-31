@@ -68,7 +68,7 @@
  .intent-bar .build-balance[data-low=true] { color: #e9a74c; text-decoration: underline; text-underline-offset: 3px; }
  @media (prefers-color-scheme: light) { .intent-bar .build-balance[data-low=true] { color: #995511; } }
 
-/* The home composer keeps one slot for feedback and the action to close a draft. */
+/* Keep space for feedback without moving the controls below the prompt. */
 .build-composer .brief-feedback {
   display:flex;
   align-items:center;

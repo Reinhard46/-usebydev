@@ -141,7 +141,35 @@ try {
     await visit("New project");
     await press("Start from scratch");
     await page.waitForFunction(() => document.querySelector("#brief")?.value === "");
+    await brief.fill("Create a photography portfolio for Luma Studio. Add a gallery.");
+    const title = page.locator(".draft-title button");
+    assert.equal(await title.innerText(), "Luma Studio");
+    await title.click();
+    const nameInput = page.locator(".draft-title input");
+    await nameInput.fill("Ignored change");
+    await nameInput.press("Escape");
+    assert.equal(await title.innerText(), "Luma Studio");
+    await title.click();
+    await nameInput.fill("Client site");
+    await nameInput.press("Enter");
+    const before = (await brief.boundingBox()).y;
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith("usebydev.unsaved-brief.v2.")) {
+          Storage.prototype.setItem = original;
+          throw new DOMException("Simulated full storage", "QuotaExceededError");
+        }
+        return original.call(this, key, value);
+      };
+    });
     await brief.fill("A different draft");
+    await button(page, "Retry").waitFor();
+    assert(await brief.evaluate(el => el === document.activeElement));
+    assert.equal((await brief.boundingBox()).y, before);
+    await button(page, "Retry").click();
+    await page.getByText("Saved on this device", {exact: true}).waitFor();
+    assert.equal(await brief.inputValue(), "A different draft");
     await page.waitForFunction(() =>
       Object.keys(localStorage).some((k) => k.startsWith("usebydev.unsaved-brief.v2.")),
     );
@@ -172,6 +200,7 @@ try {
     await page.reload();
     await brief.waitFor();
     assert.equal(await brief.inputValue(), "A different draft");
+    assert.equal(await title.innerText(), "Client site");
     stage = 7;
     await open();
     const search = rail.getByRole("searchbox", { name: "Search projects" });
@@ -216,10 +245,40 @@ try {
     await oneRing(search);
     // Filtering the library also scopes the sidebar preview, even behind a mobile drawer.
     await visit("My projects");
-    const folder = page.locator(".ub-library-filter .app-select").first();
-    await tap(folder);
-    await tap(page.getByRole("option", { name: "Mobile", exact: true }));
-    assert.equal(await folder.innerText(), "Mobile");
+    const folder = page.getByRole("combobox", { name: "Project folder" });
+    const filters = page.locator(".filter-toggle");
+    const selectFolder = async name => {
+      if (mobile) await tap(filters);
+      await tap(folder);
+      await tap(page.getByRole("option", { name, exact: true }));
+      if (name === "New folder") return;
+      assert.equal(await folder.innerText(), name);
+      if (mobile) await tap(button(dialog, "Show 1 project"));
+    };
+    if (mobile) {
+      await tap(filters);
+      await tap(dialog.getByRole("button", {name: /^Draft/}));
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({state:"hidden"});
+      assert.equal(await page.locator(".project-count").innerText(), "2");
+      await tap(filters);
+      await tap(dialog.getByRole("button", {name: /^Published/}));
+      await tap(button(dialog, "Show 1 project"));
+    } else {
+      await tap(page.getByRole("combobox", {name:"Project status"}));
+      await tap(page.getByRole("option", {name:"Published",exact:true}));
+    }
+    await page.locator(".project-count").filter({hasText:"1"}).waitFor();
+    assert.equal(await page.locator(".project-status").innerText(),"Published");
+    if (mobile) {
+      await tap(filters);
+      await tap(button(dialog, "Reset"));
+      await tap(button(dialog, "Show 2 projects"));
+    } else {
+      await tap(page.getByRole("combobox", {name:"Project status"}));
+      await tap(page.getByRole("option", {name:"All statuses",exact:true}));
+    }
+    await selectFolder("Mobile");
     const sort = page.getByRole("combobox", { name: "Sort projects" });
     await tap(sort);
     await tap(page.getByRole("option", { name: "Name A–Z", exact: true }));
@@ -267,8 +326,7 @@ try {
     await dialog.getByLabel("Project name").fill("Studio");
     await press("Save");
     if (mobile) {
-      await tap(folder);
-      await tap(page.getByRole("option", { name: "New folder", exact: true }));
+      await selectFolder("New folder");
     } else await button(main, "New folder").click();
     const folderName = dialog.getByLabel("Folder name");
     await folderName.fill("mobile");
@@ -310,6 +368,9 @@ try {
     stage = 8;
     await visit("My projects");
     await action("Studio (copy)", "Move to Trash");
+    await tap(button(page.locator(".project-undo"), "Undo"));
+    await button(cards, "Actions for Studio (copy)").waitFor();
+    await action("Studio (copy)", "Move to Trash");
     await visit("Trash");
     await button(cards, "Restore").click();
     await visit("My projects");
@@ -329,8 +390,7 @@ try {
     assert.equal(await cards.locator("article").count(), 2);
     await tap(button(main, "View all"));
     assert.equal(await cards.getAttribute("data-list"), "true");
-    await tap(folder);
-    await tap(page.getByRole("option", { name: "Client", exact: true }));
+    await selectFolder("Client");
     assert.equal(await cards.locator("article").count(), 1);
     await visit("Build");
     assert.equal(await brief.inputValue(), "A different draft");

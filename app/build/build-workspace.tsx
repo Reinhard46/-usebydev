@@ -35,6 +35,8 @@ import { briefLimit, joinBrief, joinDictation, readBriefText } from "./brief-tex
 import SmartReview, { SmartHint, useSmartReview } from "./smart-review";
 import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "./demo-chat";
 import DraftHistory from "./draft-history";
+import { DraftHeader } from "./draft-header";
+import { decodeDraft, encodeDraft, suggestProjectName } from "./draft-title";
 import type { DraftFeedback, ReplyStage } from "./draft-message";
 import type { ChatTurn, DemoTurn } from "./demo-chat";
 import { conversationReply } from "./project-smart-assistant";
@@ -89,6 +91,7 @@ const settingsIcons = {
 const settingsPages = (Object.keys(settingsPageLabels) as SettingsPage[]).map((id) => ({ id, label: settingsPageLabels[id], icon: settingsIcons[id] }));
 type DraftContext = { index: number; kind: "follow" } | { index: number; kind: "restore"; previous: string };
 type SavedDraft = {
+  name?: string;
   intent?: Intent;
   turns: ChatTurn[];
   prompt?: string;
@@ -148,6 +151,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const [selectedTargets, setSelectedTargets] = useState<Target[]>([]);
   const [briefRestored, setBriefRestored] = useState(false);
   const restoredDraft = useRef(false);
+  const [draftName, setDraftName] = useState("");
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [chatSaveFailed, setChatSaveFailed] = useState(false);
+  const [saveAttempt, retrySave] = useState(0);
   const [planMode, setPlanMode] = useState<PlanMode | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
@@ -207,7 +214,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const { prompt, setPrompt, composer } = smart;
   const visibleBrief = joinDictation(prompt, spokenPreview);
   const overLimit = visibleBrief.length > briefLimit;
-  const hasInput = Boolean(prompt.trim()) || briefImages.length > 0 || missingPhotos > 0;
+  const hasInput = Boolean(draftName.trim() || prompt.trim()) || briefImages.length > 0 || missingPhotos > 0;
   const sidebarOpen = mobileLayout ? mobileSidebar : !sidebarHidden;
   // Direct links from Help and Settings should open the full library, including recovery tools.
   useLayoutEffect(() => {
@@ -273,7 +280,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     restoredDraft.current = true;
     try {
       const saved = unsavedBriefKey && localStorage.getItem(unsavedBriefKey);
-      if (saved) setPrompt((current) => current || saved);
+      if (saved) {
+        const draft = decodeDraft(saved);
+        setPrompt(current => current || draft.prompt);
+        setDraftName(draft.name);
+      }
     } catch {
       // The composer remains editable when browser storage is unavailable.
     }
@@ -282,11 +293,14 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       if (saved) {
         const chat: BuildChat = JSON.parse(saved);
         chooseMode(readMode(chat.intent));
-        if (typeof chat.prompt === "string") setPrompt(chat.prompt);
+        if (typeof chat.prompt === "string") {
+          setPrompt(chat.prompt);
+          setDraftName(typeof chat.name === "string" ? chat.name.slice(0, 120) : "");
+        }
         if (Number.isInteger(chat.missingPhotos)) setMissingPhotos(chat.missingPhotos ?? 0);
         if (Array.isArray(chat.closedDrafts)) {
           setClosedDrafts(chat.closedDrafts.filter((item) => Array.isArray(item?.turns) &&
-            (item.turns.length || item.missingPhotos || (typeof item.prompt === "string" && item.prompt.trim()))));
+            (item.turns.length || item.missingPhotos || (typeof item.name === "string" && item.name.trim()) || (typeof item.prompt === "string" && item.prompt.trim()))));
         }
         if (Array.isArray(chat.turns) && chat.turns.length && !chat.open) {
           // Older versions hid a closed conversation but left its turns active.
@@ -311,19 +325,20 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   useLayoutEffect(() => {
     if (!briefRestored || !unsavedBriefKey) return;
     try {
-      if (prompt) localStorage.setItem(unsavedBriefKey, prompt);
+      if (prompt || draftName) localStorage.setItem(unsavedBriefKey, encodeDraft(prompt, draftName));
       else localStorage.removeItem(unsavedBriefKey);
+      setSaveFailed(false);
     } catch {
-      // Keep the current text in the composer even if saving fails.
+      setSaveFailed(true);
     }
-  }, [briefRestored, prompt, unsavedBriefKey]);
+  }, [briefRestored, prompt, draftName, unsavedBriefKey, saveAttempt]);
 
   useLayoutEffect(() => {
     if (!briefRestored || !demoChatKey) return;
     try {
       // Keep reference photos in memory, out of the tab's limited text storage.
       const chat: BuildChat = {
-        turns: chatTurns, open: chatOpen, intent: chosenMode, prompt,
+        turns: chatTurns, open: chatOpen, intent: chosenMode, prompt, name: draftName,
         missingPhotos: missingPhotos + briefImages.length,
         closedDrafts: closedDrafts.map(({ images, ...draft }) => ({
           ...draft, missingPhotos: (draft.missingPhotos ?? 0) + (images?.length ?? 0),
@@ -336,10 +351,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
         chat.context = draftContext;
       }
       sessionStorage.setItem(demoChatKey, JSON.stringify(chat));
+      setChatSaveFailed(false);
     } catch {
-      // Keep the conversation available for the current page.
+      setChatSaveFailed(true);
     }
-  }, [briefRestored, prompt, briefImages.length, missingPhotos, chatTurns, closedDrafts, chatOpen, hasInput, selectedTargets, planMode, feedback, draftContext, chosenMode]);
+  }, [briefRestored, demoChatKey, prompt, draftName, saveAttempt, briefImages.length, missingPhotos, chatTurns, closedDrafts, chatOpen, hasInput, selectedTargets, planMode, feedback, draftContext, chosenMode]);
 
   // Restore account state first so an incoming idea can preserve the current draft in Messages.
   useLayoutEffect(() => {
@@ -657,10 +673,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     opening.current = true;
     setNavigating(true);
     const platforms: Target[] = selectedTargets.length ? selectedTargets : ["web"];
-    const words = (plan?.brief ?? brief).split(/\s+/).slice(0, 7).join(" ");
     const project: Project = {
       id: crypto.randomUUID(),
-      name: (words.length > 54 ? words.slice(0, 51) + "…" : words),
+      name: draftName.trim() || suggestProjectName(plan?.brief ?? brief),
       prompt: brief,
       target: platforms[0],
       targets: platforms,
@@ -681,12 +696,16 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       ? (plan && !followUp ? chatTurns : [...chatTurns, initialPlan])
       : plan ? chatTurns : undefined;
     const prepared = ensureProjectWorkspace(project, initialPlan, turns, projectStorageKey);
-    if (userId) prepared.awaitingBuild = true;
+    if (userId) {
+      prepared.awaitingBuild = true;
+      if (draftName.trim()) prepared.keepBuildName = true;
+    }
     const saved = saveProject(prepared, { create: true });
     if (userId) startInitialBuild(store, prepared, selectedPhoto?.src);
     setError(saved.persisted ? "" : "Browser storage is unavailable. This project will last until you reload.");
     if (saved.persisted) {
       setPrompt("");
+      setDraftName("");
       setDraftContext(undefined);
       setChatTurns([]);
       setFeedback({});
@@ -810,6 +829,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const effectiveIntent = chosenMode ?? (inConversation ? "plan" : "build");
   const sendToChat = userId ? effectiveIntent !== "build" : inConversation || selectedTargets.length === 0;
   const activeDraft = chatOpen || hasInput;
+  const savedText = Boolean(briefRestored && unsavedBriefKey && (prompt || draftName));
   const submitLabel = userId
     ? { ask: "Ask a question", plan: "Create a plan", build: "Build project" }[effectiveIntent]
     : sendToChat ? "Send message" : "Create draft";
@@ -866,7 +886,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     chooseMode(readMode(next?.intent));
     const current: SavedDraft | undefined = chatTurns.length || hasInput ? {
       turns: chatTurns, feedback, platforms: selectedTargets, mode: planMode, intent: effectiveIntent,
-      context: draftContext, prompt, images: briefImages, missingPhotos, chatOpen,
+      context: draftContext, prompt, name: draftName.trim(), images: briefImages, missingPhotos, chatOpen,
     } : undefined;
     setClosedDrafts((drafts) => {
       const remaining = index === undefined ? drafts : drafts.filter((_, i) => i !== index);
@@ -882,6 +902,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     setChatTurns(next?.turns ?? []);
     setFeedback(next?.feedback ?? {});
     setPrompt(next?.prompt ?? next?.contextPrompt ?? "");
+    setDraftName(typeof next?.name === "string" ? next.name.slice(0, 120) : "");
     setReference(undefined);
     setBriefImages(next?.images ?? []);
     setAttachmentError("");
@@ -937,7 +958,9 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       setChatOpen(true);
       setDraftContext(undefined);
       setPrompt(value=>value!==prompt ? value : draftContext?.kind === "restore" ? draftContext.previous : "");
-      if (composer.current?.form?.contains(document.activeElement)) composer.current.focus({ preventScroll: true });
+      if (composer.current?.form?.contains(document.activeElement) && !document.activeElement?.closest(".draft-header")) {
+        composer.current.focus({ preventScroll: true });
+      }
     });
     // A reference stays selected for this draft until removed or the draft is closed.
   }
@@ -1019,7 +1042,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             placeholder={shelf === "My projects" ? "Search projects" : shelf === "Published websites" ? "Search published" : "Search " + shelf.toLowerCase()}
             matches={view === "Build" || mobileLayout || (listing.active && !listing.shown.length) ? listing.shown : undefined}
             folder={listing.active}
-            clearFolder={() => changeListing({ folder: "", sort: listing.sort })}
+            clearFolder={() => changeListing({ ...listingOptions, folder: "" })}
             showResults={() => visit(shelf, true)} />}
           ready={!!loadedProjects && !!userId} busy={composerBusy} usage={usage} failed={usageStatus==="failed"}
           toggle={() => {
@@ -1170,6 +1193,12 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 sendBrief();
               }}>
               {smart.panel && <div className="smart-edge" aria-hidden="true" />}
+              {userId && <DraftHeader name={draftName} change={setDraftName}
+                suggestion={suggestProjectName(currentPlan?.brief ?? prompt)}
+                saved={savedText ? "Saved on this device" : chatTurns.length ? "Saved in this tab" : ""}
+                photos={Boolean(briefImages.length || missingPhotos)}
+                failed={saveFailed || chatSaveFailed} retry={() => retrySave(n => n + 1)}
+                active={activeDraft} busy={composerBusy} close={toggleDraft} />}
               {(chatOpen || reviewing) && <div className="smart-space">
                 {chatOpen && <DemoChat activity={builder.pending ? builder.activity : undefined}
                   turns={chatTurns}
@@ -1270,9 +1299,6 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                       : null)}
                 </div>
                 {visibleBrief.length >= 3500 && <span className="brief-count" data-over={overLimit}>{visibleBrief.length} / {briefLimit}</span>}
-                {userId && activeDraft &&
-                  <button type="button" className="brief-close" disabled={composerBusy}
-                    onClick={toggleDraft}><X size={14} aria-hidden="true" />Close draft</button>}
               </div>
               <div ref={composerFooter} className="composer-footer" role="group" aria-label="Builder tools" onKeyDown={(event) => {
                 if (event.key !== "Escape" || !(event.target instanceof Element)) return;
@@ -1428,7 +1454,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           {error && <p className="error" role="status">{error}</p>}
           <section className="projects" id="build-projects" aria-label="Project library" tabIndex={-1} aria-busy={!loadedProjects}>
             {userId && <SharedProjects trigger={sharedButton} key={userId} store={store} update={setProjects} disabled={composerBusy || !loadedProjects} />}
-            {loadedProjects && <Library shelf={shelf} update={setProjects} listing={listing}
+            {loadedProjects && <Library mobile={mobileLayout} shelf={shelf} update={setProjects} listing={listing}
               recent={view === "Build" ? recent : undefined} selectTab={selectTab} viewAll={() => visit("My projects")}
               create={() => openPicker("New project")} busy={composerBusy}
               changeListing={changeListing} filterBy={projectFilter} />}

@@ -1,0 +1,51 @@
+.draft-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 0 10px 5px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.draft-title, .draft-title button, .draft-save, .draft-save span {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
+  align-items: center;
+}
+.draft-title { flex: 1; font-size: 1rem; font-weight: 640; min-height: 32px }
+.draft-title svg, .draft-save svg { flex: none; color: var(--muted) }
+.draft-title > svg { color: var(--project-blue) }
+.draft-title button, .draft-title input {
+  font: inherit;
+  letter-spacing: -.02em;
+  min-height: 32px;
+  border-radius: 6px;
+  padding-inline: 3px;
+  color: var(--text);
+}
+.draft-title button:hover svg { color: var(--project-blue) }
+.draft-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.draft-title input { min-width: 0; width: 100%; background: var(--inset); border: 0 }
+.draft-header :is(button,input):focus-visible { outline: 2px solid var(--project-blue); outline-offset: 1px }
+.draft-save { color: var(--muted); font-size: .81rem; min-height: 26px; line-height: 1.3 }
+.draft-save svg { color: color-mix(in srgb, #16bd89 78%, var(--text)) }
+.draft-save[data-failed], .draft-save[data-failed] svg { color: var(--error) }
+.draft-save button { color: var(--project-blue); font-weight: 600; min-height: 26px; padding: 0 4px }
+.draft-header button.brief-close { width: 32px; height: 32px; justify-content: center; color: var(--muted) }
+@container (max-width: 680px) {
+  .draft-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; padding: 0 3px 7px }
+  .draft-header .brief-close { grid-column: 2; grid-row: 1 / 3; min-width: 40px; min-height: 40px }
+  .draft-title { font-size: .94rem }
+  .draft-title input { font-size: 16px }
+  .draft-save { grid-column: 1; font-size: .76rem }
+}
+
+@media (min-width: 1000px) {
+  .shell[data-build] .build:not([data-library]):has(.draft-header):not(:has(.demo-chat)) {
+    --build-top-space: clamp(24px, 4dvh, 36px);
+  }
+  .build-entry:has(.draft-header) .intro p { margin: 14px 0 21px }
+  .build-entry .build-composer[data-ai]:has(.draft-header):not(:has(.demo-chat, .smart-review)) #brief { min-height: 88px }
+  .build:not([data-library]):has(.draft-header) .projects { margin-top: 23px }
+}

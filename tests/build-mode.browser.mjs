@@ -288,6 +288,10 @@ try {
   assert.deepEqual(payloads.at(-1).history, []);
 
   step = "resume an unfinished plan";
+  await composer.locator(".draft-title button").click();
+  const projectName = composer.getByRole("textbox", { name: "Project name", exact: true });
+  await projectName.fill("Local arts studio");
+  await projectName.press("Enter");
   const change = "Add a gallery of glazed cups.";
   await field.fill(change);
   const sidebar = page.locator("#workspace-sidebar");
@@ -298,9 +302,10 @@ try {
   assert.equal(await composer.locator(".brief-plan").count(), 0);
   await page.getByRole("button", {name:"Messages", exact:true}).click();
   await page.getByRole("button", {name:"Draft history"}).click();
-  await page.getByRole("dialog").getByRole("button", {name: /local artists/}).first().click();
+  await page.getByRole("dialog").getByRole("button", {name: /Local arts studio/}).first().click();
   await buildPlan.waitFor();
   assert.equal(await field.inputValue(), change);
+  assert.equal(await composer.locator(".draft-title button").innerText(), "Local arts studio");
   assert.equal(await composer.getByText("Continue without").count(), 0);
   assert(await buildPlan.isEnabled());
   assert.equal(await composer.locator(".ub-ref-options [aria-pressed=true]").count(), 0);
@@ -312,6 +317,13 @@ try {
   await page.waitForURL(/\/projects\//);
   await page.frameLocator('iframe[title="Website preview"][data-inactive="false"]').getByText("Test shop").waitFor();
   assert.equal(requests.length, 7);
+  await page.waitForFunction(() => {
+    const id = location.pathname.split("/").at(-1);
+    const prefix = "usebydev.demo-chat.v2.";
+    const key = Object.keys(sessionStorage).find(key => key.startsWith(prefix))?.slice(prefix.length);
+    return key && JSON.parse(localStorage.getItem(key) ?? "[]").some(p =>
+      p.id === id && !p.awaitingBuild && p.name === "Local arts studio");
+  });
   const built = payloads.at(-1);
   assert.equal(built.mode, "build");
   assert.equal(built.brief, "A simple store");

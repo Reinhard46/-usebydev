@@ -111,7 +111,8 @@ export function startInitialBuild(store: ProjectStore, project: WorkspaceProject
     const workspace = { ...latest.workspace, plan: built, generatedVersion,
       turns: index < 0 ? [...messages, built] : messages.map((turn, i) => i === index ? built : turn) };
     store.saveProject({ ...latest, awaitingBuild: undefined, workspace,
-      name: latest.name === project.name ? result.title.slice(0, 54) : latest.name,
+      keepBuildName: undefined,
+      name: latest.keepBuildName || latest.name !== project.name ? latest.name : result.title.slice(0, 54),
       prompt: result.brief, websiteCode: result.files,
       checkpoints: latest.checkpoints?.map(point => point.kind === "initial"
         ? { ...point, workspace, prompt: result.brief, websiteCode: result.files } : point),

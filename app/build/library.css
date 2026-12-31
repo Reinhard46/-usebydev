@@ -199,3 +199,98 @@ html[data-theme="light"] .project-status[data-status="Unpublished edits"] { colo
   .ub-views button { width: 27px }
   .ub-library[data-list] .project-card > .card-content { grid-template-columns: 44px minmax(0, 1fr) }
 }
+
+/* Status counts reflect the selected folder and search, before filtering by status. */
+.status-choices { min-width: 0; width: 185px }
+@container (min-width: 731px) {
+  .ub-filters > .app-select-field { width: 140px }
+}
+@container (max-width: 915px) {
+  .status-choices { width: 149px }
+  .ub-filters > .app-select-field { width: 112px }
+}
+.status-choices .app-select-value .app-select-prefix :is(i,span) { display: none }
+.status-choices .app-select-menu { min-width: 224px; inset-inline: auto 0 }
+.status-choices .app-select-menu [role=option] { min-height: 40px; padding-inline: 12px; position: relative }
+.status-choices .app-select-menu [role=option] > span { padding-right: 8px }
+.status-choices .app-select-menu .app-select-prefix { display: inline-flex; align-items: center; margin-right: 10px }
+.status-choices .app-select-menu .app-select-prefix svg { display: none }
+.status-choices .app-select-prefix span { position: absolute; right: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
+.status-choices [role=option] > svg { margin-right: 30px }
+.status-choices .app-select[aria-expanded=true], .filter-toggle:has(span),
+.status-choices [role=option][aria-selected=true] {
+  background: color-mix(in srgb, #609eff 20%, var(--bg));
+  color: var(--project-blue);
+}
+i[data-status] { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--muted) }
+i[data-status=""] { background: transparent; border: 1px solid }
+i[data-status="Published"] { background: #51c89f }
+i[data-status="Unpublished edits"] { background: #efa745 }
+i[data-status="Build pending"] { background: var(--project-blue) }
+.filter-toggle {
+  min-width: 97px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px;
+  background: var(--project-card); border: 1px solid var(--line); border-radius: 9px;
+  font-weight: 540; font-size: .875rem; padding: 7px 12px;
+}
+.bench:has(.filter-sheet) {
+  width: min(100%, 480px); max-width: 100%; margin: auto auto 0;
+  border-radius: 22px 22px 0 0; max-height: 96dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.bench:has(.filter-sheet)::before {
+  content: ""; width: 38px; height: 4px; flex: none; border-radius: 4px; background: var(--line); margin: 10px auto 0;
+}
+.bench:has(.filter-sheet)::backdrop { backdrop-filter: none }
+.bench:has(.filter-sheet) > header { padding-block: 8px; border: 0 }
+.bench:has(.filter-sheet) > header button { background: var(--selected); border-radius: 50% }
+.bench:has(.filter-sheet) .bench-body { padding: 8px 20px 20px; scrollbar-gutter: auto }
+.filter-heading { font-size: .82rem; color: var(--muted); font-weight: 550; margin-bottom: 7px }
+.filter-sheet .app-select-field { margin-bottom: 18px }
+.ub-filters .filter-sheet .app-select { min-height: 44px; padding-inline: 13px; font-size: .93rem }
+.ub-filters .filter-sheet .app-select-prefix { display: none }
+.filter-sheet [role=group] button[aria-pressed] {
+  width: 100%; min-height: 45px; border: 0; justify-content: start; gap: 12px; margin: 2px 0;
+  font-size: .93rem; font-weight: 470;
+}
+.filter-sheet [role=group] button[aria-pressed=false] { background: transparent }
+.bench .filter-sheet [role=group] button[aria-pressed=true] { background: color-mix(in srgb, #609eff 22%, var(--bg)); color: var(--project-blue) }
+.filter-sheet [role=group] button span { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted) }
+.filter-apply { padding-top: 16px; margin-top: 14px; display: flex; gap: 16px; border-top: 1px solid var(--line) }
+.filter-apply button[type=button] { min-height: 46px; font-size: .92rem }
+.filter-apply button:first-child { background: transparent; border: 0 }
+.filter-apply button.primary-tool { flex: 1; background: #275de1; color: white }
+.project-undo {
+  position: fixed; z-index: 4; bottom: max(18px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  max-width: calc(100vw - 26px); width: max-content; padding: 7px 10px 7px 16px;
+  border: 1px solid color-mix(in srgb,var(--line) 80%,var(--muted));
+  background: var(--selected); border-radius: 13px; box-shadow: 0 8px 28px #0005; font-size: .875rem; color: var(--text);
+}
+.project-undo > svg { flex: none; color: var(--muted) }
+.project-undo > span { flex: 1; min-width: 0 }
+.project-undo strong { display: inline-block; vertical-align: bottom; max-width: min(30vw,300px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.project-undo button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; color: var(--project-blue); font-weight: 620; padding: 0 6px; min-height: 40px }
+.project-undo button:last-child { color: var(--muted) }
+@media (min-width:761px) {
+  .shell:not(.sidebar-hidden) .project-undo { left: calc(50% + var(--sidebar-width) / 2); max-width: calc(100vw - var(--sidebar-width) - 26px) }
+}
+@container (max-width: 915px) {
+  .status-choices .app-select-menu { inset-inline: 0 auto }
+}
+@media (max-width:760px) {
+  .ub-filters:has(.filter-toggle) { gap: 9px }
+  .ub-filters:has(.filter-toggle) > .app-select-field { max-width: 149px }
+  .ub-filters:has(.filter-toggle) > .app-select-field .app-select { min-height: 42px; font-size: .815rem }
+  .project-undo { width: calc(100vw - 26px); gap: 7px; font-size: .82rem; padding: 6px 9px }
+  .project-undo strong { max-width: 27vw }
+  .project-undo button:last-child { display: none }
+}
+@container (max-width: 350px) {
+  .filter-toggle { min-width: 85px; padding-inline: 8px; gap: 5px; font-size: .8rem }
+  .filter-toggle:has(span) svg { display: none }
+}
+@container (max-width: 305px) {
+  .filter-toggle { min-width: 67px; padding-inline: 6px }
+  .filter-toggle svg { display: none }
+}
