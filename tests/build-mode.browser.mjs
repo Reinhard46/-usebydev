@@ -290,7 +290,9 @@ try {
   step = "resume an unfinished plan";
   const change = "Add a gallery of glazed cups.";
   await field.fill(change);
-  await page.locator(".projects-heading").getByRole("button", {name:"New project"}).click();
+  const sidebar = page.locator("#workspace-sidebar");
+  if (await sidebar.evaluate(el => el.inert)) await page.getByRole("button", {name:"Open sidebar"}).click();
+  await sidebar.getByRole("button", {name:"New project"}).click();
   await page.getByRole("dialog", {name:"New project"}).getByRole("button", {name:"Start from scratch"}).click();
   assert.equal(await field.inputValue(), "");
   assert.equal(await composer.locator(".brief-plan").count(), 0);

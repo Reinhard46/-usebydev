@@ -1,8 +1,8 @@
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import Link from "next/link";
-import { Copy, Folder, Globe, LayoutGrid, List, Pencil, RotateCcw, Star, Trash2 } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowRight, Folder, FolderPlus, LayoutGrid, List, Plus } from "lucide-react";
 import type { Project } from "./project-data";
-import { projectPlatforms } from "./project-data";
+import ProjectCard, { labels, PublishedLink, publishedPath, status, types, type Change, type Patch } from "./project-card";
 import { ProjectSearch, focusProjectSearch, type ProjectFilter } from "./project-search";
 import ProjectThumbnail from "./project-thumbnail";
 import { useProjectStorage } from "./project-scope";
@@ -11,28 +11,18 @@ import { BenchDialog } from "./bench-dialog";
 import AppSelect from "../ui/app-select";
 import "./library.css";
 
-export type Shelf = "My projects" | "Favorites" | "Published websites" | "Trash";
-export function publishedPath(project: Project) {
-  return project.publishedSite && /^[a-f0-9]{32}$/.test(project.publishedSite)
-    ? "/published/" + project.publishedSite
-    : "";
+const tabs = ["My projects", "Recent", "Favorites"] as const;
+export type Shelf = (typeof tabs)[number] | "Published websites" | "Trash";
+export function isLibraryShelf(shelf: Shelf) {
+  return shelf !== "Published websites" && shelf !== "Trash";
 }
-export function inShelf(project: Project, shelf: Shelf) {
-  return shelf === "Trash"
-    ? !!project.trashed
-    : !project.trashed &&
-        (shelf === "Favorites"
-          ? !!project.favorite
-          : shelf === "Published websites"
-            ? !!publishedPath(project)
-            : true);
-}
+
 export function Starters({ pick, busy }: { pick: (brief: string) => void; busy: boolean }) {
   return (
     <div className="ub-starters" id="ub-templates" aria-label="Starter prompts">
       {starters.map(([name, Icon, brief]) => (
         <button key={name} className="secondary" type="button" disabled={busy} onClick={() => pick(brief)}>
-          <Icon size={16} />
+          <Icon size={15} />
           {name}
         </button>
       ))}
@@ -40,33 +30,28 @@ export function Starters({ pick, busy }: { pick: (brief: string) => void; busy: 
   );
 }
 
-type Change = { project: Project; action: "rename" | "copy" | "delete" | "folder" };
-const labels = {
-  rename: "Rename project",
-  copy: "Duplicate project",
-  delete: "Delete permanently",
-  folder: "Move to folder",
-};
 const empty = {
   "My projects": "Choose New project to create your first project.",
+  Recent: "Your three most recently edited projects will appear here.",
   Favorites: "Star a project to keep it here.",
   Trash: "Trash is empty.",
   "Published websites": "When you publish a website from this browser, its link will appear here.",
 };
 
-const status = (p: Project) =>
-  p.trashed ? "In Trash" : publishedPath(p) ? "Published version" : p.awaitingBuild ? "Build pending" : "Draft";
-const types = (p: Project) => projectPlatforms(p).map(t => t.name).join(", ");
-
 export const defaultListing = { folder: "", sort: "edited" };
 
-// The sidebar preview, result count and full library must describe the same projects.
 export function projectListing(projects: Project[], shelf: Shelf, query: string, options: typeof defaultListing) {
-  const list = projects.filter(p => inShelf(p, shelf));
-  const folders = [
-    ...new Set(list.map(p => p.folder).filter((f): f is string => typeof f === "string" && !!f)),
-  ].sort();
-  const active = folders.includes(options.folder) ? options.folder : "";
+  let list = projects.filter(p => {
+    if (shelf === "Trash") return !!p.trashed;
+    if (p.trashed) return false;
+    if (shelf === "Favorites") return !!p.favorite;
+    if (shelf === "Published websites") return !!publishedPath(p);
+    return true;
+  });
+  const newest = (a: Project, b: Project) => (b.editedAt ?? 0) - (a.editedAt ?? 0);
+  if (shelf === "Recent") list = list.sort(newest).slice(0, 3);
+  const folders = [...new Set(projects.map(p => p.folder).filter((f): f is string => typeof f === "string" && !!f))];
+  const active = options.folder;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = list.filter(p => {
     if (active && p.folder !== active) return false;
@@ -74,300 +59,228 @@ export function projectListing(projects: Project[], shelf: Shelf, query: string,
     const haystack = [p.name, p.folder, p.prompt, status(p), types(p)].join(" ").toLowerCase();
     return words.every(word => haystack.includes(word));
   }).sort((a, b) =>
-    options.sort === "name"
-      ? a.name.localeCompare(b.name)
-      : ((b.editedAt ?? 0) - (a.editedAt ?? 0)) * (options.sort === "oldest" ? -1 : 1),
+    options.sort === "name" ? a.name.localeCompare(b.name) : newest(a, b) * (options.sort === "oldest" ? -1 : 1),
   );
   return { active, folders, shown, sort: options.sort };
 }
 
+function readFolders(key: string) {
+  const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+  if (!Array.isArray(saved)) throw Error();
+  return saved.filter((name): name is string => typeof name === "string" && !!name && name.length <= 60);
+}
+
 export function Library({
-  update,
-  shelf,
-  listing,
-  changeListing,
-  filterBy,
+  update, shelf, listing, changeListing, filterBy, selectTab, recent, viewAll, create, busy,
 }: {
   filterBy: ProjectFilter;
   listing: ReturnType<typeof projectListing>;
   changeListing: (next: typeof defaultListing) => void;
   update: (next: Project[]) => void;
   shelf: Shelf;
+  selectTab: (next: Shelf) => void;
+  recent?: Project[];
+  viewAll: () => void;
+  create: () => void;
+  busy: boolean;
 }) {
   const { query } = filterBy;
-  const { active, folders, shown, sort } = listing;
+  const { active, shown, sort } = listing;
   const [compact, layout] = useState(false);
   const [feedback, note] = useState("");
-  useLayoutEffect(() => note(""), [query]);
   const [edit, setEdit] = useState<Change>();
+  const [creating, setCreating] = useState(false);
   const [problem, setProblem] = useState("");
+  const [extraFolders, setExtraFolders] = useState<string[]>([]);
+  const [now, setNow] = useState(Date.now);
   const store = useProjectStorage();
   const layoutKey = store.projectStorageKey + ".library-list";
+  const folderKey = store.projectStorageKey + ".library-folders";
+  const library = isLibraryShelf(shelf);
+  const folders = [...new Set([...listing.folders, ...extraFolders, active].filter(Boolean))].sort();
+  useLayoutEffect(() => note(""), [query, shelf, active, !!recent]);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   useLayoutEffect(() => {
-    try {
-      layout(localStorage.getItem(layoutKey) === "list");
-    } catch {}
-  }, [layoutKey]);
+    function load() {
+      try {
+        layout(localStorage.getItem(layoutKey) === "list");
+        setExtraFolders(readFolders(folderKey));
+      } catch {}
+    }
+    load();
+    const sync = (event: StorageEvent) => {
+      if (event.key === folderKey || event.key === layoutKey || !event.key) load();
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [layoutKey, folderKey]);
 
-  function change(p: Project, patch: Pick<Project, "favorite" | "trashed" | "folder">) {
+  function returnFocus() {
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const destination = document.querySelector<HTMLElement>(".ub-tabs [aria-pressed=true], .projects-heading .view-all");
+      if (destination) destination.focus({ preventScroll: true });
+      else if (!focusProjectSearch()) document.querySelector<HTMLElement>("main.build")?.focus({ preventScroll: true });
+    });
+  }
+
+  function change(p: Project, patch: Patch) {
     try {
       update(store.organize(p.id, patch));
-      note(
-        patch.trashed
-          ? "Moved to Trash. You can restore this project."
-          : patch.trashed === false
-            ? "Project restored."
-            : "",
-      );
-      if ("trashed" in patch || shelf === "Favorites")
-        focusProjectSearch();
+      note(patch.trashed ? "Moved to Trash. You can restore this project." : patch.trashed === false ? "Project restored." : "");
+      returnFocus();
     } catch {
       note("Could not save. Check available browser storage and try again.");
     }
   }
-  function open(project: Project, action: Change["action"]) {
+
+  function close() {
     setProblem("");
-    setEdit({ project, action });
+    setCreating(false);
+    setEdit(undefined);
+    returnFocus();
   }
+
   function save(value: string) {
-    if (!edit) return;
-    const { project, action } = edit;
+    const name = value.trim();
     try {
-      const next =
-        action === "folder"
-          ? store.organize(project.id, { folder: value.trim() || undefined })
-          : store.manageProject(project, action, value);
+      if (creating) {
+        if (!name) return setProblem("Enter a folder name.");
+        const saved = readFolders(folderKey);
+        if ([...folders, ...saved].some(f => f.toLowerCase() === name.toLowerCase()))
+          return setProblem("This folder already exists.");
+        if (!store.projectStorageKey) throw Error();
+        const next = [...saved, name];
+        localStorage.setItem(folderKey, JSON.stringify(next));
+        setExtraFolders(next);
+        note("Folder created. Choose Move to folder from a project’s menu.");
+        close();
+        return;
+      }
+      if (!edit || edit.action === "preview") return;
+      const { project, action } = edit;
+      if (!name && (action === "rename" || action === "copy")) return setProblem("Enter a project name.");
+      const next = action === "folder"
+        ? store.organize(project.id, { folder: name || undefined })
+        : store.manageProject(project, action, name);
       update(next);
-      note(
-        action === "copy"
-          ? "Independent copy saved in My projects."
-          : action === "delete"
-            ? "Project deleted from this browser."
-            : "Project updated.",
-      );
-      setEdit(undefined);
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body)
-          focusProjectSearch();
-      });
+      note(action === "copy" ? "Independent copy saved in My projects." :
+        action === "delete" ? "Project deleted from this browser." : "Project updated.");
+      close();
     } catch (error) {
-      setProblem(
-        error instanceof DOMException
-          ? "Browser storage unavailable. Free up space and retry."
-          : "Project unavailable or changed. Reopen it and retry.",
-      );
+      setProblem(creating || error instanceof DOMException
+        ? "Could not save. Check browser storage and try again."
+        : "Project unavailable or changed. Reopen it and retry.");
     }
   }
-  return (
-    <>
+
+  const newFolder = () => setCreating(true);
+  const message = !shown.length
+    ? query.trim() ? "No matching projects." : active ? "No projects in this folder." : empty[shelf]
+    : query.trim() ? shown.length + (shown.length === 1 ? " result" : " results") : "";
+  const hasCards = !recent || recent.length > 0;
+  const folderName = creating || edit?.action === "folder";
+  return <>
+    {recent ? recent.length > 0 && (
+      <div className="projects-heading">
+        <h2>Recent projects</h2>
+        <button type="button" className="view-all" onClick={viewAll}>View all <ArrowRight size={16} /></button>
+      </div>
+    ) : <>
+      <div className="projects-heading">
+        <h2>{library ? "My projects" : shelf}<span className="project-count">{shown.length}</span></h2>
+        {library && <div className="shelf-actions">
+          <button type="button" className="secondary new-folder" onClick={newFolder}><FolderPlus size={16} />New folder</button>
+          <button type="button" className="secondary new-project" disabled={busy} onClick={create}><Plus size={16} />New project</button>
+        </div>}
+      </div>
       <div className="ub-library-filter">
-        <ProjectSearch {...filterBy} />
-        <AppSelect
-          label="Project folder"
-          value={active}
-          options={[{ value: "", label: "All folders" }, ...folders.map((value) => ({ value, label: value }))]}
-          onChange={(v) => {
-            changeListing({ folder: v, sort });
-            note("");
-          }}
-        />
-        <AppSelect
-          label="Sort projects"
-          value={sort}
-          options={[
-            { value: "edited", label: "Recently edited" },
-            { value: "oldest", label: "Oldest first" },
-            { value: "name", label: "Name A–Z" },
-          ]}
-          onChange={value => changeListing({ folder: active, sort: value })}
-        />
-        <div className="ub-views">
+        <ProjectSearch {...filterBy} placeholder={shelf === "Published websites" ? "Search published" : "Search " + (shelf === "My projects" ? "projects" : shelf.toLowerCase())} />
+        {library && <div className="ub-tabs" role="group" aria-label="Project filters">
+          {tabs.map(tab => <button key={tab} type="button" aria-pressed={shelf === tab} onClick={() => selectTab(tab)}>
+            {tab === "My projects" ? "All projects" : tab}
+          </button>)}
+        </div>}
+        <div className="ub-filters">
+          <AppSelect label="Project folder" value={active ? "folder:" + active : ""} withinWorkspace
+            options={[
+              { value: "", label: "All folders", prefix: <Folder size={15} /> },
+              ...folders.map(name => ({ value: "folder:" + name, label: name })),
+              ...(library ? [{ value: "create", label: "New folder", prefix: <FolderPlus size={15} /> }] : []),
+            ]}
+            onChange={value => value === "create" ? newFolder() : changeListing({ folder: value.slice(7), sort })}
+          />
+          <AppSelect label="Sort projects" value={sort} withinWorkspace
+            options={[
+              { value: "edited", label: "Last edited", prefix: <ArrowDownWideNarrow size={15} /> },
+              { value: "oldest", label: "Oldest first" },
+              { value: "name", label: "Name A–Z" },
+            ]}
+            onChange={value => changeListing({ folder: active, sort: value })}
+          />
+        </div>
+        <div className="ub-views" role="group" aria-label="Project layout">
           {[LayoutGrid, List].map((Icon, i) => (
-            <button
-              key={i}
-              type="button"
-              aria-label={i ? "List view" : "Grid view"}
-              aria-pressed={compact === !!i}
+            <button key={i} type="button" aria-label={i ? "List view" : "Grid view"} aria-pressed={compact === !!i}
               onClick={() => {
                 layout(!!i);
-                try {
-                  localStorage.setItem(layoutKey, i ? "list" : "grid");
-                } catch {}
-              }}
-            >
+                try { localStorage.setItem(layoutKey, i ? "list" : "grid"); } catch {}
+              }}>
               <Icon size={16} />
             </button>
           ))}
         </div>
       </div>
-      <div role="status" className="ub-library-note">
-        {feedback ||
-          (!shown.length
-            ? query.trim()
-              ? "No matching projects."
-              : empty[shelf]
-            : query.trim() ? shown.length + (shown.length === 1 ? " result" : " results")
-            : shelf === "Published websites"
-              ? "Published links saved in this browser. Open a project to publish an update."
-              : "")}
-      </div>
-      <div className="project-grid ub-library" data-list={compact || undefined}>
-        {shown.map((project) => {
-          const url = publishedPath(project);
-          const body = (
-            <>
-              {!compact && <ProjectThumbnail project={project} />}
-              <span className="project-meta">
-                <strong title={project.name}>{project.name}</strong>
-                <span className="kind">
-                  {[status(project), types(project)].filter(Boolean).join(" · ")}
-                </span>
-              </span>
-            </>
-          );
-          const actionButton = (action: Change["action"], Icon: typeof Copy) => (
-            <button
-              type="button"
-              title={labels[action]}
-              aria-label={labels[action] + " " + project.name}
-              onClick={() => open(project, action)}
-            >
-              <Icon size={16} />
-              {action === "folder" && <span>{project.folder || "Folder"}</span>}
-              {action === "delete" && labels[action]}
-            </button>
-          );
-          return (
-            <article key={project.id} className="project-card">
-              {project.trashed ? (
-                <div>{body}</div>
-              ) : (
-                <Link href={"/projects/" + encodeURIComponent(project.id)} aria-label={"Open " + project.name}>
-                  {body}
-                </Link>
-              )}
-              {url && !project.trashed && (
-                <div className="ub-public-link">
-                  <a href={url}>
-                    <Globe size={14} />
-                    View website
-                  </a>
-                  <button
-                    type="button"
-                    onClick={async (e) => {
-                      const field = e.currentTarget.parentElement!.querySelector("input")!;
-                      try {
-                        await navigator.clipboard.writeText(field.value);
-                        note("Website link copied.");
-                      } catch {
-                        field.select();
-                        note("Select and copy the website address.");
-                      }
-                    }}
-                  >
-                    Copy link
-                  </button>
-                  <input
-                    aria-label={"Published URL for " + project.name}
-                    readOnly
-                    value={window.location.origin + url}
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
-                </div>
-              )}
-              <div className="ub-card-tools">
-                {project.trashed ? (
-                  <>
-                    <button type="button" onClick={() => change(project, { trashed: false })}>
-                      <RotateCcw size={15} />
-                      Restore
-                    </button>
-                    {actionButton("delete", Trash2)}
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      title="Favorite"
-                      aria-pressed={!!project.favorite}
-                      aria-label={"Favorite " + project.name}
-                      onClick={() => change(project, { favorite: !project.favorite })}
-                    >
-                      <Star size={16} fill={project.favorite ? "currentColor" : "none"} />
-                    </button>
-                    {actionButton("folder", Folder)}
-                    {actionButton("rename", Pencil)}
-                    {actionButton("copy", Copy)}
-                    <button
-                      type="button"
-                      title="Move to Trash"
-                      aria-label={"Move " + project.name + " to Trash"}
-                      onClick={() => change(project, { trashed: true })}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      {edit && (
-        <BenchDialog title={labels[edit.action]} small close={() => setEdit(undefined)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              save(String(new FormData(e.currentTarget).get("value") ?? ""));
-            }}
-          >
-            {edit.action === "delete" ? (
-              <p>
-                Delete “{edit.project.name}” from this browser? This cannot be undone. Published links, shared
-                copies and separate backups will remain.
-              </p>
-            ) : (
-              <label>
-                {edit.action === "folder" ? "Folder name" : "Project name"}
-                <input
-                  data-initial
-                  name="value"
-                  required={edit.action !== "folder"}
-                  maxLength={edit.action === "folder" ? 60 : 120}
-                  defaultValue={
-                    edit.action === "folder"
-                      ? edit.project.folder
-                      : edit.action === "copy"
-                        ? edit.project.name.slice(0, 113) + " (copy)"
-                        : edit.project.name
-                  }
-                />
-              </label>
-            )}
-            {edit.action === "folder" && (
-              <>
-                <p>Enter a new folder or leave blank to remove the project from its folder.</p>
-                <div className="bench-actions">
-                  {folders.map((name) => (
-                    <button key={name} type="button" onClick={() => save(name)}>
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            <p role="status">{problem}</p>
+    </>}
+    <div role="status" className="ub-library-note">{feedback || (!recent && message)}</div>
+    {hasCards && <div className="project-grid ub-library" data-list={(!recent && compact) || undefined}>
+      {(recent ?? shown).map(project => <ProjectCard key={project.id} project={project}
+        edit={setEdit} change={change} now={now} published={shelf === "Published websites"} />)}
+    </div>}
+    {edit?.action === "preview" ? (
+      <BenchDialog title={edit.project.name} close={close}>
+        <div className="project-card quick-preview"><ProjectThumbnail project={edit.project} /></div>
+        <PublishedLink project={edit.project} />
+        <div className="bench-actions">
+          <button type="button" onClick={close}>Close preview</button>
+          <Link className="secondary new-project" href={"/projects/" + encodeURIComponent(edit.project.id)}>Open project</Link>
+        </div>
+      </BenchDialog>
+    ) : (edit || creating) && (
+      <BenchDialog title={edit ? labels[edit.action] : "New folder"} small close={close}>
+        <form onSubmit={event => {
+          event.preventDefault();
+          save(String(new FormData(event.currentTarget).get("value") ?? ""));
+        }}>
+          {edit?.action === "delete" ? (
+            <p>Delete “{edit.project.name}” from this browser? This cannot be undone. Published links, shared
+              copies and separate backups will remain.</p>
+          ) : (
+            <label>
+              {folderName ? "Folder name" : "Project name"}
+              <input data-initial name="value" required={edit?.action !== "folder"} maxLength={folderName ? 60 : 120}
+                defaultValue={!edit ? "" : edit.action === "folder" ? edit.project.folder :
+                  edit.action === "copy" ? edit.project.name.slice(0, 113) + " (copy)" : edit.project.name} />
+            </label>
+          )}
+          {edit?.action === "folder" && <>
+            <p>Enter a new folder or leave blank to remove the project from its folder.</p>
             <div className="bench-actions">
-              <button type="button" onClick={() => setEdit(undefined)}>
-                Cancel
-              </button>
-              <button className={edit.action === "delete" ? "danger-tool" : "primary-tool"}>
-                {edit.action === "delete" ? "Confirm deletion" : "Save"}
-              </button>
+              {folders.map(name => <button key={name} type="button" onClick={() => save(name)}>{name}</button>)}
             </div>
-          </form>
-        </BenchDialog>
-      )}
-    </>
-  );
+          </>}
+          <p role="status">{problem}</p>
+          <div className="bench-actions">
+            <button type="button" onClick={close}>Cancel</button>
+            <button className={edit?.action === "delete" ? "danger-tool" : "primary-tool"}>
+              {creating ? "Create folder" : edit?.action === "delete" ? "Confirm deletion" : "Save"}
+            </button>
+          </div>
+        </form>
+      </BenchDialog>
+    )}
+  </>;
 }

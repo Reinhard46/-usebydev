@@ -16,6 +16,7 @@ export default function StartPicker({
   projects,
   close,
   blank,
+  demo,
   useText,
   copied,
 }: {
@@ -23,6 +24,7 @@ export default function StartPicker({
   projects: Project[];
   close: () => void;
   blank: () => void;
+  demo?: () => void;
   useText: (text: string) => string;
   copied: (next: Project[]) => void;
 }) {
@@ -63,6 +65,10 @@ export default function StartPicker({
             <Copy size={18} />
             Duplicate a project
           </button>
+          {demo && <button type="button" onClick={demo}>
+            <LayoutGrid size={18} />
+            Create cleaning demo
+          </button>}
         </div>
       ) : (
         <>

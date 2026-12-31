@@ -2,7 +2,7 @@ import { changeRepository, repositoryChanged, restoreRepository } from "../githu
 import { newProjects } from "./project-storage";
 import { rememberNewProject } from "./project-audit";
 import { Apple, Atom, CodeXml, GitBranch, Globe2, ListChecks, Monitor } from "lucide-react";
-import type { WebsiteFile } from "../projects/website-code-data";
+import { sameWebsiteFiles, type WebsiteFile } from "../projects/website-code-data";
 import type { BriefImage } from "./brief-images";
 import type { ChatTurn, DemoTurn } from "./demo-chat";
 import { changeProjectTarget, includesWebsite, readDeploymentTarget, type DeploymentTarget } from "../settings/deployment/preferences";
@@ -28,7 +28,7 @@ export const planOptions = [
 export type Target = typeof targets[number]["id"];
 export type PlanMode = typeof planOptions[number]["id"];
 export type ProjectWorkspace = { generatedVersion?: string; turns: ChatTurn[]; plan: DemoTurn; completedSteps?: string[]; additionalSteps?: string[] };
-export type Project = { teamCopy?: { id: string; version: number }; catalogue?: import("./catalog").Catalogue; favorite?: boolean; trashed?: boolean; folder?: string; editedAt?: number; awaitingBuild?: boolean; id: string; name: string; prompt: string; target: Target; targets?: Target[]; images?: BriefImage[]; planMode?: PlanMode; deploymentTarget?: DeploymentTarget; stackPreferences?: StackPreferences; workspace?: ProjectWorkspace; repository?: string; publishedSite?: string; shareWebsiteUrl?: string; favicon?: string; checkpoints?: ProjectCheckpoint[]; knowledge?: ProjectKnowledge; skills?: ProjectSkills; websiteCode?: WebsiteFile[]; websiteFolders?: string[] };
+export type Project = { teamCopy?: { id: string; version: number }; catalogue?: import("./catalog").Catalogue; favorite?: boolean; trashed?: boolean; folder?: string; editedAt?: number; awaitingBuild?: boolean; id: string; name: string; prompt: string; target: Target; targets?: Target[]; images?: BriefImage[]; planMode?: PlanMode; deploymentTarget?: DeploymentTarget; stackPreferences?: StackPreferences; workspace?: ProjectWorkspace; repository?: string; publishedSite?: string; unpublishedEdits?: boolean; shareWebsiteUrl?: string; favicon?: string; checkpoints?: ProjectCheckpoint[]; knowledge?: ProjectKnowledge; skills?: ProjectSkills; websiteCode?: WebsiteFile[]; websiteFolders?: string[] };
 export type WorkspaceProject = Project & { workspace: ProjectWorkspace };
 
 export function workspaceSteps(workspace: ProjectWorkspace) {
@@ -116,6 +116,16 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
     } else if (existing && !options?.changeMemory) {
       // Updates to other features can originate from an older view of the project.
       project = { ...project, knowledge: existing.knowledge };
+    }
+    // A published URL points at a snapshot. Only changes to the page count as unpublished edits.
+    if (project.publishedSite && existing) {
+      const changed = existing.publishedSite === project.publishedSite && (
+        existing.unpublishedEdits || existing.name !== project.name || existing.favicon !== project.favicon ||
+        !sameWebsiteFiles(existing.websiteCode, project.websiteCode) ||
+        (!project.websiteCode && (existing.prompt !== project.prompt ||
+          JSON.stringify(existing.workspace?.plan) !== JSON.stringify(project.workspace?.plan)))
+      );
+      project = { ...project, unpublishedEdits: changed || undefined };
     }
     project = { ...project, editedAt: Date.now() };
     if (stored.persisted && (!entry || entry.original === original)) {
@@ -252,12 +262,12 @@ export function projectStore(projectStorageKey: string | null, userId: string | 
       if (action === "copy") {
         // Copies start independent of production links, team revisions and source control.
         const id = crypto.randomUUID();
-        const copy = { ...latest, id, name: title, editedAt: Date.now(), favorite: false, publishedSite: undefined,
+        const copy = { ...latest, id, name: title, editedAt: Date.now(), favorite: false, publishedSite: undefined, unpublishedEdits: undefined,
           shareWebsiteUrl: undefined, teamCopy: undefined, repository: undefined };
         persistProjects([copy, ...stored.projects]);
         void rememberNewProject(id);
       } else {
-        persistProjects(stored.projects.map(p => p.id === latest.id ? {...p, name:title, editedAt:Date.now()} : p));
+        persistProjects(stored.projects.map(p => p.id === latest.id ? {...p, name:title, editedAt:Date.now(), unpublishedEdits: p.publishedSite && title !== p.name ? true : p.unpublishedEdits} : p));
       }
     }
     return loadProjects().projects;

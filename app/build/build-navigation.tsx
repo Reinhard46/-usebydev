@@ -1,10 +1,14 @@
 import Image from "next/image";
+import Link from "next/link";
+import type { Project } from "./project-data";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Bookmark,
   Box,
   ChevronDown,
+  ChevronRight,
   ChevronsLeft,
+  X,
   CircleHelp,
   Folder,
   Globe,
@@ -49,6 +53,8 @@ export default function BuildNavigation({
   active,
   visit,
   searchField,
+  favorites,
+  mobile,
   pick,
   toggle,
   shared,
@@ -63,6 +69,8 @@ export default function BuildNavigation({
   active: Shelf | "Build";
   visit: (name: Shelf | "Build") => void;
   searchField: ReactNode;
+  favorites: Project[];
+  mobile: boolean;
   pick: (name: Picker) => void;
   toggle: () => void;
   shared: () => void;
@@ -86,11 +94,15 @@ export default function BuildNavigation({
       )
         return;
       e.preventDefault();
-      if (!e.repeat) focusProjectSearch(true);
+      if (e.repeat) return;
+      if (!focusProjectSearch(true) && mobile) {
+        document.querySelector<HTMLButtonElement>(".sidebar-toggle")?.click();
+        requestAnimationFrame(() => focusProjectSearch(true));
+      }
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, []);
+  }, [mobile]);
   function item(name: string, Icon: typeof Box, action: () => void, disabled = false) {
     return (
       <button
@@ -128,7 +140,7 @@ export default function BuildNavigation({
           </span>
         </a>
         <button type="button" className="icon-button" aria-label="Collapse navigation" onClick={toggle}>
-          <ChevronsLeft size={18} />
+          {mobile ? <X size={18} /> : <ChevronsLeft size={18} />}
         </button>
       </div>
       <div className="sidebar-main">
@@ -140,13 +152,29 @@ export default function BuildNavigation({
         <Group name="Workspace">
           {item("Build", Box, () => visit("Build"))}
           {item("My projects", Folder, () => visit("My projects"))}
-          {item("Favorites", Star, () => visit("Favorites"))}
           {item("Templates", LayoutGrid, () => pick("Templates"))}
           {item("Shared projects", UsersRound, shared, busy || !ready)}
           {item("Published websites", Globe, () => visit("Published websites"))}
           {item("Trash", Trash2, () => visit("Trash"))}
         </Group>
         <Group name="Creative tools">{tools.map(([name, Icon]) => item(name, Icon, () => pick(name)))}</Group>
+        {favorites.length > 0 && (
+          <section className="rail-favorites" aria-label="Favorites">
+            <div>
+              <h2>Favorites <span>{favorites.length}</span></h2>
+              <button type="button" aria-label="View all favorites" onClick={() => visit("Favorites")}>
+                View all <ChevronRight size={14} />
+              </button>
+            </div>
+            {favorites.slice(0, 3).map(project => (
+              <Link className="nav-item" key={project.id} href={"/projects/" + encodeURIComponent(project.id)}
+                prefetch={false} title={project.name}>
+                <Star size={16} fill="currentColor" aria-hidden />
+                <span>{project.name}</span>
+              </Link>
+            ))}
+          </section>
+        )}
       </div>
       <div className="sidebar-footer">
         <button

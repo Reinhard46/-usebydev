@@ -74,6 +74,7 @@ function isProject(value: unknown): value is Project {
   const { checkpoints, images, knowledge, planMode, skills, targets, websiteCode, workspace } = value;
   return (value.catalogue===undefined || validCatalogue(value.catalogue))
     && (value.favorite===undefined || typeof value.favorite==="boolean")
+    && (value.unpublishedEdits===undefined || typeof value.unpublishedEdits==="boolean")
     && (value.trashed===undefined || typeof value.trashed==="boolean")
     && (value.folder===undefined || (isString(value.folder) && value.folder.length <= 60))
     && (value.editedAt===undefined || typeof value.editedAt==="number")

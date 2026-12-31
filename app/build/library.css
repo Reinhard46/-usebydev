@@ -1,59 +1,201 @@
-.ub-starters,.ub-library-filter,.ub-card-tools,.ub-card-tools form,.ub-card-tools summary,.ub-card-tools button,.ub-library-filter button:not(.project-search-clear) {display:flex; align-items:center; gap:8px}
-.ub-starters,.ub-library-filter { flex-wrap:wrap }
-.ub-starters { justify-content:center; margin:18px auto 6px; gap:12px }
-.ub-starters button { white-space:nowrap; background:transparent; border-radius:10px; padding:8px 14px; min-height:36px }
-.ub-library-filter { margin-top:14px }
-.ub-library-filter button:not(.project-search-clear),.ub-card-tools form { border:1px solid var(--line); padding:7px 10px; border-radius:9px; font-size:.85rem; max-width:100% }
-.ub-library-filter > .project-search { width:min(100%,300px) }
-@media (min-width:761px) {
-  .shell[data-build]:not(.sidebar-hidden) .ub-library-filter > .project-search { display:none }
+.build[data-library] { padding-top: clamp(24px, 4dvh, 44px) }
+.build[data-library] .projects { margin-top: 0 }
+.build .projects > .shared-open { display: none }
+/* Recovery warnings remain visible on Build. The full backup controls live with My projects. */
+.build:not([data-library]) .projects > .project-empty:has(> button:only-child),
+.build:not([data-library]) .projects > .project-backup-controls:not([open]) { display: none }
+.build .projects-heading { margin: 0; min-height: 34px; gap: 8px }
+.build .projects-heading h2 { font-size: 1.25rem; letter-spacing: -.04em; line-height: 1.25 }
+.build[data-library] .projects-heading h2 { font-size: 1.85rem; font-weight: 700; gap: 12px }
+.build .project-count { font-size: .85rem; letter-spacing: normal; padding: 4px 7px; background: var(--selected) }
+.view-all, .shelf-actions .secondary, .bench-actions .new-project {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  font-size: .88rem;
+  min-height: 38px;
 }
-.ub-card-tools input { background:transparent; min-width:0; width:100%; color:inherit }
-.ub-library-filter button:not(.project-search-clear) { overflow-wrap:anywhere }
-.ub-library-note { color:var(--muted); font-size:.85rem; min-height:22px; margin-top:4px }
-.build .ub-library { grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); padding:0;border:0;gap:20px;align-items:start }
-.ub-library .project-card>a { display:block; color:inherit; text-decoration:none }
-.ub-library .project-card>a:focus-visible {outline:2px solid #6c9cff; outline-offset:-3px}
-.ub-library .project-meta {display:grid; gap:6px;padding:13px 16px 4px}
-.ub-library .project-meta strong {font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ub-card-tools { padding:5px 10px 9px; color:var(--muted); font-size:.8rem; align-items:flex-start; }
-.ub-card-tools>details { min-width:0; flex:1 }
-.ub-card-tools summary,.ub-card-tools button { min-height:32px; padding-inline:6px; cursor:pointer; overflow-wrap:anywhere; border-radius:6px }
-.ub-card-tools button:hover,.ub-card-tools summary:hover {background:var(--surface)}
-.ub-card-tools button[aria-pressed=true] {color:#efa536}
-.ub-library-filter button:not(.project-search-clear)[aria-pressed=true],.ub-library-nav button[aria-pressed=true] {background:#285ce52b;color:#84b0ff}
-.ub-library-nav .nav-item { white-space:nowrap; width:100%; font-size:.92rem }
-.build .projects { margin-top:32px }
-@media(max-width:640px){.ub-starters{display:grid;grid-template-columns:1fr 1fr;gap:7px}.ub-starters button{font-size:.8rem;padding-inline:5px}}
-.build[data-library] {padding-top:clamp(20px,5dvh,64px)}
-.build[data-library] .projects {margin-top:0}
-.ub-library-filter {font-size:.85rem}
-.ub-library-filter>.app-select-field {max-width:min(220px,100%)}
-.ub-library-filter .app-select {min-height:40px;background:var(--inset)}
-.ub-views {margin-left:auto;display:flex;gap:4px}
-.ub-views button {height:40px}
-.ub-library-filter button:not(.project-search-clear)[aria-pressed=true] {background:#225de0;color:white}
-.ub-library .project-card {min-width:0}
-.ub-library .kind {white-space:normal;overflow-wrap:anywhere}
-.ub-card-tools {align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:3px}
-.ub-card-tools>button {min-height:36px;min-width:33px;justify-content:center}
-.ub-card-tools button:has(span) {margin-right:auto;max-width:calc(100% - 148px)}
-.ub-card-tools button svg {flex-shrink:0}
-.ub-card-tools button span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ub-public-link {font-size:.81rem;padding:6px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.ub-public-link a {display:inline-flex;gap:5px;align-items:center}
-.ub-public-link button,.ub-public-link a {text-decoration:underline;text-underline-offset:3px}
-.ub-public-link input {width:100%;min-width:0;color:var(--muted);font-size:.78rem}
-.build .ub-library[data-list] {grid-template-columns:minmax(0,1fr);gap:9px}
-.ub-library[data-list] .project-card {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:5px}
-.ub-library[data-list] .project-card > :first-child {min-width:0;flex:1 1 220px}
-.ub-library[data-list] .project-meta {padding:10px 12px}
-.ub-library[data-list] .ub-card-tools {max-width:100%;padding:5px;flex:0 1 320px}
-.ub-library[data-list] .ub-public-link {max-width:100%;flex:0 1 230px}
-@container (max-width:640px){
-  .projects-heading {flex-wrap:wrap}
-  .ub-library-filter > .project-search {width:100%}
-  .ub-library-filter>.app-select-field {width:calc(50% - 4px);max-width:none}
-  .ub-card-tools button:has(span) {max-width:none;width:auto}
-  .ub-card-tools button {min-height:40px}
+.view-all { color: var(--project-blue); font-weight: 560 }
+.view-all:hover { text-decoration: underline }
+.shelf-actions .secondary, .bench-actions .new-project { padding: 7px 13px; border-radius: 9px; text-decoration: none }
+.shelf-actions .new-project, .bench-actions .new-project { background: #2d63e9; border-color: transparent; color: white }
+.shelf-actions .new-project:hover, .bench-actions .new-project:hover { background: #154dc9 }
+.ub-library-filter, .ub-filters, .ub-tabs, .ub-views, .ub-card-tools, .project-meta {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ub-library-filter { margin-top: 22px; flex-wrap: wrap; font-size: .86rem; gap: 14px }
+.ub-library-filter > .project-search { width: min(100%, 320px); order: -1 }
+@media (min-width: 761px) {
+  .shell[data-build]:not(.sidebar-hidden) .ub-library-filter > .project-search { display: none }
+}
+.ub-tabs { gap: 6px }
+.ub-tabs button { border-radius: 8px; padding: 6px 12px; min-height: 36px; color: var(--muted); font-weight: 580 }
+.ub-filters { margin-left: auto; min-width: 0 }
+.ub-filters > .app-select-field { max-width: min(180px, 24cqw) }
+.ub-filters .app-select { background: var(--project-card); min-height: 38px; font-size: .86rem }
+.ub-filters .app-select-prefix { display: inline-flex; vertical-align: middle; margin-right: 4px }
+.ub-filters .app-select-prefix svg { color: inherit; rotate: none }
+.ub-filters .app-select-menu { min-width: min(160px, 46cqw); z-index: 2 }
+.ub-views { gap: 2px; background: var(--inset); border-radius: 9px; padding: 3px; border: 1px solid var(--line) }
+.ub-views button { border-radius: 6px; display: grid; place-items: center; height: 30px; width: 32px; color: var(--muted) }
+:is(.ub-tabs,.ub-views) button:hover { color: var(--text) }
+:is(.ub-tabs,.ub-views) button[aria-pressed=true] {
+  background: color-mix(in srgb, #609eff 22%, var(--bg));
+  color: var(--project-blue);
+}
+.ub-library-note { min-height: 24px; line-height: 24px; color: var(--muted); font-size: .8rem }
+.build:not([data-library]) .projects { margin-top: 28px }
+.build:not([data-library]) .ub-library-note { min-height: 18px; line-height: 18px }
+.build .ub-library {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0;
+  border: 0;
+  gap: 22px;
+}
+.ub-library .project-card { position: relative; min-width: 0; border-radius: 14px; background: var(--project-card) }
+.ub-library .project-card:hover { border-color: color-mix(in srgb, var(--line), var(--muted) 36%) }
+.ub-library .card-content { display: block; color: inherit; text-decoration: none; padding-bottom: 16px }
+.ub-library .card-content:focus-visible { outline: 2px solid var(--project-blue); outline-offset: -3px; border-radius: inherit }
+.ub-library .thumbnail { aspect-ratio: 1.82; border-bottom: 1px solid var(--line) }
+.ub-library .project-name { display: block; padding: 12px 84px 6px 17px }
+.project-name strong, .project-name small, .project-folder {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.ub-library .project-name strong { font-size: 1.02rem; line-height: 32px; letter-spacing: -.025em; font-weight: 660 }
+.ub-library .project-name small { display: none; color: var(--muted) }
+.ub-library .project-meta { padding: 0 17px; min-width: 0; font-size: .78rem; color: var(--muted); gap: 10px }
+.project-meta time { white-space: nowrap }
+.project-status {
+  flex: none;
+  font-size: .75rem;
+  line-height: 16px;
+  border-radius: 6px;
+  padding: 3px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--selected);
+  color: color-mix(in srgb, var(--muted) 45%, var(--text));
+  font-weight: 550;
+}
+.project-status:before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+.project-status[data-status="Published"] { color: #6ee4b4; background: #20886138 }
+.project-status[data-status="Unpublished edits"] { color: #ffca73; background: #aa692844 }
+html[data-theme="light"] .project-status[data-status="Published"] { color: #075a43; background: #d0f4e3 }
+html[data-theme="light"] .project-status[data-status="Unpublished edits"] { color: #793f06; background: #ffebcc }
+.ub-card-tools { color: var(--muted); font-size: .84rem; gap: 1px }
+.ub-card-tools:not(.trash-tools) { position: absolute; right: 10px; bottom: 43px }
+.ub-card-tools > button {
+  min-height: 34px;
+  min-width: 33px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 7px;
+}
+.ub-card-tools > button:is(:hover, [aria-expanded=true]) { background: var(--selected); color: var(--text) }
+.ub-card-tools > button[aria-pressed=true] { color: var(--project-gold) }
+.ub-card-tools.trash-tools { padding: 0 12px 10px; flex-wrap: wrap; justify-content: space-between }
+.project-actions.popover {
+  position: fixed;
+  inset: auto;
+  width: 194px;
+  margin: 0;
+  padding: 5px;
+  color: var(--text);
+  font-size: .86rem;
+}
+.project-actions :is(button, a) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 37px;
+  width: 100%;
+  padding: 7px 10px;
+  text-decoration: none;
+  border-radius: 7px;
+}
+.project-actions button:last-child { color: var(--error); margin-top: 4px; border-top: 1px solid var(--line) }
+.project-actions :is(button, a):is(:hover,:focus-visible) { background: var(--selected); outline-offset: -2px }
+.ub-public-link { font-size: .8rem; padding: 8px 16px 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.ub-public-link a { display: inline-flex; align-items: center; gap: 5px }
+.ub-public-link button,.ub-public-link a { text-decoration: underline; text-underline-offset: 3px }
+.ub-public-link input { width: 100%; min-width: 0; color: var(--muted); font-size: .78rem }
+.ub-library .project-card:has(.ub-public-link) { display: grid; grid-template-columns: minmax(0, 1fr) }
+.ub-library .project-card:has(.ub-public-link) > :is(.card-content, .ub-card-tools) { grid-area: 1 / 1 }
+.bench:has(.quick-preview) h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.quick-preview .project-thumbnail-page { width: 200%; height: 200%; transform: scale(.5) }
+.build .ub-library[data-list] { grid-template-columns: minmax(0, 1fr); gap: 9px }
+.ub-library[data-list] .project-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center }
+.ub-library[data-list] .project-card > .card-content {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) minmax(32%, auto);
+  align-items: center;
+  gap: 14px;
+  padding: 11px 15px;
+}
+.ub-library[data-list] .thumbnail { aspect-ratio: 1.7; border-radius: 6px }
+.ub-library[data-list] .project-thumbnail-page { transform: scale(.065); width: 1538%; height: 1538% }
+.ub-library[data-list] .project-name { padding: 0; min-width: 0 }
+.ub-library[data-list] .project-name small { display: block; font-size: .79rem }
+.ub-library[data-list] .project-meta { padding: 0; max-width: 37cqw; flex-wrap: wrap }
+.ub-library[data-list] .project-folder { max-width: 15cqw }
+.ub-library[data-list] .project-card > .ub-card-tools { position: static; grid-area: 1 / 2; padding: 0 12px 0 0 }
+.ub-library[data-list] .ub-public-link { grid-column: 1 / -1 }
+@container (max-width: 915px) {
+  .build .ub-library:not([data-list]) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+  .ub-filters .app-select-prefix { display: none }
+  .ub-filters .app-select { font-size: .8rem; gap: 4px; padding-inline: 7px }
+  .ub-tabs { gap: 3px }
+  .ub-tabs button { padding-inline: 8px }
+}
+@container (max-width: 730px) {
+  .ub-tabs { width: 100%; order: -2; border-bottom: 1px solid var(--line); gap: 18px }
+  .ub-tabs button { padding-inline: 0; border-radius: 0; font-size: .83rem; min-height: 42px }
+  .ub-tabs button[aria-pressed=true] { background: transparent; box-shadow: inset 0 -2px var(--project-blue) }
+  .ub-library-filter { margin-top: 10px; gap: 12px }
+  .ub-library-filter > .project-search { width: 100% }
+  .ub-filters { margin-left: 0; flex: 1; gap: 6px }
+  .ub-filters > .app-select-field { max-width: none; flex: 1; min-width: 0 }
+  .ub-views { margin-left: auto }
+  .ub-library[data-list] .project-card > .card-content {
+    grid-template-columns: 70px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 10px;
+  }
+  .ub-library[data-list] .thumbnail { grid-row: span 2 }
+  .ub-library[data-list] .project-meta { max-width: none; gap: 5px }
+  .ub-library[data-list] .project-name small, .ub-library[data-list] .project-folder { display: none }
+  .ub-library[data-list] .project-name strong { line-height: 1.3; font-size: .91rem }
+  .ub-library[data-list] .project-card:has(.trash-tools) { grid-template-columns: minmax(0, 1fr) }
+  .ub-library[data-list] .project-card .trash-tools { grid-area: 2 / 1; padding: 0 10px 8px }
+  .shelf-actions .new-folder { display: none }
+  .build[data-library] .projects-heading h2 { font-size: 1.45rem; gap: 7px }
+}
+@container (max-width: 570px) {
+  .build .ub-library:not([data-list]) { grid-template-columns: minmax(0, 1fr) }
+  .build .projects-heading { flex-wrap: wrap }
+  .build .project-count { font-size: .78rem; padding: 3px 6px }
+  .shelf-actions .new-project { font-size: .83rem; padding-inline: 10px; gap: 4px }
+  .ub-card-tools > button { min-width: 38px; min-height: 38px }
+  .ub-card-tools:not(.trash-tools) { bottom: 40px }
+  .ub-library .project-name { padding-right: 92px }
+  .ub-library-note { min-height: 18px; line-height: 18px }
+  .quick-preview .project-thumbnail-page { width: 400%; height: 400%; transform: scale(.25) }
+}
+@container (max-width: 334px) {
+  .build[data-library] .projects-heading h2 { font-size: 1.15rem; gap: 4px }
+  .shelf-actions .new-project { font-size: .78rem; padding-inline: 6px }
+  .ub-tabs { gap: 12px }
+  .ub-tabs button { font-size: .78rem }
+  .ub-filters .app-select { padding-inline: 4px; font-size: .73rem; gap: 2px }
+  .ub-views button { width: 27px }
+  .ub-library[data-list] .project-card > .card-content { grid-template-columns: 44px minmax(0, 1fr) }
 }

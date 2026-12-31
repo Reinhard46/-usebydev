@@ -13,9 +13,10 @@ export function focusProjectSearch(select = false) {
   const field = document.querySelector<HTMLInputElement>(
     ".sidebar:not([inert]) .project-search input, .workspace:not([inert]) .project-search input",
   );
-  if (!field) return;
+  if (!field || !field.getClientRects().length) return false;
   field.focus({ preventScroll: !select });
   if (select) field.select();
+  return true;
 }
 
 export function ProjectSearch({

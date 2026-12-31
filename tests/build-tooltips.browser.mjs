@@ -62,8 +62,10 @@ try {
     const panel = await popup.boundingBox();
     assert.equal(await mic.evaluate(el => getComputedStyle(el, "::before").content), "none");
     if (page.viewportSize().width >= 1024) {
-      const projects = await page.locator(".projects-heading button").first().boundingBox();
-      assert(Math.abs(panel.x + panel.width - Math.min(button.x + button.width, projects.x - 8)) <= 1);
+      const viewAll = page.locator(".projects-heading .view-all");
+      const projects = await viewAll.count() ? await viewAll.boundingBox() : null;
+      const end = projects ? Math.min(button.x + button.width, projects.x - 8) : button.x + button.width;
+      assert(Math.abs(panel.x + panel.width - end) <= 1);
     } else {
       assert(panel.x <= button.x && panel.x + panel.width >= button.x + button.width - 1);
     }

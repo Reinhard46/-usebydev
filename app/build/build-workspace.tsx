@@ -41,7 +41,7 @@ import { conversationReply } from "./project-smart-assistant";
 import { useProjectChatPreferences } from "../settings/chat-preferences";
 import ControlTooltips from "./control-tooltips";
 import ProfileMenu from "./profile-menu";
-import { Library, Starters, defaultListing, projectListing, type Shelf } from "./library";
+import { Library, Starters, defaultListing, projectListing, type Shelf, isLibraryShelf } from "./library";
 import { ProjectSearch } from "./project-search";
 import { readMode } from "./chat-state";
 import { IntentPicker, type Intent } from "./intent";
@@ -139,6 +139,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const [picker, setPicker] = useState<Picker>();
   const [projectQuery, searchProjects] = useState("");
   const shelf = view==="Build" ? "My projects" : view;
+  const libraryTitle = isLibraryShelf(shelf) ? "My projects" : shelf;
   const sharedButton = useRef<HTMLButtonElement>(null);
   const viewport = useRef<HTMLElement>(null);
   const nextFocus = useRef(0);
@@ -208,6 +209,19 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const overLimit = visibleBrief.length > briefLimit;
   const hasInput = Boolean(prompt.trim()) || briefImages.length > 0 || missingPhotos > 0;
   const sidebarOpen = mobileLayout ? mobileSidebar : !sidebarHidden;
+  // Direct links from Help and Settings should open the full library, including recovery tools.
+  useLayoutEffect(() => {
+    if (settingsPage || pathname !== "/build") return;
+    function revealLibrary() {
+      if (!["#build-projects", "#project-backups"].includes(window.location.hash)) return;
+      setActiveView("My projects");
+      changeListing(defaultListing);
+      searchProjects("");
+    }
+    revealLibrary();
+    window.addEventListener("hashchange", revealLibrary);
+    return () => window.removeEventListener("hashchange", revealLibrary);
+  }, [settingsPage, pathname]);
   useSettingsTarget("projects", !!loadedProjects && !settingsPage && pathname === "/build");
   const sidebarAction = sidebarOpen ? "Close sidebar" : "Open sidebar";
   const linkedProject = loadedProjects?.find(({ id }) => id === settingsProjectId);
@@ -417,7 +431,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   useEffect(()=>()=>cancelAnimationFrame(nextFocus.current),[]);
 
   function setView(name: Shelf | "Build") {
-    if ((name === "Build" ? "My projects" : name) !== shelf) {
+    if (name !== view && !(view === "Build" && name === "My projects")) {
       changeListing(defaultListing);
       searchProjects("");
     }
@@ -425,7 +439,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   }
 
   function visit(name: Shelf | "Build", keepQuery = false) {
-    if (!keepQuery && name !== view) searchProjects("");
+    if (!keepQuery) searchProjects("");
     setView(name);
     showBuild();
     cancelAnimationFrame(nextFocus.current);
@@ -702,11 +716,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       if (!panel) return;
       const bounds = viewport.getBoundingClientRect();
       if (panel.matches(".mic-panel") && panel.offsetParent) {
-        // Align the right-hand trigger away from New project when possible.
+        // Keep the microphone panel clear of the recent projects action.
         const form = panel.offsetParent;
         const button = panel.parentElement.getBoundingClientRect();
         const bar = footer.getBoundingClientRect();
-        const action = viewport.querySelector(".projects-heading > div > button")?.getBoundingClientRect();
+        const action = viewport.querySelector(".projects-heading .view-all")?.getBoundingClientRect();
         const end = action ? Math.min(button.right, action.left - 8) : button.right;
         const right = end - panel.offsetWidth >= bar.left ? end : Math.max(bar.right, bar.left + panel.offsetWidth);
         const origin = form.getBoundingClientRect().left + form.clientLeft;
@@ -810,7 +824,13 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const activePlan = (!userId || effectiveIntent === "plan") ? planOptions.find(({ id }) => id === planMode) : undefined;
   const allProjects = loadedProjects ?? [];
   const projects = allProjects.filter(p=>!p.trashed);
+  const favorites = useMemo(() => projectListing(loadedProjects ?? [], "Favorites", "", defaultListing).shown, [loadedProjects]);
+  const recent = useMemo(() => projectListing(loadedProjects ?? [], "Recent", "", defaultListing).shown, [loadedProjects]);
   const projectFilter = { query: projectQuery, search: searchProjects };
+  function selectTab(next: Shelf) {
+    setActiveView(next);
+    changeListing(defaultListing);
+  }
   const listing = useMemo(
     () => projectListing(loadedProjects ?? [], shelf, projectQuery, listingOptions),
     [loadedProjects, shelf, projectQuery, listingOptions],
@@ -994,10 +1014,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           <div className="sidebar-footer">
             <button type="button" className="nav-item current" aria-current="true" onClick={openSettings}><Settings size={18} aria-hidden="true" />Settings</button>
           </div>
-        </> : <BuildNavigation active={view} visit={visit} pick={openPicker}
+        </> : <BuildNavigation active={view === "Build" ? "Build" : libraryTitle} favorites={favorites} mobile={mobileLayout} visit={visit} pick={openPicker}
           searchField={<ProjectSearch {...projectFilter}
             placeholder={shelf === "My projects" ? "Search projects" : shelf === "Published websites" ? "Search published" : "Search " + shelf.toLowerCase()}
-            matches={view === "Build" || mobileLayout ? listing.shown : undefined}
+            matches={view === "Build" || mobileLayout || (listing.active && !listing.shown.length) ? listing.shown : undefined}
             folder={listing.active}
             clearFolder={() => changeListing({ folder: "", sort: listing.sort })}
             showResults={() => visit(shelf, true)} />}
@@ -1030,7 +1050,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             {workspaceBack && !sidebarOpen && <button type="button" className="workspace-back workspace-header-back" aria-label={backLabel} onClick={workspaceBack}>
               <ArrowLeft size={17} aria-hidden="true" /><span>Back</span>
             </button>}
-            {!inSettings && view!=="Build" ? <button type="button" className="workspace-back" onClick={()=>visit("Build")}><ArrowLeft size={16}/>Build</button> : <strong>{inSettings ? "Settings" : "Build"}</strong>}
+            {inSettings ? <strong>Settings</strong> : <>
+              <button className="build-home" type="button" onClick={() => visit("Build")}>Workspace <ChevronRight size={14} /></button>
+              <strong>{view === "Build" ? "Build" : libraryTitle}</strong>
+            </>}
           </div>
           <div className="top-actions">
             {panelActions.map(({ id, label, icon: Icon }) => <button key={id} type="button" className="icon-button" title={label} aria-label={label}
@@ -1121,15 +1144,18 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             onOpenSection={openSettingsPage} onProjectsChange={setProjects} />
           : <main ref={viewport} className="build" data-library={view!=="Build"||undefined} aria-label="Build content" tabIndex={0}>
           <div className="build-entry" hidden={view!=="Build"}>
+            {view === "Build" && !mobileLayout && sidebarHidden && <ProjectSearch {...projectFilter} matches={listing.shown} showResults={() => visit("My projects", true)} />}
             <section className="intro">
               <h1>What will you <em>build?</em></h1>
               <p>Describe your idea, then use Smart to refine it.</p>
             </section>
             <div className="targets" role="group" aria-label="Build target">
-              {targets.filter((item) => "action" in item).map(({ id, action, icon: Icon }) => (
-                <button className="target" aria-label={action} data-platform={id} type="button" key={id} disabled={composerBusy} aria-pressed={selectedTargets.includes(id)} onClick={() => toggleTarget(id)}>
+              {targets.filter((item) => "action" in item).map(({ id, action, name, icon: Icon }) => (
+                <button className="target" aria-label={action} data-platform={id}
+                  data-default={userId && id === "web" && !selectedTargets.length && effectiveIntent === "build" || undefined}
+                  type="button" key={id} disabled={composerBusy} aria-pressed={selectedTargets.includes(id)} onClick={() => toggleTarget(id)}>
                   <span className="target-icon"><Icon size={17} aria-hidden="true" /></span>
-                <span className="ub-target-full">{action}</span><span className="ub-target-short" aria-hidden="true">{id==="web"?"Website":id==="native"?"Native app":id==="ios"?"iOS · Swift":"Android · Kotlin"}</span>
+                <span className="target-label">{name}</span>
                 </button>
               ))}
             </div>
@@ -1398,29 +1424,21 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
               <button type="button" disabled={composerBusy} onClick={() => pickStarter(starter, "replace")}>Replace text</button>
               <button type="button" onClick={() => { setStarter(undefined); composer.current?.focus(); }}>Cancel</button>
             </div>}
-          {!chatOpen && !prompt && !briefImages.length && !dictating && !addingImages && (
-              <div style={{ textAlign: "center", marginTop: 16 }}>
-                <button type="button" className="secondary" onClick={createCleaningDemo}>
-                  <Plus size={15} aria-hidden="true" /> Create cleaning demo
-                </button>
-              </div>
-            )}
           </div>
           {error && <p className="error" role="status">{error}</p>}
           <section className="projects" id="build-projects" aria-label="Project library" tabIndex={-1} aria-busy={!loadedProjects}>
-            <div className="projects-heading"><h2><Grid2X2 size={16} />{shelf} <span className="project-count">{listing.shown.length}</span></h2>
-              <div className="shelf-actions">
-                {userId && <SharedProjects trigger={sharedButton} key={userId} store={store} update={setProjects} disabled={composerBusy || !loadedProjects} />}
-                <button className="secondary" disabled={composerBusy} onClick={() => openPicker("New project")}><Plus size={16} />New project</button>
-              </div>
-            </div>
-            {loadedProjects && <Library key={shelf} shelf={shelf} update={setProjects} listing={listing} changeListing={changeListing} filterBy={projectFilter} />}
+            {userId && <SharedProjects trigger={sharedButton} key={userId} store={store} update={setProjects} disabled={composerBusy || !loadedProjects} />}
+            {loadedProjects && <Library shelf={shelf} update={setProjects} listing={listing}
+              recent={view === "Build" ? recent : undefined} selectTab={selectTab} viewAll={() => visit("My projects")}
+              create={() => openPicker("New project")} busy={composerBusy}
+              changeListing={changeListing} filterBy={projectFilter} />}
             {loadedProjects && <ProjectBackupControls projectCount={projects.length} onProjectsRestored={setProjects} />}
           </section>
         </main>}
       </div>
       {!inSettings && picker && (picker==="Templates" || picker==="New project" ?
         <StartPicker choose={picker} projects={projects} blank={()=>void newProject()} close={closePicker}
+          demo={!chatOpen && !prompt && !briefImages.length && !dictating && !addingImages ? createCleaningDemo : undefined}
           useText={picker==="New project" ? newProject : insertResource} copied={next=>{setPicker(undefined);setProjects(next);visit("My projects");}}/> :
         userId && <ResourcePicker user={userId} tool={picker} brief={prompt} close={closePicker} useInBuild={insertResource}/>)}
       <ControlTooltips />

@@ -61,6 +61,8 @@ try {
     stage = 1;
     await page.goto(origin + "/build");
     await brief.waitFor();
+    assert.equal(await rail.locator(".rail-favorites").count(), 0);
+    assert.equal(await page.locator(".projects-heading").count(), 0);
     await brief.fill("Design a shop");
     await open();
     await rail.getByText("Creative tools", { exact: true }).waitFor();
@@ -213,7 +215,7 @@ try {
     await tap(button(rail, "Clear search"));
     await oneRing(search);
     // Filtering the library also scopes the sidebar preview, even behind a mobile drawer.
-    if (mobile) await page.keyboard.press("Escape");
+    await visit("My projects");
     const folder = page.locator(".ub-library-filter .app-select").first();
     await tap(folder);
     await tap(page.getByRole("option", { name: "Mobile", exact: true }));
@@ -230,7 +232,7 @@ try {
     await tap(button(rail, "Search all folders"));
     await oneRing(search);
     assert.equal(await search.inputValue(), "published");
-    assert.equal(await result.count(), 1);
+    assert.equal(await result.count(), mobile ? 1 : 0);
     assert.equal(await page.locator(".ub-library .project-card").count(), 1);
     assert.equal(await page.locator(".project-count").innerText(), "1");
     await search.press("Escape");
@@ -253,15 +255,53 @@ try {
     await visibleSearch.fill("");
     const cards = page.locator(".ub-library");
     await button(page, "List view").click();
-    await button(cards, "Rename project Sample site").click();
+    const action = async (project, label) => {
+      await tap(button(cards, "Actions for " + project));
+      await tap(button(cards.locator(".project-actions"), label));
+    };
+    await action("Sample site", "Quick preview");
+    await dialog.getByRole("link", { name: "Open project" }).waitFor();
+    await page.keyboard.press("Escape");
+    assert(await button(cards, "Actions for Sample site").evaluate(el => document.activeElement === el));
+    await action("Sample site", "Rename");
     await dialog.getByLabel("Project name").fill("Studio");
     await press("Save");
-    await button(cards, "Move to folder Studio").click();
-    await dialog.getByLabel("Folder name").fill("Client");
-    await press("Save");
+    if (mobile) {
+      await tap(folder);
+      await tap(page.getByRole("option", { name: "New folder", exact: true }));
+    } else await button(main, "New folder").click();
+    const folderName = dialog.getByLabel("Folder name");
+    await folderName.fill("mobile");
+    await press("Create folder");
+    await dialog.getByText("This folder already exists.").waitFor();
+    await folderName.fill("Client");
+    await page.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.endsWith(".library-folders")) {
+          Storage.prototype.setItem = set;
+          throw new DOMException("Test storage limit", "QuotaExceededError");
+        }
+        return set.call(this, key, value);
+      };
+    });
+    await press("Create folder");
+    await dialog.getByText("Could not save. Check browser storage and try again.").waitFor();
+    assert.equal(await folderName.inputValue(), "Client");
+    await press("Create folder");
+    await action("Studio", "Move to folder");
+    await press("Client");
     await button(cards, "Favorite Studio").click();
-    await visit("Favorites");
-    await button(cards, "Duplicate project Studio").click();
+    await visit("View all favorites");
+    assert.equal(await cards.locator("article").count(), 1);
+    assert.equal(await cards.locator(".project-status").innerText(), "Unpublished edits");
+    await button(cards, "Favorite Studio").click();
+    assert.equal(await rail.locator(".rail-favorites").count(), 0);
+    assert.equal(await cards.locator("article").count(), 0);
+    await button(main, "All projects").click();
+    await button(cards, "Favorite Studio").click();
+    await button(main, "Favorites").click();
+    await action("Studio", "Duplicate");
     await press("Save");
     await visit("Published websites");
     assert.equal(await cards.locator("article").count(), 1);
@@ -269,17 +309,29 @@ try {
     await overflow();
     stage = 8;
     await visit("My projects");
-    await button(cards, "Move Studio (copy) to Trash").click();
+    await action("Studio (copy)", "Move to Trash");
     await visit("Trash");
     await button(cards, "Restore").click();
     await visit("My projects");
-    await button(cards, "Move Studio (copy) to Trash").click();
+    await action("Studio (copy)", "Move to Trash");
     await visit("Trash");
     await button(cards, "Delete permanently Studio (copy)").click();
     await press("Cancel");
     await button(cards, "Delete permanently Studio (copy)").click();
     await press("Confirm deletion");
     assert.equal(await cards.locator("article").count(), 0);
+    await visit("Build");
+    assert.equal(await brief.inputValue(), "A different draft");
+    await page.reload();
+    await brief.waitFor();
+    await rail.locator(".rail-favorites a").waitFor({ state: "attached" });
+    assert.equal(await rail.locator(".rail-favorites a").getAttribute("href"), "/projects/sample");
+    assert.equal(await cards.locator("article").count(), 2);
+    await tap(button(main, "View all"));
+    assert.equal(await cards.getAttribute("data-list"), "true");
+    await tap(folder);
+    await tap(page.getByRole("option", { name: "Client", exact: true }));
+    assert.equal(await cards.locator("article").count(), 1);
     await visit("Build");
     assert.equal(await brief.inputValue(), "A different draft");
     stage = 9;

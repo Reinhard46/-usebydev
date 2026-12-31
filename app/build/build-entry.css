@@ -1,21 +1,61 @@
+.shell[data-build] .build {
+  padding-inline: max(28px, (100% - 1100px) / 2);
+}
+.shell[data-build] .build:not([data-library]):not(:has(.demo-chat)) {
+  --build-top-space: clamp(24px, 5.5dvh, 74px);
+}
+.build-entry > .project-search { max-width: 360px; margin: 0 auto 18px; }
+.build-entry .intro h1 { font-weight: 700; }
+.build-entry .intro em { font-weight: inherit; }
+.build-entry > .build-composer { max-width: 840px; }
+.build-entry .build-composer[data-ai]:not(:has(.demo-chat, .smart-review)) #brief { min-height: 70px }
+.build-entry > .targets { justify-content: center; margin-bottom: 16px; }
+.build-entry .targets .target {
+  background: transparent;
+  border-radius: 9px;
+  padding: 7px 13px;
+  justify-content: center;
+  color: var(--text);
+  font-weight: 530;
+  font-size: .84rem;
+}
+.build-entry .targets .target-icon {
+  border: 0;
+  background: transparent;
+  width: 16px;
+  height: 16px;
+  color: inherit;
+}
+.build-entry .targets .target:hover { background: var(--surface) }
+.build-entry .targets .target:is([aria-pressed=true],[data-default]) {
+  color: var(--project-blue);
+  border-color: color-mix(in srgb, var(--project-blue) 60%, var(--bg));
+  background: color-mix(in srgb, #4786ff 18%, var(--bg));
+}
 .build-entry .ub-starters {
-  display: grid;
-  width: min(100%, 850px);
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  width: 100%;
+  margin: 16px auto 0;
+  gap: 8px;
 }
 .build-entry .ub-starters button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: .9rem;
-  padding-inline: 6px;
-  min-height: 42px;
+  border-radius: 24px;
+  background: transparent;
+  font-size: .79rem;
+  color: color-mix(in srgb, var(--text) 50%, var(--muted));
+  font-weight: 520;
+  padding: 6px 11px;
+  min-height: 34px;
 }
 .build-entry .ub-starters button:hover { background: var(--selected); }
 .build-entry .brief-preview-note {
-  margin: 10px auto 0;
+  margin: 8px auto 0;
   text-align: center;
   color: var(--muted);
   font-size: .8rem;
@@ -73,9 +113,15 @@
   scrollbar-width: thin;
 }
 .build-entry .build-composer .platform-options label { min-height: 36px; }
+@media (max-width: 760px) {
+  .shell[data-build] .build { padding-inline: 16px; }
+  .shell[data-build] .build:not([data-library]):not(:has(.demo-chat)) { --build-top-space: 28px; }
+}
 @container (max-width: 655px) {
+  .build-entry .targets .target { padding-inline: 5px; font-size: .79rem; min-height: 38px; }
+  .build-entry .ub-starters { display: grid; }
   .build-entry .ub-starters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .build-entry .ub-starters button { font-size: .85rem; gap: 6px; }
+  .build-entry .ub-starters button { font-size: .82rem; gap: 6px; padding-inline: 4px; min-height: 38px; }
   .build-entry .build-composer :is(.platform-options label, .composer-menu-option) { min-height: 42px; }
   .build-composer[data-ai] .composer-tools :is(summary.icon-button,button.icon-button) { min-height: 36px; }
 }
