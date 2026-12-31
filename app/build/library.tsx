@@ -1,8 +1,9 @@
 import { useLayoutEffect, useState } from "react";
 import Link from "next/link";
-import { Copy, Folder, Globe, LayoutGrid, List, Pencil, RotateCcw, Search, Star, Trash2 } from "lucide-react";
+import { Copy, Folder, Globe, LayoutGrid, List, Pencil, RotateCcw, Star, Trash2 } from "lucide-react";
 import type { Project } from "./project-data";
 import { projectPlatforms } from "./project-data";
+import { ProjectSearch, focusProjectSearch, type ProjectFilter } from "./project-search";
 import ProjectThumbnail from "./project-thumbnail";
 import { useProjectStorage } from "./project-scope";
 import { starters } from "./starters";
@@ -53,20 +54,39 @@ const empty = {
   "Published websites": "When you publish a website from this browser, its link will appear here.",
 };
 
+const status = (p: Project) =>
+  p.trashed ? "In Trash" : publishedPath(p) ? "Published version" : p.awaitingBuild ? "Build pending" : "Draft";
+const types = (p: Project) => projectPlatforms(p).map(t => t.name).join(", ");
+
+export function matchingProjects(projects: Project[], shelf: Shelf, query: string) {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return projects.filter(p => {
+    if (!inShelf(p, shelf)) return false;
+    if (!words.length) return true;
+    const haystack = [p.name, p.folder, p.prompt, status(p), types(p)].join(" ").toLowerCase();
+    return words.every(word => haystack.includes(word));
+  });
+}
+
 export function Library({
   projects,
   update,
   shelf,
+  matches,
+  filterBy,
 }: {
+  filterBy: ProjectFilter;
+  matches: Project[];
   projects: Project[];
   update: (next: Project[]) => void;
   shelf: Shelf;
 }) {
-  const [query, search] = useState("");
+  const { query } = filterBy;
   const [folder, filter] = useState("");
   const [sort, order] = useState("edited");
   const [compact, layout] = useState(false);
   const [feedback, note] = useState("");
+  useLayoutEffect(() => note(""), [query]);
   const [edit, setEdit] = useState<Change>();
   const [problem, setProblem] = useState("");
   const store = useProjectStorage();
@@ -75,18 +95,8 @@ export function Library({
     ...new Set(list.map((p) => p.folder).filter((f): f is string => typeof f === "string" && !!f)),
   ].sort();
   const active = folders.includes(folder) ? folder : "";
-  const status = (p: Project) =>
-    p.trashed ? "In Trash" : publishedPath(p) ? "Published version" : p.awaitingBuild ? "Build pending" : "Draft";
-  const types = (p: Project) =>
-    projectPlatforms(p)
-      .map((t) => t.name)
-      .join(", ");
-  const words = query.trim().toLowerCase().split(/\s+/);
-  const shown = list
-    .filter((p) => {
-      const haystack = [p.name, p.folder, p.prompt, status(p), types(p)].join(" ").toLowerCase();
-      return (!active || p.folder === active) && words.every((word) => haystack.includes(word));
-    })
+  const shown = matches
+    .filter(p => !active || p.folder === active)
     .sort((a, b) =>
       sort === "name"
         ? a.name.localeCompare(b.name)
@@ -110,7 +120,7 @@ export function Library({
             : "",
       );
       if ("trashed" in patch || shelf === "Favorites")
-        document.getElementById("ub-search")?.focus({ preventScroll: true });
+        focusProjectSearch();
     } catch {
       note("Could not save. Check available browser storage and try again.");
     }
@@ -138,7 +148,7 @@ export function Library({
       setEdit(undefined);
       requestAnimationFrame(() => {
         if (document.activeElement === document.body)
-          document.getElementById("ub-search")?.focus({ preventScroll: true });
+          focusProjectSearch();
       });
     } catch (error) {
       setProblem(
@@ -151,20 +161,7 @@ export function Library({
   return (
     <>
       <div className="ub-library-filter">
-        <label>
-          <Search size={15} />
-          <input
-            type="search"
-            value={query}
-            id="ub-search"
-            aria-label="Search projects"
-            placeholder="Search name, type or status"
-            onChange={(e) => {
-              search(e.target.value);
-              note("");
-            }}
-          />
-        </label>
+        <ProjectSearch {...filterBy} />
         <AppSelect
           label="Project folder"
           value={active}
@@ -206,9 +203,10 @@ export function Library({
       <div role="status" className="ub-library-note">
         {feedback ||
           (!shown.length
-            ? query
+            ? query.trim()
               ? "No matching projects."
               : empty[shelf]
+            : query.trim() ? shown.length + (shown.length === 1 ? " result" : " results")
             : shelf === "Published websites"
               ? "Published links saved in this browser. Open a project to publish an update."
               : "")}

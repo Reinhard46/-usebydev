@@ -12,13 +12,13 @@ import {
   LayoutGrid,
   Palette,
   Plus,
-  Search,
   Settings,
   Star,
   Trash2,
   UsersRound,
 } from "lucide-react";
 import type { Usage } from "./build-usage";
+import { focusProjectSearch } from "./project-search";
 import type { Shelf } from "./library";
 import "./build-navigation.css";
 
@@ -48,6 +48,7 @@ function Group({ name, children }: { name: string; children: ReactNode }) {
 export default function BuildNavigation({
   active,
   visit,
+  searchField,
   pick,
   toggle,
   shared,
@@ -60,7 +61,8 @@ export default function BuildNavigation({
   settingsButton,
 }: {
   active: Shelf | "Build";
-  visit: (name: Shelf | "Build", search?: boolean) => void;
+  visit: (name: Shelf | "Build") => void;
+  searchField: ReactNode;
   pick: (name: Picker) => void;
   toggle: () => void;
   shared: () => void;
@@ -72,10 +74,6 @@ export default function BuildNavigation({
   ready: boolean;
   settingsButton: (el: HTMLButtonElement | null) => void;
 }) {
-  const [shortcutKey, setShortcutKey] = useState("Ctrl K");
-  useEffect(() => {
-    if (/Mac|iPhone|iPad/.test(navigator.platform)) setShortcutKey("⌘ K");
-  }, []);
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (
@@ -88,11 +86,11 @@ export default function BuildNavigation({
       )
         return;
       e.preventDefault();
-      if (!e.repeat) visit("My projects", true);
+      if (!e.repeat) focusProjectSearch(true);
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [visit]);
+  }, []);
   function item(name: string, Icon: typeof Box, action: () => void, disabled = false) {
     return (
       <button
@@ -138,15 +136,7 @@ export default function BuildNavigation({
           <Plus size={18} />
           New project
         </button>
-        <button
-          type="button"
-          className="rail-search"
-          aria-keyshortcuts="Meta+k Control+k"
-          onClick={() => visit("My projects", true)}
-        >
-          <Search size={16} />
-          Search projects<kbd aria-hidden>{shortcutKey}</kbd>
-        </button>
+        {searchField}
         <Group name="Workspace">
           {item("Build", Box, () => visit("Build"))}
           {item("My projects", Folder, () => visit("My projects"))}

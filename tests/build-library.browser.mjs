@@ -171,15 +171,62 @@ try {
     await brief.waitFor();
     assert.equal(await brief.inputValue(), "A different draft");
     stage = 7;
-    if (mobile) await visit("Search projects");
-    else await page.keyboard.press("Control+k");
-    const search = page.locator("#ub-search");
-    await search.waitFor();
-    assert(await search.evaluate((el) => el === document.activeElement));
+    await open();
+    const search = rail.getByRole("searchbox", { name: "Search projects" });
+    const main = page.locator("main.build");
+    const position = await main.evaluate(el => el.scrollTop);
+    const oneRing = async field => {
+      // A pending navigation frame must not steal focus from a fast click or shortcut.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      assert(await field.evaluate(el => {
+        const ring = node => getComputedStyle(node).outlineStyle !== "none" &&
+          parseFloat(getComputedStyle(node).outlineWidth) > 0;
+        return el === document.activeElement && ring(el) && !ring(el.parentElement);
+      }));
+    };
+    const tap = el => mobile ? el.tap() : el.click();
+    await tap(search);
+    await oneRing(search);
+    await page.keyboard.type("site");
+    assert.equal(await search.inputValue(), "site");
+    assert.equal(await rail.locator(".project-matches a").count(), 2);
     await search.fill("ios");
     await search.fill("website published");
+    const result = rail.locator(".project-matches a");
+    assert.equal(await result.count(), 1);
+    assert.match(await result.innerText(), /Sample site/);
+    assert.equal(await result.getAttribute("href"), "/projects/sample");
+    assert.equal(await main.evaluate(el => el.scrollTop), position);
+    assert(await brief.isVisible());
+    assert.equal(await brief.inputValue(), "A different draft");
+    assert.equal(page.url(), origin + "/build");
+    await overflow();
+    await search.press("ArrowDown");
+    assert(await result.evaluate(el => el === document.activeElement));
+    await page.keyboard.press("Escape");
+    await oneRing(search);
+    assert.equal(await search.inputValue(), "");
+    await search.fill("unmatched search");
+    await rail.getByText("No matching projects.").waitFor();
+    await tap(button(rail, "Clear search"));
+    await oneRing(search);
+    await visit("My projects");
+    const visibleSearch = page.locator(".sidebar:not([inert]) .project-search input:visible, .workspace:not([inert]) .project-search input:visible");
+    assert.equal(await visibleSearch.count(), 1);
+    if (mobile) await tap(visibleSearch);
+    else await page.keyboard.press("Meta+k");
+    await oneRing(visibleSearch);
+    await visibleSearch.fill("ios");
+    await visibleSearch.fill("website published");
     assert.equal(await page.locator(".ub-library .project-card").count(), 1);
-    await search.fill("");
+    if (!mobile) {
+      await button(rail, "Collapse navigation").click();
+      await page.keyboard.press("Control+k");
+      await oneRing(visibleSearch);
+      assert.equal(await visibleSearch.inputValue(), "website published");
+      await button(page, "Open sidebar").click();
+    }
+    await visibleSearch.fill("");
     const cards = page.locator(".ub-library");
     await button(page, "List view").click();
     await button(cards, "Rename project Sample site").click();
@@ -228,8 +275,10 @@ try {
     await brief.waitFor();
     assert.equal(await brief.inputValue(), "A different draft");
     stage = 10;
-    await visit("My projects");
-    await cards.getByRole("link", { name: "Open Studio", exact: true }).click();
+    await open();
+    await tap(search);
+    await search.fill("Studio");
+    await tap(rail.locator(".project-matches a").filter({ hasText: "Studio" }));
     if (mobile) await button(page.locator(".project-pane-switch"), "Workspace").click();
     await button(page, "Media").click();
     const media = page.locator(".media-panel");

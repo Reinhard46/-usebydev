@@ -7,7 +7,7 @@ import { VisualReference } from "./visual-reference";
 import { readHomeDraft } from "../home/draft";
 import { useBuilder } from "./use-builder";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cleaningBrief, cleaningFiles } from "./examples/cleaning";
 import Image from "next/image";
 import Link from "next/link";
@@ -41,7 +41,8 @@ import { conversationReply } from "./project-smart-assistant";
 import { useProjectChatPreferences } from "../settings/chat-preferences";
 import ControlTooltips from "./control-tooltips";
 import ProfileMenu from "./profile-menu";
-import { Library, Starters, inShelf, type Shelf } from "./library";
+import { Library, Starters, inShelf, matchingProjects, type Shelf } from "./library";
+import { ProjectSearch } from "./project-search";
 import { readMode } from "./chat-state";
 import { IntentPicker, type Intent } from "./intent";
 import { BuildUsage, type Usage } from "./build-usage";
@@ -135,6 +136,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const pathname = usePathname();
   const [view, setView] = useState<Shelf | "Build">("Build");
   const [picker, setPicker] = useState<Picker>();
+  const [projectQuery, searchProjects] = useState("");
   const shelf = view==="Build" ? "My projects" : view;
   const sharedButton = useRef<HTMLButtonElement>(null);
   const viewport = useRef<HTMLElement>(null);
@@ -413,7 +415,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   useEffect(()=>()=>cancelAnimationFrame(nextFocus.current),[]);
 
-  function visit(name: Shelf | "Build", search = false) {
+  function visit(name: Shelf | "Build", keepQuery = false) {
+    if (!keepQuery && name !== view) searchProjects("");
     setView(name);
     showBuild();
     cancelAnimationFrame(nextFocus.current);
@@ -421,8 +424,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       const main=viewport.current;
       if (!main) return;
       main.scrollTop=0;
-      const target = search ? document.getElementById("ub-search") : main;
-      (target ?? main).focus({preventScroll:true});
+      if (!document.activeElement?.matches(".project-search input")) main.focus({preventScroll:true});
     });
   }
 
@@ -799,6 +801,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const activePlan = (!userId || effectiveIntent === "plan") ? planOptions.find(({ id }) => id === planMode) : undefined;
   const allProjects = loadedProjects ?? [];
   const projects = allProjects.filter(p=>!p.trashed);
+  const projectFilter = { query: projectQuery, search: searchProjects };
+  const matches = useMemo(
+    () => matchingProjects(loadedProjects ?? [], shelf, projectQuery),
+    [loadedProjects, shelf, projectQuery],
+  );
 
   function planDraft(question: string, brief: string, revision = 0, selection = selectedTargets, mode = planMode) {
     const platforms: Target[] = selection.length ? selection : ["web"];
@@ -979,8 +986,17 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             <button type="button" className="nav-item current" aria-current="true" onClick={openSettings}><Settings size={18} aria-hidden="true" />Settings</button>
           </div>
         </> : <BuildNavigation active={view} visit={visit} pick={openPicker}
+          searchField={<ProjectSearch {...projectFilter}
+            placeholder={shelf === "My projects" ? "Search projects" : shelf === "Published websites" ? "Search published" : "Search " + shelf.toLowerCase()}
+            matches={view === "Build" || mobileLayout ? matches : undefined}
+            showResults={() => visit(shelf, true)} />}
           ready={!!loadedProjects && !!userId} busy={composerBusy} usage={usage} failed={usageStatus==="failed"}
-          toggle={()=>{toggleSidebar();requestAnimationFrame(()=>sidebarToggle.current?.focus({preventScroll:true}));}}
+          toggle={() => {
+            toggleSidebar();
+            requestAnimationFrame(() => {
+              if (!document.activeElement?.matches(".project-search input")) sidebarToggle.current?.focus({ preventScroll: true });
+            });
+          }}
           shared={()=>{
             showBuild();
             requestAnimationFrame(()=>{
@@ -1387,7 +1403,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 <button className="secondary" disabled={composerBusy} onClick={() => openPicker("New project")}><Plus size={16} />New project</button>
               </div>
             </div>
-            {loadedProjects && <Library key={shelf} shelf={shelf} projects={allProjects} update={setProjects} />}
+            {loadedProjects && <Library key={shelf} shelf={shelf} projects={allProjects} update={setProjects} matches={matches} filterBy={projectFilter} />}
             {loadedProjects && <ProjectBackupControls projectCount={projects.length} onProjectsRestored={setProjects} />}
           </section>
         </main>}

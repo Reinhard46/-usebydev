@@ -1,13 +1,15 @@
-.ub-starters,.ub-library-filter,.ub-card-tools,.ub-card-tools form,.ub-card-tools summary,.ub-card-tools button,.ub-library-filter>label,.ub-library-filter button {display:flex; align-items:center; gap:8px}
+.ub-starters,.ub-library-filter,.ub-card-tools,.ub-card-tools form,.ub-card-tools summary,.ub-card-tools button,.ub-library-filter button:not(.project-search-clear) {display:flex; align-items:center; gap:8px}
 .ub-starters,.ub-library-filter { flex-wrap:wrap }
 .ub-starters { justify-content:center; margin:18px auto 6px; gap:12px }
 .ub-starters button { white-space:nowrap; background:transparent; border-radius:10px; padding:8px 14px; min-height:36px }
 .ub-library-filter { margin-top:14px }
-.ub-library-filter>label,.ub-library-filter button,.ub-card-tools form { border:1px solid var(--line); padding:7px 10px; border-radius:9px; font-size:.85rem; max-width:100% }
-.ub-library-filter>label { width:min(100%,300px) }
-.ub-library-filter>label:focus-within { outline:2px solid #5683eb }
-.ub-library-filter input,.ub-card-tools input { background:transparent; min-width:0; width:100%; color:inherit }
-.ub-library-filter button { overflow-wrap:anywhere }
+.ub-library-filter button:not(.project-search-clear),.ub-card-tools form { border:1px solid var(--line); padding:7px 10px; border-radius:9px; font-size:.85rem; max-width:100% }
+.ub-library-filter > .project-search { width:min(100%,300px) }
+@media (min-width:761px) {
+  .shell[data-build]:not(.sidebar-hidden) .ub-library-filter > .project-search { display:none }
+}
+.ub-card-tools input { background:transparent; min-width:0; width:100%; color:inherit }
+.ub-library-filter button:not(.project-search-clear) { overflow-wrap:anywhere }
 .ub-library-note { color:var(--muted); font-size:.85rem; min-height:22px; margin-top:4px }
 .build .ub-library { grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); padding:0;border:0;gap:20px;align-items:start }
 .ub-library .project-card>a { display:block; color:inherit; text-decoration:none }
@@ -19,7 +21,7 @@
 .ub-card-tools summary,.ub-card-tools button { min-height:32px; padding-inline:6px; cursor:pointer; overflow-wrap:anywhere; border-radius:6px }
 .ub-card-tools button:hover,.ub-card-tools summary:hover {background:var(--surface)}
 .ub-card-tools button[aria-pressed=true] {color:#efa536}
-.ub-library-filter button[aria-pressed=true],.ub-library-nav button[aria-pressed=true] {background:#285ce52b;color:#84b0ff}
+.ub-library-filter button:not(.project-search-clear)[aria-pressed=true],.ub-library-nav button[aria-pressed=true] {background:#285ce52b;color:#84b0ff}
 .ub-library-nav .nav-item { white-space:nowrap; width:100%; font-size:.92rem }
 .build .projects { margin-top:32px }
 @media(max-width:640px){.ub-starters{display:grid;grid-template-columns:1fr 1fr;gap:7px}.ub-starters button{font-size:.8rem;padding-inline:5px}}
@@ -27,10 +29,10 @@
 .build[data-library] .projects {margin-top:0}
 .ub-library-filter {font-size:.85rem}
 .ub-library-filter>.app-select-field {max-width:min(220px,100%)}
-.ub-library-filter>label,.ub-library-filter .app-select {min-height:40px;background:var(--inset)}
+.ub-library-filter .app-select {min-height:40px;background:var(--inset)}
 .ub-views {margin-left:auto;display:flex;gap:4px}
 .ub-views button {height:40px}
-.ub-library-filter button[aria-pressed=true] {background:#225de0;color:white}
+.ub-library-filter button:not(.project-search-clear)[aria-pressed=true] {background:#225de0;color:white}
 .ub-library .project-card {min-width:0}
 .ub-library .kind {white-space:normal;overflow-wrap:anywhere}
 .ub-card-tools {align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:3px}
@@ -50,8 +52,7 @@
 .ub-library[data-list] .ub-public-link {max-width:100%;flex:0 1 230px}
 @container (max-width:640px){
   .projects-heading {flex-wrap:wrap}
-  .ub-library-filter > label {width:100%}
-  .ub-library-filter > label input {font-size:1rem}
+  .ub-library-filter > .project-search {width:100%}
   .ub-library-filter>.app-select-field {width:calc(50% - 4px);max-width:none}
   .ub-card-tools button:has(span) {max-width:none;width:auto}
   .ub-card-tools button {min-height:40px}

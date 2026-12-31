@@ -18,7 +18,6 @@
   font-size: 1.25rem;
 }
 .rail-new,
-.rail-search,
 .rail-group > button,
 .rail-usage {
   display: flex;
@@ -38,17 +37,7 @@
 .rail-new:hover:enabled {
   background: #154dc9;
 }
-.rail-search {
-  background: var(--inset);
-  color: var(--muted);
-  border: 1px solid var(--line);
-  margin: 10px 0;
-}
-.rail-search kbd {
-  margin-left: auto;
-  font: inherit;
-  font-size: 0.79rem;
-}
+.sidebar-main > .project-search { margin: 10px 0 }
 .rail-group > button {
   color: var(--muted);
   justify-content: space-between;
@@ -59,8 +48,7 @@
   padding-inline: 9px;
 }
 .rail-group > button:hover,
-.rail-usage:hover,
-.rail-search:hover {
+.rail-usage:hover {
   color: var(--text);
 }
 .rail-group > button[aria-expanded="false"] svg {
@@ -137,10 +125,10 @@ html[data-theme="light"] .rail-group .current svg {
     min-height: 31px;
   }
   .rail-new,
-  .rail-search {
+  .sidebar-main .project-search > input[type="search"] {
     min-height: 34px;
   }
-  .rail-search {
+  .sidebar-main > .project-search {
     margin-block: 6px;
   }
   .rail-usage {
@@ -153,8 +141,7 @@ html[data-theme="light"] .rail-group .current svg {
     --sidebar-width: min(310px, calc(100vw - 38px));
   }
   .shell[data-build] .sidebar .nav-item,
-  .rail-new,
-  .rail-search {
+  .rail-new {
     min-height: 42px;
   }
   .rail-group > button {
@@ -163,11 +150,8 @@ html[data-theme="light"] .rail-group .current svg {
   .rail-heading {
     padding-bottom: 11px;
   }
-  .rail-search {
+  .sidebar-main > .project-search {
     margin-block: 8px;
-  }
-  .rail-search kbd {
-    display: none;
   }
   .rail-usage {
     padding-bottom: 8px;
