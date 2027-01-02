@@ -1,15 +1,19 @@
 .shell[data-build] .build {
-  padding-inline: max(28px, (100% - 1100px) / 2);
+  padding-inline: max(16px, (100% - 1100px) / 2);
+  scrollbar-gutter: stable both-edges;
 }
 .shell[data-build] .build:not([data-library]):not(:has(.demo-chat)) {
-  --build-top-space: clamp(24px, 5.5dvh, 74px);
+  --build-top-space: clamp(26px, 50dvh - 315px, 225px);
 }
-.build-entry > .project-search { max-width: 360px; margin: 0 auto 18px; }
+.shell[data-build] .build:has(.recent-projects):not(:has(.demo-chat)) {
+  --build-top-space: clamp(24px, 44dvh - 310px, 165px);
+}
+.build-entry:not(:has(.demo-chat)) .intro p { margin: 17px 0 24px; }
 .build-entry .intro h1 { font-weight: 700; }
 .build-entry .intro em { font-weight: inherit; }
 .build-entry > .build-composer { max-width: 840px; }
-.build-entry .build-composer[data-ai]:not(:has(.demo-chat, .smart-review)) #brief { min-height: 70px }
-.build-entry > .targets { justify-content: center; margin-bottom: 16px; }
+.build-entry .build-composer[data-ai]:not(:has(.demo-chat, .smart-review)) #brief { min-height: 88px }
+.build-entry > .targets { justify-content: center; margin-bottom: 20px; }
 .build-entry .targets .target {
   background: transparent;
   border-radius: 9px;
@@ -64,7 +68,6 @@
 .build-entry .build-composer:not(:has(.demo-chat,.smart-review)) #brief {
   max-height: clamp(96px, 38dvh - 80px, 20lh);
 }
-.build-entry .build-composer .brief-feedback:has(.brief-count) #brief-status:empty { display: none; }
 .build-entry .brief-warning button { min-width: 105px; }
 .build-composer .brief-plan {
   display: flex;
@@ -114,10 +117,14 @@
 }
 .build-entry .build-composer .platform-options label { min-height: 36px; }
 @media (max-width: 760px) {
-  .shell[data-build] .build { padding-inline: 16px; }
-  .shell[data-build] .build:not([data-library]):not(:has(.demo-chat)) { --build-top-space: 28px; }
+  .shell[data-build] .build { padding-inline: 12px; }
+  .shell[data-build] .build:not([data-library]):not(:has(.demo-chat)) { --build-top-space: clamp(14px, 4dvh, 38px); }
+  .shell[data-build] .build:has(.recent-projects):not(:has(.demo-chat)) { --build-top-space: 26px; }
+  .build-entry .build-composer[data-ai]:not(:has(.demo-chat, .smart-review)) #brief { min-height: 96px; }
 }
 @container (max-width: 655px) {
+  .build-entry:not(:has(.demo-chat)) .intro p { margin: 12px 0 18px; }
+  .build-entry > .targets { margin-bottom: 14px; }
   .build-entry .targets .target { padding-inline: 5px; font-size: .79rem; min-height: 38px; }
   .build-entry .ub-starters { display: grid; }
   .build-entry .ub-starters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -1,4 +1,4 @@
-.project-card .thumbnail {
+:is(.project-card, .recent-project) .thumbnail {
   position: relative;
   isolation: isolate;
   overflow: hidden;

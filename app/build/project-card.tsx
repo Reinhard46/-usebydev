@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { Copy, Ellipsis, Eye, FolderInput, Globe, Pencil, RotateCcw, Star, Trash2 } from "lucide-react";
+import { ChevronRight, Copy, Ellipsis, Eye, FolderInput, Globe, Pencil, RotateCcw, Star, Trash2 } from "lucide-react";
 import { projectPlatforms, type Project } from "./project-data";
 import ProjectThumbnail from "./project-thumbnail";
 
@@ -36,6 +36,27 @@ function lastEdited(time: number, now: number) {
   if (minutes < 1440) return Math.floor(minutes / 60) + "h ago";
   const days = Math.floor(minutes / 1440);
   return days === 1 ? "1 day ago" : days + " days ago";
+}
+
+type TimedProject = { project: Project; now: number };
+
+function Edited({ project, now }: TimedProject) {
+  const edited = project.editedAt;
+  if (!edited || !Number.isFinite(edited) || Math.abs(edited) > 8.64e15) return null;
+  const date = new Date(edited);
+  return <time dateTime={date.toISOString()} title={date.toLocaleString()}>{lastEdited(edited, now)}</time>;
+}
+
+export function RecentProject({ project, now }: TimedProject) {
+  return <Link className="recent-project" href={"/projects/" + encodeURIComponent(project.id)}
+    prefetch={false} aria-label={"Open " + project.name}>
+    <ProjectThumbnail project={project} />
+    <span>
+      <strong title={project.name}>{project.name}</strong>
+      <Edited project={project} now={now} />
+    </span>
+    <ChevronRight size={16} aria-hidden />
+  </Link>;
 }
 
 type Actions = {
@@ -176,7 +197,6 @@ export default function ProjectCard({ project, edit, change, published, now }: A
   now: number;
 }) {
   const state = status(project);
-  const edited = project.editedAt;
   const body = <>
     <ProjectThumbnail project={project} />
     <span className="project-name">
@@ -185,10 +205,7 @@ export default function ProjectCard({ project, edit, change, published, now }: A
     </span>
     <span className="project-meta">
       <span className="project-status" data-status={state}>{state}</span>
-      {!!edited && Number.isFinite(edited) && Math.abs(edited) <= 8.64e15 &&
-        <time dateTime={new Date(edited).toISOString()} title={new Date(edited).toLocaleString()}>
-          {lastEdited(edited, now)}
-        </time>}
+      <Edited project={project} now={now} />
       {project.folder && <span className="project-folder" title={project.folder}>{project.folder}</span>}
     </span>
   </>;

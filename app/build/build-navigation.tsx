@@ -1,13 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Project } from "./project-data";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import {
   Bookmark,
   Box,
   ChevronDown,
   ChevronRight,
-  ChevronsLeft,
   X,
   CircleHelp,
   Folder,
@@ -15,7 +14,6 @@ import {
   Images,
   LayoutGrid,
   Palette,
-  Plus,
   Settings,
   Star,
   Trash2,
@@ -52,7 +50,7 @@ function Group({ name, children }: { name: string; children: ReactNode }) {
 export default function BuildNavigation({
   active,
   visit,
-  searchField,
+  openSearch,
   favorites,
   mobile,
   pick,
@@ -68,7 +66,7 @@ export default function BuildNavigation({
 }: {
   active: Shelf | "Build";
   visit: (name: Shelf | "Build") => void;
-  searchField: ReactNode;
+  openSearch: () => void;
   favorites: Project[];
   mobile: boolean;
   pick: (name: Picker) => void;
@@ -82,6 +80,7 @@ export default function BuildNavigation({
   ready: boolean;
   settingsButton: (el: HTMLButtonElement | null) => void;
 }) {
+  const search = useEffectEvent(openSearch);
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (
@@ -95,14 +94,11 @@ export default function BuildNavigation({
         return;
       e.preventDefault();
       if (e.repeat) return;
-      if (!focusProjectSearch(true) && mobile) {
-        document.querySelector<HTMLButtonElement>(".sidebar-toggle")?.click();
-        requestAnimationFrame(() => focusProjectSearch(true));
-      }
+      if (!focusProjectSearch(true)) search();
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [mobile]);
+  }, []);
   function item(name: string, Icon: typeof Box, action: () => void, disabled = false) {
     return (
       <button
@@ -139,16 +135,11 @@ export default function BuildNavigation({
             <span className="brand-dev">Dev</span>
           </span>
         </a>
-        <button type="button" className="icon-button" aria-label="Collapse navigation" onClick={toggle}>
-          {mobile ? <X size={18} /> : <ChevronsLeft size={18} />}
-        </button>
+        {mobile && <button type="button" className="icon-button" aria-label="Close navigation" data-tooltip-disabled onClick={toggle}>
+          <X size={18} />
+        </button>}
       </div>
       <div className="sidebar-main">
-        <button type="button" className="rail-new" disabled={busy} onClick={() => pick("New project")}>
-          <Plus size={18} />
-          New project
-        </button>
-        {searchField}
         <Group name="Workspace">
           {item("Build", Box, () => visit("Build"))}
           {item("My projects", Folder, () => visit("My projects"))}

@@ -48,52 +48,6 @@ html[data-theme="light"] .project-search > input[type="search"]:focus { outline-
   border-radius: 7px;
 }
 .project-search-clear:hover { background: var(--surface) }
-.project-matches {
-  position: absolute;
-  z-index: 3;
-  top: calc(100% + 6px);
-  width: 100%;
-  max-height: min(360px, 48dvh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scroll-padding-bottom: 46px;
-  padding: 5px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: 0 10px 24px #0002;
-  border-radius: 10px;
-}
-.project-matches p { margin: 5px 8px; color: var(--muted); font-size: .8rem }
-.project-matches :is(a,button) {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px;
-  color: var(--text);
-  font-size: .89rem;
-  border-radius: 7px;
-}
-.project-matches .project-search-all {
-  position: sticky;
-  bottom: 0;
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  border-radius: 0 0 6px 6px;
-  min-height: 40px;
-  font-weight: 600;
-}
-.project-matches :is(a,button):is(:hover,:focus-visible) { background: var(--selected) }
-.project-matches span { min-width: 0 }
-.project-matches svg { flex: none }
-.project-matches strong, .project-matches small, .project-search-folder {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.project-matches small { color: var(--muted); font-size: .79rem }
 @media (max-width: 760px) {
   .project-search > input[type="search"] { font-size: 1rem; min-height: 42px }
 }

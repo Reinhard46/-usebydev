@@ -63,6 +63,45 @@ try {
     await brief.waitFor();
     assert.equal(await rail.locator(".rail-favorites").count(), 0);
     assert.equal(await page.locator(".projects-heading").count(), 0);
+    assert.equal(await rail.locator(".rail-new, .project-search").count(), 0);
+    assert.equal(await page.getByRole("searchbox").count(), 0);
+    const layoutFits = () => page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const center = box => box.x + box.width / 2;
+      const panel = rect(".workspace");
+      const title = rect(".topbar .draft-title");
+      const actions = rect(".top-actions");
+      return Math.abs(center(title) - center(panel)) <= 1 &&
+        Math.abs(center(rect(".build-composer")) - center(panel)) <= 1 &&
+        (title.top >= actions.bottom || (title.right <= actions.left && title.left >= rect(".top-left").right));
+    });
+    assert(await layoutFits());
+    const toggle = page.locator(".topbar .sidebar-toggle");
+    if (mobile) {
+      await toggle.press("Enter");
+      await page.waitForFunction(() => document.activeElement?.matches(".rail-heading button"));
+      // The close control receives focus while sliding in. Its tooltip would cover the first group.
+      assert.equal(await page.locator(".workspace-control-tooltip:visible").count(), 0);
+      await page.keyboard.press("Tab");
+      assert(await rail.evaluate(el => el.contains(document.activeElement)));
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.activeElement?.matches(".topbar .sidebar-toggle"));
+    } else {
+      const toggleAndSettle = async () => {
+        await toggle.click();
+        await page.locator(".shell").evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        assert(await layoutFits());
+      };
+      await toggleAndSettle();
+      await page.reload();
+      await brief.waitFor();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      assert.equal(await page.getByRole("searchbox").count(), 0);
+      await toggleAndSettle();
+      await page.setViewportSize({ width: 820, height: 920 });
+      assert(await layoutFits());
+      await page.setViewportSize({ width, height: 960 });
+    }
     await brief.fill("Design a shop");
     await open();
     await rail.getByText("Creative tools", { exact: true }).waitFor();
@@ -128,7 +167,14 @@ try {
     await press("Use template");
     assert.match(await brief.inputValue(), /Include a work gallery/);
     assert.match(await brief.inputValue(), /Design a shop/);
-    await visit("New project");
+    await visit("My projects");
+    const create = button(page.locator("main.build"), "New project");
+    await create.press("Enter");
+    await press("Start with a template");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => document.activeElement?.matches(".shelf-actions .new-project"));
+    await create.click();
     await press("Start with a template");
     await dialog.locator("textarea").fill("Only this new brief.");
     await press("Use template");
@@ -138,7 +184,8 @@ try {
     await visit("Shared projects");
     await dialog.getByText("Use Team", { exact: false }).waitFor();
     await press("Close shared projects");
-    await visit("New project");
+    await visit("My projects");
+    await button(page.locator("main.build"), "New project").click();
     await press("Start from scratch");
     await page.waitForFunction(() => document.querySelector("#brief")?.value === "");
     await brief.fill("Create a photography portfolio for Luma Studio. Add a gallery.");
@@ -202,10 +249,13 @@ try {
     assert.equal(await brief.inputValue(), "A different draft");
     assert.equal(await title.innerText(), "Client site");
     stage = 7;
-    await open();
-    const search = rail.getByRole("searchbox", { name: "Search projects" });
     const main = page.locator("main.build");
-    const position = await main.evaluate(el => el.scrollTop);
+    const search = main.getByRole("searchbox", { name: "Search projects" });
+    const recent = main.locator(".recent-projects");
+    assert.equal(await recent.getByRole("link").count(), 2);
+    assert.equal(await recent.getByRole("link", { name: "Open Sample site" }).getAttribute("href"), "/projects/sample");
+    await button(recent, "View all").click();
+    await search.waitFor();
     const oneRing = async field => {
       // A pending navigation frame must not steal focus from a fast click or shortcut.
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
@@ -222,29 +272,28 @@ try {
     await oneRing(search);
     await page.keyboard.type("site");
     assert.equal(await search.inputValue(), "site");
-    assert.equal(await rail.locator(".project-matches a").count(), 2);
+    const result = main.locator(".ub-library .card-content");
+    assert.equal(await result.count(), 2);
     await search.fill("ios");
     await search.fill("website published");
-    const result = rail.locator(".project-matches a");
     assert.equal(await result.count(), 1);
     assert.match(await result.innerText(), /Sample site/);
     assert.equal(await result.getAttribute("href"), "/projects/sample");
-    assert.equal(await main.evaluate(el => el.scrollTop), position);
-    assert(await brief.isVisible());
-    assert.equal(await brief.inputValue(), "A different draft");
     assert.equal(page.url(), origin + "/build");
     await overflow();
-    await search.press("ArrowDown");
-    assert(await result.evaluate(el => el === document.activeElement));
-    await page.keyboard.press("Escape");
+    await search.press("Escape");
     await oneRing(search);
     assert.equal(await search.inputValue(), "");
     await search.fill("unmatched search");
-    await rail.getByText("No matching projects.").waitFor();
-    await tap(button(rail, "Clear search"));
+    await main.getByText("No matching projects.").waitFor();
+    await tap(button(main, "Clear search"));
     await oneRing(search);
-    // Filtering the library also scopes the sidebar preview, even behind a mobile drawer.
-    await visit("My projects");
+    await visit("Build");
+    await brief.waitFor();
+    assert.equal(await brief.inputValue(), "A different draft");
+    await page.keyboard.press("Control+k");
+    await search.waitFor();
+    await oneRing(search);
     const folder = page.getByRole("combobox", { name: "Project folder" });
     const filters = page.locator(".filter-toggle");
     const selectFolder = async name => {
@@ -283,20 +332,19 @@ try {
     await tap(sort);
     await tap(page.getByRole("option", { name: "Name A–Z", exact: true }));
     assert.equal(await sort.innerText(), "Name A–Z");
-    await open();
     await tap(search);
     await search.fill("published");
     assert.equal(await result.count(), 0);
     assert.equal(await page.locator(".ub-library .project-card").count(), 0);
-    await tap(button(rail, "Search all folders"));
+    await tap(button(main, "Search all folders"));
     await oneRing(search);
     assert.equal(await search.inputValue(), "published");
-    assert.equal(await result.count(), mobile ? 1 : 0);
+    assert.equal(await result.count(), 1);
     assert.equal(await page.locator(".ub-library .project-card").count(), 1);
     assert.equal(await page.locator(".project-count").innerText(), "1");
     await search.press("Escape");
     await visit("My projects");
-    const visibleSearch = page.locator(".sidebar:not([inert]) .project-search input:visible, .workspace:not([inert]) .project-search input:visible");
+    const visibleSearch = page.getByRole("searchbox");
     assert.equal(await visibleSearch.count(), 1);
     if (mobile) await tap(visibleSearch);
     else await page.keyboard.press("Meta+k");
@@ -305,7 +353,7 @@ try {
     await visibleSearch.fill("website published");
     assert.equal(await page.locator(".ub-library .project-card").count(), 1);
     if (!mobile) {
-      await button(rail, "Collapse navigation").click();
+      await button(page, "Close sidebar").click();
       await page.keyboard.press("Control+k");
       await oneRing(visibleSearch);
       assert.equal(await visibleSearch.inputValue(), "website published");
@@ -387,7 +435,7 @@ try {
     await brief.waitFor();
     await rail.locator(".rail-favorites a").waitFor({ state: "attached" });
     assert.equal(await rail.locator(".rail-favorites a").getAttribute("href"), "/projects/sample");
-    assert.equal(await cards.locator("article").count(), 2);
+    assert.equal(await recent.getByRole("link").count(), 2);
     await tap(button(main, "View all"));
     assert.equal(await cards.getAttribute("data-list"), "true");
     await selectFolder("Client");
@@ -411,10 +459,7 @@ try {
     await brief.waitFor();
     assert.equal(await brief.inputValue(), "A different draft");
     stage = 10;
-    await open();
-    await tap(search);
-    await search.fill("Studio");
-    await tap(rail.locator(".project-matches a").filter({ hasText: "Studio" }));
+    await tap(main.getByRole("link", { name: "Open Studio", exact: true }));
     if (mobile) await button(page.locator(".project-pane-switch"), "Workspace").click();
     await button(page, "Media").click();
     const media = page.locator(".media-panel");

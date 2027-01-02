@@ -288,15 +288,16 @@ try {
   assert.deepEqual(payloads.at(-1).history, []);
 
   step = "resume an unfinished plan";
-  await composer.locator(".draft-title button").click();
-  const projectName = composer.getByRole("textbox", { name: "Project name", exact: true });
+  await page.locator(".topbar .draft-title button").click();
+  const projectName = page.getByRole("textbox", { name: "Project name", exact: true });
   await projectName.fill("Local arts studio");
   await projectName.press("Enter");
   const change = "Add a gallery of glazed cups.";
   await field.fill(change);
   const sidebar = page.locator("#workspace-sidebar");
   if (await sidebar.evaluate(el => el.inert)) await page.getByRole("button", {name:"Open sidebar"}).click();
-  await sidebar.getByRole("button", {name:"New project"}).click();
+  await sidebar.getByRole("button", {name:"My projects"}).click();
+  await page.locator("main.build").getByRole("button", {name:"New project"}).click();
   await page.getByRole("dialog", {name:"New project"}).getByRole("button", {name:"Start from scratch"}).click();
   assert.equal(await field.inputValue(), "");
   assert.equal(await composer.locator(".brief-plan").count(), 0);
@@ -305,7 +306,7 @@ try {
   await page.getByRole("dialog").getByRole("button", {name: /Local arts studio/}).first().click();
   await buildPlan.waitFor();
   assert.equal(await field.inputValue(), change);
-  assert.equal(await composer.locator(".draft-title button").innerText(), "Local arts studio");
+  assert.equal(await page.locator(".topbar .draft-title button").innerText(), "Local arts studio");
   assert.equal(await composer.getByText("Continue without").count(), 0);
   assert(await buildPlan.isEnabled());
   assert.equal(await composer.locator(".ub-ref-options [aria-pressed=true]").count(), 0);

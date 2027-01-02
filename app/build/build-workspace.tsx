@@ -36,7 +36,7 @@ import SmartReview, { useSmartReview } from "./smart-review";
 import SmartHints from "./smart-hints";
 import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "./demo-chat";
 import DraftHistory from "./draft-history";
-import { DraftHeader } from "./draft-header";
+import { DraftTitle, DraftControls } from "./draft-header";
 import { decodeDraft, encodeDraft, suggestProjectName } from "./draft-title";
 import type { DraftFeedback, ReplyStage } from "./draft-message";
 import type { ChatTurn, DemoTurn } from "./demo-chat";
@@ -44,8 +44,8 @@ import { conversationReply } from "./project-smart-assistant";
 import { useProjectChatPreferences } from "../settings/chat-preferences";
 import ControlTooltips from "./control-tooltips";
 import ProfileMenu from "./profile-menu";
-import { Library, Starters, defaultListing, projectListing, type Shelf, isLibraryShelf } from "./library";
-import { ProjectSearch } from "./project-search";
+import { Library, RecentProjects, Starters, defaultListing, projectListing, type Shelf, isLibraryShelf } from "./library";
+import { focusProjectSearch } from "./project-search";
 import { readMode } from "./chat-state";
 import { IntentPicker, type Intent } from "./intent";
 import { BuildUsage, type Usage } from "./build-usage";
@@ -263,7 +263,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
     setError(previous => !stored.persisted ? failure : previous === failure ? "" : previous);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     function handleStorage(event: StorageEvent) {
       if (event.key === projectStorageKey || event.key === null) refreshProjects();
     }
@@ -449,15 +449,15 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   useEffect(()=>()=>cancelAnimationFrame(nextFocus.current),[]);
 
   function setView(name: Shelf | "Build") {
-    if (name !== view && !(view === "Build" && name === "My projects")) {
+    if (name !== view) {
       changeListing(defaultListing);
       searchProjects("");
     }
     setActiveView(name);
   }
 
-  function visit(name: Shelf | "Build", keepQuery = false) {
-    if (!keepQuery) searchProjects("");
+  function visit(name: Shelf | "Build", focusSearch = false) {
+    if (!focusSearch) searchProjects("");
     setView(name);
     showBuild();
     cancelAnimationFrame(nextFocus.current);
@@ -465,6 +465,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       const main=viewport.current;
       if (!main) return;
       main.scrollTop=0;
+      if (focusSearch && focusProjectSearch(true)) return;
       if (!document.activeElement?.matches(".project-search input")) main.focus({preventScroll:true});
     });
   }
@@ -479,7 +480,10 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
 
   function closePicker() {
     setPicker(undefined);
-    if (mobileLayout) requestAnimationFrame(()=>sidebarToggle.current?.focus({preventScroll:true}));
+    // A dialog restores its opener unless it was inside the now closed drawer.
+    if (mobileLayout) requestAnimationFrame(() => {
+      if (document.activeElement === document.body) sidebarToggle.current?.focus({ preventScroll: true });
+    });
   }
 
   function insertResource(text: string, photo?: BriefImage) {
@@ -960,7 +964,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
       setChatOpen(true);
       setDraftContext(undefined);
       setPrompt(value=>value!==prompt ? value : draftContext?.kind === "restore" ? draftContext.previous : "");
-      if (composer.current?.form?.contains(document.activeElement) && !document.activeElement?.closest(".draft-header")) {
+      if (composer.current?.form?.contains(document.activeElement) && !document.activeElement?.closest(".draft-controls")) {
         composer.current.focus({ preventScroll: true });
       }
     });
@@ -1040,18 +1044,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             <button type="button" className="nav-item current" aria-current="true" onClick={openSettings}><Settings size={18} aria-hidden="true" />Settings</button>
           </div>
         </> : <BuildNavigation active={view === "Build" ? "Build" : libraryTitle} favorites={favorites} mobile={mobileLayout} visit={visit} pick={openPicker}
-          searchField={<ProjectSearch {...projectFilter}
-            placeholder={shelf === "My projects" ? "Search projects" : shelf === "Published websites" ? "Search published" : "Search " + shelf.toLowerCase()}
-            matches={view === "Build" || mobileLayout || (listing.active && !listing.shown.length) ? listing.shown : undefined}
-            folder={listing.active}
-            clearFolder={() => changeListing({ ...listingOptions, folder: "" })}
-            showResults={() => visit(shelf, true)} />}
+          openSearch={() => visit(shelf, true)}
           ready={!!loadedProjects && !!userId} busy={composerBusy} usage={usage} failed={usageStatus==="failed"}
           toggle={() => {
             toggleSidebar();
-            requestAnimationFrame(() => {
-              if (!document.activeElement?.matches(".project-search input")) sidebarToggle.current?.focus({ preventScroll: true });
-            });
+            requestAnimationFrame(() => sidebarToggle.current?.focus({ preventScroll: true }));
           }}
           shared={()=>{
             showBuild();
@@ -1075,11 +1072,12 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             {workspaceBack && !sidebarOpen && <button type="button" className="workspace-back workspace-header-back" aria-label={backLabel} onClick={workspaceBack}>
               <ArrowLeft size={17} aria-hidden="true" /><span>Back</span>
             </button>}
-            {inSettings ? <strong>Settings</strong> : <>
-              <button className="build-home" type="button" onClick={() => visit("Build")}>Workspace <ChevronRight size={14} /></button>
-              <strong>{view === "Build" ? "Build" : libraryTitle}</strong>
-            </>}
+            {!inSettings && view !== "Build" &&
+              <button className="build-home" type="button" onClick={() => visit("Build")}>Build <ChevronRight size={14} /></button>}
+            <strong>{inSettings ? "Settings" : view === "Build" ? "Build" : libraryTitle}</strong>
           </div>
+          {!inSettings && view === "Build" && userId &&
+            <DraftTitle name={draftName} change={setDraftName} suggestion={suggestProjectName(currentPlan?.brief ?? prompt)} />}
           <div className="top-actions">
             {panelActions.map(({ id, label, icon: Icon }) => <button key={id} type="button" className="icon-button" title={label} aria-label={label}
               aria-expanded={panel === id} data-has-alerts={id === "notifications" && hasNotifications || undefined}
@@ -1169,7 +1167,6 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             onOpenSection={openSettingsPage} onProjectsChange={setProjects} />
           : <main ref={viewport} className="build" data-library={view!=="Build"||undefined} aria-label="Build content" tabIndex={0}>
           <div className="build-entry" hidden={view!=="Build"}>
-            {view === "Build" && !mobileLayout && sidebarHidden && <ProjectSearch {...projectFilter} matches={listing.shown} showResults={() => visit("My projects", true)} />}
             <section className="intro">
               <h1>What will you <em>build?</em></h1>
               <p>Describe your idea, then use Smart to refine it.</p>
@@ -1198,12 +1195,6 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                 sendBrief();
               }}>
               {(reviewing || showingHints) && <div className="smart-edge" aria-hidden="true" />}
-              {userId && <DraftHeader name={draftName} change={setDraftName}
-                suggestion={suggestProjectName(currentPlan?.brief ?? prompt)}
-                saved={savedText ? "Saved on this device" : chatTurns.length ? "Saved in this tab" : ""}
-                photos={Boolean(briefImages.length || missingPhotos)}
-                failed={saveFailed || chatSaveFailed} retry={() => retrySave(n => n + 1)}
-                active={activeDraft} busy={composerBusy} close={toggleDraft} />}
               {(chatOpen || reviewing) && <div className="smart-space">
                 {chatOpen && <DemoChat activity={builder.pending ? builder.activity : undefined}
                   turns={chatTurns}
@@ -1303,6 +1294,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                       : !blocked && usage && usage.remaining <= 3 ? `${usage.remaining} AI ${usage.remaining === 1 ? "request" : "requests"} left today.`
                       : null)}
                 </div>
+                {userId && <DraftControls
+                  saved={savedText ? "Saved on this device" : chatTurns.length ? "Saved in this tab" : ""}
+                  photos={Boolean(briefImages.length || missingPhotos)}
+                  failed={saveFailed || chatSaveFailed} retry={() => retrySave(n => n + 1)}
+                  active={activeDraft} busy={composerBusy} close={toggleDraft} />}
                 {visibleBrief.length >= 3500 && <span className="brief-count" data-over={overLimit}>{visibleBrief.length} / {briefLimit}</span>}
               </div>
               <div ref={composerFooter} className="composer-footer" role="group" aria-label="Builder tools" onKeyDown={(event) => {
@@ -1459,10 +1455,11 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
           {error && <p className="error" role="status">{error}</p>}
           <section className="projects" id="build-projects" aria-label="Project library" tabIndex={-1} aria-busy={!loadedProjects}>
             {userId && <SharedProjects trigger={sharedButton} key={userId} store={store} update={setProjects} disabled={composerBusy || !loadedProjects} />}
-            {loadedProjects && <Library mobile={mobileLayout} shelf={shelf} update={setProjects} listing={listing}
-              recent={view === "Build" ? recent : undefined} selectTab={selectTab} viewAll={() => visit("My projects")}
-              create={() => openPicker("New project")} busy={composerBusy}
-              changeListing={changeListing} filterBy={projectFilter} />}
+            {view === "Build"
+              ? recent.length > 0 && <RecentProjects projects={recent} viewAll={() => visit("My projects")} />
+              : loadedProjects && <Library mobile={mobileLayout} shelf={shelf} update={setProjects} listing={listing}
+                  selectTab={selectTab} create={() => openPicker("New project")} busy={composerBusy}
+                  changeListing={changeListing} filterBy={projectFilter} />}
             {loadedProjects && <ProjectBackupControls projectCount={projects.length} onProjectsRestored={setProjects} />}
           </section>
         </main>}

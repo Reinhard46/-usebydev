@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowDownWideNarrow, ArrowRight, FolderPlus, LayoutGrid, List, Plus, Trash2, Undo2, X } from "lucide-react";
 import type { Project } from "./project-data";
-import ProjectCard, { labels, PublishedLink, publishedPath, status, types, type Change, type Patch } from "./project-card";
+import ProjectCard, { RecentProject, labels, PublishedLink, publishedPath, status, types, type Change, type Patch } from "./project-card";
 import { ProjectSearch, focusProjectSearch, type ProjectFilter } from "./project-search";
 import ProjectThumbnail from "./project-thumbnail";
 import { useProjectStorage } from "./project-scope";
@@ -72,8 +72,30 @@ function readFolders(key: string) {
   return saved.filter((name): name is string => typeof name === "string" && !!name && name.length <= 60);
 }
 
+function useProjectTime() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+export function RecentProjects({ projects, viewAll }: { projects: Project[]; viewAll: () => void }) {
+  const now = useProjectTime();
+  return <div className="recent-projects">
+    <div className="projects-heading">
+      <h2>Recent projects</h2>
+      <button type="button" className="view-all" onClick={viewAll}>View all <ArrowRight size={16} /></button>
+    </div>
+    <div className="recent-grid">
+      {projects.map(project => <RecentProject key={project.id} project={project} now={now} />)}
+    </div>
+  </div>;
+}
+
 export function Library({
-  update, shelf, listing, changeListing, filterBy, selectTab, recent, viewAll, create, busy, mobile,
+  update, shelf, listing, changeListing, filterBy, selectTab, create, busy, mobile,
 }: {
   mobile: boolean;
   filterBy: ProjectFilter;
@@ -82,8 +104,6 @@ export function Library({
   update: (next: Project[]) => void;
   shelf: Shelf;
   selectTab: (next: Shelf) => void;
-  recent?: Project[];
-  viewAll: () => void;
   create: () => void;
   busy: boolean;
 }) {
@@ -99,23 +119,19 @@ export function Library({
   const [creating, setCreating] = useState(false);
   const [problem, setProblem] = useState("");
   const [extraFolders, setExtraFolders] = useState<string[]>([]);
-  const [now, setNow] = useState(Date.now);
+  const now = useProjectTime();
   const store = useProjectStorage();
   const layoutKey = store.projectStorageKey + ".library-list";
   const folderKey = store.projectStorageKey + ".library-folders";
   const library = isLibraryShelf(shelf);
   const folders = [...new Set([...listing.folders, ...extraFolders, active].filter(Boolean))].sort();
-  useLayoutEffect(() => note(""), [query, shelf, active, state, !!recent]);
-  useLayoutEffect(() => { setMoved(undefined); }, [shelf, !!recent]);
+  useLayoutEffect(() => note(""), [query, shelf, active, state]);
+  useLayoutEffect(() => { setMoved(undefined); }, [shelf]);
   useEffect(() => {
     if (!moved || paused || undoFailed) return;
     const timer = window.setTimeout(() => setMoved(undefined), 10000);
     return () => window.clearTimeout(timer);
   }, [moved, paused, undoFailed]);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, []);
   useLayoutEffect(() => {
     function load() {
       try {
@@ -134,7 +150,7 @@ export function Library({
   function returnFocus() {
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
-      const destination = document.querySelector<HTMLElement>(".ub-tabs [aria-pressed=true], .projects-heading .view-all");
+      const destination = document.querySelector<HTMLElement>(".ub-tabs [aria-pressed=true]");
       if (destination) destination.focus({ preventScroll: true });
       else if (!focusProjectSearch()) document.querySelector<HTMLElement>("main.build")?.focus({ preventScroll: true });
     });
@@ -212,55 +228,53 @@ export function Library({
   const message = !shown.length
     ? query.trim() || state ? "No matching projects." : active ? "No projects in this folder." : empty[shelf]
     : query.trim() ? shown.length + (shown.length === 1 ? " result" : " results") : "";
-  const hasCards = !recent || recent.length > 0;
   const folderName = creating || edit?.action === "folder";
   return <>
-    {recent ? recent.length > 0 && (
-      <div className="projects-heading">
-        <h2>Recent projects</h2>
-        <button type="button" className="view-all" onClick={viewAll}>View all <ArrowRight size={16} /></button>
+    <div className="projects-heading">
+      <h2>{library ? "My projects" : shelf}<span className="project-count">{shown.length}</span></h2>
+      {library && <div className="shelf-actions">
+        <button type="button" className="secondary new-folder" onClick={newFolder}><FolderPlus size={16} />New folder</button>
+        <button type="button" className="secondary new-project" disabled={busy} onClick={create}><Plus size={16} />New project</button>
+      </div>}
+    </div>
+    <div className="ub-library-filter">
+      <ProjectSearch {...filterBy} placeholder={shelf === "Published websites" ? "Search published" : "Search " + (shelf === "My projects" ? "projects" : shelf.toLowerCase())} />
+      {library && <div className="ub-tabs" role="group" aria-label="Project filters">
+        {tabs.map(tab => <button key={tab} type="button" aria-pressed={shelf === tab} onClick={() => selectTab(tab)}>
+          {tab === "My projects" ? "All projects" : tab}
+        </button>)}
+      </div>}
+      <div className="ub-filters">
+        <ProjectFilters options={options} change={changeListing} folders={folders}
+          candidates={listing.candidates} mobile={mobile} library={library} newFolder={newFolder} />
+        <AppSelect label="Sort projects" value={sort} withinWorkspace
+          options={[
+            { value: "edited", label: "Last edited", prefix: <ArrowDownWideNarrow size={15} /> },
+            { value: "oldest", label: "Oldest first" },
+            { value: "name", label: "Name A–Z" },
+          ]}
+          onChange={value => changeListing({ ...options, sort: value })}
+        />
       </div>
-    ) : <>
-      <div className="projects-heading">
-        <h2>{library ? "My projects" : shelf}<span className="project-count">{shown.length}</span></h2>
-        {library && <div className="shelf-actions">
-          <button type="button" className="secondary new-folder" onClick={newFolder}><FolderPlus size={16} />New folder</button>
-          <button type="button" className="secondary new-project" disabled={busy} onClick={create}><Plus size={16} />New project</button>
-        </div>}
+      <div className="ub-views" role="group" aria-label="Project layout">
+        {[LayoutGrid, List].map((Icon, i) => (
+          <button key={i} type="button" aria-label={i ? "List view" : "Grid view"} aria-pressed={compact === !!i}
+            onClick={() => {
+              layout(!!i);
+              try { localStorage.setItem(layoutKey, i ? "list" : "grid"); } catch {}
+            }}>
+            <Icon size={16} />
+          </button>
+        ))}
       </div>
-      <div className="ub-library-filter">
-        <ProjectSearch {...filterBy} placeholder={shelf === "Published websites" ? "Search published" : "Search " + (shelf === "My projects" ? "projects" : shelf.toLowerCase())} />
-        {library && <div className="ub-tabs" role="group" aria-label="Project filters">
-          {tabs.map(tab => <button key={tab} type="button" aria-pressed={shelf === tab} onClick={() => selectTab(tab)}>
-            {tab === "My projects" ? "All projects" : tab}
-          </button>)}
-        </div>}
-        <div className="ub-filters">
-          <ProjectFilters options={options} change={changeListing} folders={folders}
-            candidates={listing.candidates} mobile={mobile} library={library} newFolder={newFolder} />
-          <AppSelect label="Sort projects" value={sort} withinWorkspace
-            options={[
-              { value: "edited", label: "Last edited", prefix: <ArrowDownWideNarrow size={15} /> },
-              { value: "oldest", label: "Oldest first" },
-              { value: "name", label: "Name A–Z" },
-            ]}
-            onChange={value => changeListing({ ...options, sort: value })}
-          />
-        </div>
-        <div className="ub-views" role="group" aria-label="Project layout">
-          {[LayoutGrid, List].map((Icon, i) => (
-            <button key={i} type="button" aria-label={i ? "List view" : "Grid view"} aria-pressed={compact === !!i}
-              onClick={() => {
-                layout(!!i);
-                try { localStorage.setItem(layoutKey, i ? "list" : "grid"); } catch {}
-              }}>
-              <Icon size={16} />
-            </button>
-          ))}
-        </div>
-      </div>
-    </>}
-    <div role="status" className="ub-library-note">{feedback || (!recent && message)}</div>
+    </div>
+    <div className="ub-library-note">
+      <span role="status">{feedback || message}</span>
+      {!shown.length && active && query.trim() && <button type="button" onClick={() => {
+        changeListing({ ...options, folder: "" });
+        focusProjectSearch();
+      }}>Search all folders</button>}
+    </div>
     {moved && <div role="group" aria-label="Undo move to Trash" className="project-undo"
       onFocus={() => setPaused(true)}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); }}
@@ -273,10 +287,10 @@ export function Library({
       <button type="button" onClick={undo}><Undo2 size={15} />{undoFailed ? "Retry" : "Undo"}</button>
       <button type="button" aria-label="Dismiss" onClick={() => { setMoved(undefined); returnFocus(); }}><X size={16} /></button>
     </div>}
-    {hasCards && <div className="project-grid ub-library" data-list={(!recent && compact) || undefined}>
-      {(recent ?? shown).map(project => <ProjectCard key={project.id} project={project}
+    <div className="project-grid ub-library" data-list={compact || undefined}>
+      {shown.map(project => <ProjectCard key={project.id} project={project}
         edit={setEdit} change={change} now={now} published={shelf === "Published websites"} />)}
-    </div>}
+    </div>
     {edit?.action === "preview" ? (
       <BenchDialog title={edit.project.name} close={close}>
         <div className="project-card quick-preview"><ProjectThumbnail project={edit.project} /></div>
