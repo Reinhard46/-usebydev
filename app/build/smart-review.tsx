@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
 import { Check, RotateCcw, Sparkles, X } from "lucide-react";
 import { findBriefQuestions, getBriefType } from "./brief-checklist";
 import { CopyAction } from "./draft-message";
@@ -31,7 +31,7 @@ function suggestedPrompts(brief: string) {
   return options.map((item) => sentence + " " + item).filter((text) => text.length <= 4000);
 }
 
-type Panel = "hint" | "running" | "ready";
+type Panel = "running" | "ready";
 
 export function useSmartReview(suspended: boolean) {
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -39,33 +39,43 @@ export function useSmartReview(suspended: boolean) {
   const [original, setOriginal] = useState<string>();
   const [panel, setPanel] = useState<Panel>();
   const [index, setIndex] = useState(0);
+  const nextHint = useRef(0);
+  const [hints, setHints] = useState<number[]>([]);
+  const dismissHint = useCallback((id: number) => {
+    setHints(current => current.filter(hint => hint !== id));
+  }, []);
+
+  function close() {
+    setPanel(undefined);
+    setHints(current => current.length ? [] : current);
+  }
 
   useEffect(() => {
-    if (suspended) setPanel(undefined);
+    if (suspended) close();
   }, [suspended]);
 
   useEffect(() => {
-    if (panel !== "hint" && panel !== "running") return;
-    const timer = window.setTimeout(() => setPanel(panel === "running" ? "ready" : undefined),
-      panel === "running" ? 650 : 6500);
+    if (panel !== "running") return;
+    const timer = window.setTimeout(() => setPanel("ready"), 650);
     return () => window.clearTimeout(timer);
   }, [panel]);
 
   function setPrompt(value: SetStateAction<string>) {
-    setPanel(undefined);
+    close();
     setOriginal(undefined);
     update(value);
   }
 
-  function close() {
-    setPanel(undefined);
-  }
-
   function toggle() {
     composer.current?.focus({ preventScroll: true });
+    if (!prompt.trim()) {
+      const id = ++nextHint.current;
+      setHints(current => [id, ...current]);
+      return;
+    }
     if (panel) return close();
     setIndex(0);
-    setPanel(prompt.trim() ? "running" : "hint");
+    setPanel("running");
   }
 
   function replace(text: string, undo = false) {
@@ -76,39 +86,11 @@ export function useSmartReview(suspended: boolean) {
   }
 
   return {
-    composer, prompt, setPrompt, panel, toggle, close,
+    composer, prompt, setPrompt, panel, toggle, close, hints, dismissHint,
     undo: original === undefined ? undefined : () => replace(original, true),
     apply: (text: string) => replace(text),
     index, next: () => setIndex((i) => i + 1),
   };
-}
-
-export function SmartHint({ onClose }: { onClose: () => void }) {
-  const hint = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const node = hint.current;
-    const form = node?.closest("form");
-    if (!node || !form) return;
-    const placeHint = () => {
-      const bottom = form.getBoundingClientRect().bottom;
-      node.toggleAttribute("data-above", bottom + node.offsetHeight + 40 > window.innerHeight);
-    };
-    placeHint();
-    const area = form.closest(".build");
-    area?.addEventListener("scroll", placeHint);
-    window.addEventListener("resize", placeHint);
-    return () => {
-      area?.removeEventListener("scroll", placeHint);
-      window.removeEventListener("resize", placeHint);
-    };
-  }, []);
-  return <aside ref={hint} id="brief-hint" className="smart-hint" role="status">
-    <Sparkles size={19} aria-hidden="true" />
-    <div><strong>Start with a rough idea</strong>
-      <p>Type a few words, then tap Smart to turn them into a clear prompt.</p>
-    </div>
-    <button type="button" className="icon-button" aria-label="Dismiss hint" onClick={onClose}><X size={16} /></button>
-  </aside>;
 }
 
 export default function SmartReview({ review, onClose }: {

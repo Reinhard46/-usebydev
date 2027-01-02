@@ -171,6 +171,65 @@ try {
   await footer.locator(".mic-panel").waitFor({ state: "hidden" });
   assert(await mic.evaluate(el => document.activeElement === el));
   assert.equal(await input.inputValue(), "Sample draft");
+  step = "Smart hints";
+  const smart = footer.locator(".smart-toggle");
+  const hints = page.locator(".smart-hint");
+  const stack = page.locator(".smart-hints");
+  await page.evaluate(() => {
+    let attempt = 0;
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      async writeText(value) {
+        if (value !== document.querySelector(".smart-hint > span").textContent || !attempt++) throw new Error();
+      },
+    } });
+  });
+  for (const [width, height, visible] of [[390, 844, 3], [1440, 960, 5]]) {
+    await page.setViewportSize({ width, height });
+    await input.fill("");
+    await page.locator("main.build").evaluate(el => { el.scrollTop = 0; });
+    await frame();
+    const before = await smart.boundingBox();
+    await smart.click();
+    const first = await hints.first().elementHandle();
+    for (let i = 2; i <= 7; i++) {
+      await smart.click();
+      assert.equal(await hints.count(), i);
+    }
+    await stack.evaluate(async el => {
+      await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished));
+    });
+    assert(await hints.last().evaluate((el, original) => el === original, first));
+    assert.deepEqual(await smart.boundingBox(), before);
+    assert(await input.evaluate(el => document.activeElement === el));
+    assert.equal(await stack.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return [...el.querySelectorAll(".smart-hint")].filter(card => {
+        const r = card.getBoundingClientRect();
+        return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+      }).length;
+    }), visible);
+    assert((await stack.boundingBox()).y > before.y + before.height);
+    const copy = hints.first().getByRole("button", { name: "Copy message" });
+    const position = await copy.boundingBox();
+    await copy.click();
+    if (width === 390) {
+      await hints.first().locator(".draft-error").waitFor();
+      assert.deepEqual(await copy.boundingBox(), position);
+      await copy.click();
+    }
+    await hints.first().getByRole("button", { name: "Copied" }).waitFor();
+    await hints.nth(1).getByRole("button", { name: "Dismiss hint" }).click();
+    assert.equal(await hints.count(), 6);
+    await page.keyboard.press("Escape");
+    assert.equal(await hints.count(), 5);
+    await input.fill("Build a travel guide");
+    assert.equal(await hints.count(), 0);
+    await smart.click();
+    await page.locator(".smart-apply").click();
+    assert((await input.inputValue()).startsWith("Build a travel guide."));
+    await page.locator(".smart-undo").click();
+    assert.equal(await input.inputValue(), "Build a travel guide");
+  }
   console.log("Build tooltip checks passed");
 } catch {
   console.error("Build tooltip check failed during " + step);

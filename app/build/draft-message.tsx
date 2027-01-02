@@ -58,15 +58,23 @@ export function useDraftReader() {
 export function CopyAction({ text, compact = false }: { text: string; compact?: boolean }) {
   const [status, setStatus] = useState<"copied" | "error">();
   const timer = useRef<number | undefined>(undefined);
-  useLayoutEffect(() => () => window.clearTimeout(timer.current), []);
+  const attempt = useRef(0);
+  useLayoutEffect(() => () => {
+    attempt.current++;
+    window.clearTimeout(timer.current);
+  }, []);
 
   async function copy() {
+    const current = ++attempt.current;
+    let copied = false;
     try {
       await navigator.clipboard.writeText(text);
-      setStatus("copied");
+      copied = true;
     } catch {
-      setStatus("error");
+      // A denied clipboard request can still be retried.
     }
+    if (current !== attempt.current) return;
+    setStatus(copied ? "copied" : "error");
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setStatus(undefined), 2400);
   }

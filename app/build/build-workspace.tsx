@@ -32,7 +32,8 @@ import MicrophoneControls, { useDictation } from "./microphone-controls";
 import { captureBriefImage, readBriefImage, referencePhotoLimit } from "./brief-images";
 import type { BriefImage } from "./brief-images";
 import { briefLimit, joinBrief, joinDictation, readBriefText } from "./brief-text";
-import SmartReview, { SmartHint, useSmartReview } from "./smart-review";
+import SmartReview, { useSmartReview } from "./smart-review";
+import SmartHints from "./smart-hints";
 import DemoChat, { formatPlan, isPlanTurn, makeDemoTurn } from "./demo-chat";
 import DraftHistory from "./draft-history";
 import { DraftHeader } from "./draft-header";
@@ -211,6 +212,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
   const headerPanelTrigger = useRef<HTMLButtonElement>(null);
   const { workspace, navigate } = useSettingsNavigation(settingsPage);
   const smart = useSmartReview(Boolean(settingsPage) || dictating || addingImages);
+  const showingHints = smart.hints.length > 0;
   const { prompt, setPrompt, composer } = smart;
   const visibleBrief = joinDictation(prompt, spokenPreview);
   const overLimit = visibleBrief.length > briefLimit;
@@ -1184,15 +1186,18 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
             </div>
             <form className="composer build-composer rounded-2xl" data-ai={userId ? true : undefined}
               onKeyDown={(event) => {
-                if (event.key !== "Escape" || event.defaultPrevented || !smart.panel) return;
+                if (event.key !== "Escape" || event.defaultPrevented || !(reviewing || showingHints)) return;
                 event.preventDefault();
-                dismissSmart();
+                if (showingHints) {
+                  smart.dismissHint(smart.hints[0]);
+                  composer.current?.focus({ preventScroll: true });
+                } else dismissSmart();
               }}
               onSubmit={(event) => {
                 event.preventDefault();
                 sendBrief();
               }}>
-              {smart.panel && <div className="smart-edge" aria-hidden="true" />}
+              {(reviewing || showingHints) && <div className="smart-edge" aria-hidden="true" />}
               {userId && <DraftHeader name={draftName} change={setDraftName}
                 suggestion={suggestProjectName(currentPlan?.brief ?? prompt)}
                 saved={savedText ? "Saved on this device" : chatTurns.length ? "Saved in this tab" : ""}
@@ -1250,8 +1255,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                   setAttachmentError("");
                   setPrompt(event.target.value);
                 }} aria-invalid={overLimit}
-                aria-describedby={smart.panel === "hint" ? "brief-hint" : "brief-status"}
-                placeholder={smart.panel === "hint" ? "Start with a rough idea, like “a booking website for my barbershop”…"
+                aria-describedby={showingHints ? "brief-hint" : "brief-status"}
+                placeholder={showingHints ? "Start with a rough idea, like “a booking website for my barbershop”…"
                   : draftContext?.kind === "follow" ? "Ask a follow-up question…"
                   : !userId ? "Describe the app you want to build…"
                   : effectiveIntent === "ask" ? "What would you like to ask?"
@@ -1276,7 +1281,7 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                   }}><X size={13} aria-hidden="true" /></button>
                 </li>)}
               </ul>}
-              {smart.panel === "hint" && <SmartHint onClose={dismissSmart} />}
+              {showingHints && <SmartHints hints={smart.hints} dismiss={smart.dismissHint} />}
               {needsPhoto && <div className="brief-warning" role="status">
                 <span>Reattach {missingPhotos === 1 ? "the missing photo" : `the ${missingPhotos} missing photos`} after reload. Select a photo again to share it with AI.</span>
                 <button type="button" onClick={() => setMissingPhotos(0)}>Continue without</button>
@@ -1398,8 +1403,8 @@ export function BuildWorkspace({ initialSettingsPage, appearance, projectStack, 
                   </details>
                   <button type="button" className="icon-button smart-toggle" aria-label="Smart" title="Suggest clearer wording without using an AI request"
                     disabled={dictating || Boolean(spokenPreview) || addingImages || readingBrief || builder.pending || overLimit}
-                    aria-expanded={Boolean(smart.panel)}
-                    aria-controls={reviewing ? "brief-review" : smart.panel === "hint" ? "brief-hint" : undefined}
+                    aria-expanded={prompt.trim() ? reviewing : undefined}
+                    aria-controls={reviewing ? "brief-review" : showingHints ? "smart-hints" : undefined}
                     onClick={smart.toggle}>
                     <Sparkles size={17} aria-hidden="true" /><span>{smartRunning ? "Refining…" : "Smart"}</span>
                   </button>
