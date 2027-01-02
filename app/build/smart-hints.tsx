@@ -40,6 +40,7 @@ export default function SmartHints({ hints, dismiss }: { hints: number[]; dismis
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(false);
   const newest = hints[0];
+  const lastAdded = useRef(0);
 
   useEffect(() => {
     const visibility = () => setHidden(document.hidden);
@@ -53,43 +54,70 @@ export default function SmartHints({ hints, dismiss }: { hints: number[]; dismis
     const footer = form?.querySelector(".composer-footer");
     const card = node?.querySelector<HTMLElement>(".smart-hint");
     if (!node || !form || !footer || !card) return;
-    // Reversed rows start at the bottom. A new hint always comes into view.
-    node.scrollTop = 0;
+    // A new click returns to the bottom. Expiring cards leave the reader in place.
+    if (newest > lastAdded.current) {
+      node.scrollTop = 0;
+      lastAdded.current = newest;
+    }
     const area = form.closest(".build");
     const viewport = window.visualViewport;
+    let split: HTMLElement | null = null;
     const place = () => {
-      const top = Math.max(area?.getBoundingClientRect().top ?? 0, viewport?.offsetTop ?? 0);
-      const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+      const top = Math.max(area?.getBoundingClientRect().top ?? 0, viewport?.offsetTop ?? 0) + 6;
+      const bottom = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight)
+        - (window.innerWidth <= 620 || window.innerHeight <= 740 ? 12 : 20);
       const bar = footer.getBoundingClientRect();
-      const mobile = window.innerWidth <= 620;
-      const gap = mobile ? 12 : 20;
-      const row = card.offsetHeight + 10;
-      // Keep the toolbar usable even if a phone keyboard leaves no room below it.
-      const beside = node.getBoundingClientRect().left >= bar.right;
-      const below = bottom - gap - (beside ? top : Math.max(top, bar.bottom + 10));
-      const above = bar.top - top - 10;
-      const lift = below < row - 10 && above > below && bar.top < bottom;
-      const room = lift ? above : below;
-      const count = Math.max(1, Math.min(mobile ? 3 : 5, Math.floor((room + 10) / row)));
-      node.style.maxHeight = `${count * row - 10}px`;
-      node.style.bottom = `${Math.max(gap, window.innerHeight - (lift ? bar.top - 10 : bottom - gap))}px`;
+      const gap = parseFloat(getComputedStyle(node).rowGap);
+      const row = card.offsetHeight + gap;
+      const rows = (space: number) => Math.max(0, Math.floor((space + gap) / row));
+      let anchor = bottom;
+      let capacity = rows(bottom - top);
+      let nextSplit: HTMLElement | null = null;
+      let extra = 0;
+
+      // Use the whole right edge. Leave a gap only where the toolbar crosses it.
+      if (node.getBoundingClientRect().left < bar.right && bar.bottom > top && bar.top < bottom) {
+        const below = rows(bottom - bar.bottom - 6);
+        const above = rows(bar.top - 6 - top);
+        capacity = below + above;
+        if (!below && above) {
+          anchor = bar.top - 6;
+        } else if (below && above && hints.length > below) {
+          // The list scrolls upwards from zero in column-reverse order.
+          const offset = Math.round(-node.scrollTop / row);
+          nextSplit = node.children.item(below + offset) as HTMLElement | null;
+          extra = bottom - below * row - (bar.top - 6);
+          // Keep the toolbar clickable even as a new card slides past it.
+          node.style.setProperty("--toolbar-top", `${bottom - bar.top + 4}px`);
+          node.style.setProperty("--toolbar-bottom", `${bottom - bar.bottom - 4}px`);
+        }
+      }
+      node.toggleAttribute("data-split", extra > 0);
+      if (split !== nextSplit) split?.style.removeProperty("margin-bottom");
+      split = nextSplit;
+      if (split) split.style.marginBottom = `${extra}px`;
+      node.style.maxHeight = `${Math.max(1, capacity) * row - gap + extra}px`;
+      node.style.bottom = `${window.innerHeight - anchor}px`;
     };
     place();
     const observer = new ResizeObserver(place);
     observer.observe(form);
     observer.observe(card);
+    node.addEventListener("scroll", place);
     area?.addEventListener("scroll", place);
     window.addEventListener("resize", place);
     viewport?.addEventListener("resize", place);
     viewport?.addEventListener("scroll", place);
     return () => {
       observer.disconnect();
+      split?.style.removeProperty("margin-bottom");
+      node.removeEventListener("scroll", place);
       area?.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
     };
-  }, [newest]);
+  }, [newest, hints.length]);
 
   return <>
     <span className="sr-only" id="brief-hint" role="status">{message}</span>

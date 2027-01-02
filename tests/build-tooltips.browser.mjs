@@ -183,7 +183,7 @@ try {
       },
     } });
   });
-  for (const [width, height, visible] of [[390, 844, 3], [1440, 960, 5]]) {
+  for (const [width, height, clicks] of [[390, 844, 10], [1440, 960, 10], [2160, 1170, 13]]) {
     await page.setViewportSize({ width, height });
     await input.fill("");
     await page.locator("main.build").evaluate(el => { el.scrollTop = 0; });
@@ -191,7 +191,8 @@ try {
     const before = await smart.boundingBox();
     await smart.click();
     const first = await hints.first().elementHandle();
-    for (let i = 2; i <= 7; i++) {
+    assert.equal(await hints.count(), 1);
+    for (let i = 2; i <= clicks; i++) {
       await smart.click();
       assert.equal(await hints.count(), i);
     }
@@ -201,14 +202,17 @@ try {
     assert(await hints.last().evaluate((el, original) => el === original, first));
     assert.deepEqual(await smart.boundingBox(), before);
     assert(await input.evaluate(el => document.activeElement === el));
+    // Count fully visible cards, not just the elements in a scrollable list.
     assert.equal(await stack.evaluate(el => {
       const box = el.getBoundingClientRect();
+      const bar = document.querySelector(".composer-footer").getBoundingClientRect();
       return [...el.querySelectorAll(".smart-hint")].filter(card => {
         const r = card.getBoundingClientRect();
-        return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+        return r.top >= Math.max(0, box.top) - 1 && r.bottom <= Math.min(innerHeight, box.bottom) + 1 &&
+          (r.left >= bar.right || r.bottom <= bar.top || r.top >= bar.bottom) &&
+          card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       }).length;
-    }), visible);
-    assert((await stack.boundingBox()).y > before.y + before.height);
+    }), clicks);
     const copy = hints.first().getByRole("button", { name: "Copy message" });
     const position = await copy.boundingBox();
     await copy.click();
@@ -219,9 +223,9 @@ try {
     }
     await hints.first().getByRole("button", { name: "Copied" }).waitFor();
     await hints.nth(1).getByRole("button", { name: "Dismiss hint" }).click();
-    assert.equal(await hints.count(), 6);
+    assert.equal(await hints.count(), clicks - 1);
     await page.keyboard.press("Escape");
-    assert.equal(await hints.count(), 5);
+    assert.equal(await hints.count(), clicks - 2);
     await input.fill("Build a travel guide");
     assert.equal(await hints.count(), 0);
     await smart.click();

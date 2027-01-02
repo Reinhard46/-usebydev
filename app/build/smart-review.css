@@ -155,15 +155,22 @@ html[data-theme="light"] .smart-apply { border: 1px solid var(--smart-icon); }
   width: min(390px, 100vw - 24px);
   display: flex;
   flex-direction: column-reverse;
+  row-gap: 10px;
   overflow-y: auto;
+  overflow-anchor: none;
   overscroll-behavior: none;
   scrollbar-width: thin;
   border-radius: 12px;
   filter: drop-shadow(0 5px 12px #060a102a);
 }
+.smart-hints[data-split] {
+  --above: max(0px, 100% - var(--toolbar-top));
+  --below: max(0px, 100% - var(--toolbar-bottom));
+  clip-path: polygon(0 0, 100% 0, 100% var(--above), 0 var(--above),
+    0 var(--below), 100% var(--below), 100% 100%, 0 100%);
+}
 .smart-hint-slot { flex: none; display: grid; grid-template-rows: 1fr; }
 .smart-hint-slot > div { overflow: hidden; }
-.smart-hint-slot:not(:last-child) .smart-hint { margin-top: 10px; }
 .smart-hint {
   display: grid;
   grid-template-columns: 20px 1fr 30px 30px;
@@ -204,6 +211,20 @@ html[data-theme="light"] .smart-hint {
   .smart-hints { right: 12px; }
   .smart-hint { grid-template-columns: 18px 1fr 34px 34px; padding-inline: 11px 6px; font-size: .8125rem; }
   .smart-hint button { height: 34px; margin-top: -6px; }
+}
+
+/* Shorter screens keep both message lines and all actions at their normal size. */
+@media (max-height: 940px) {
+  .smart-hints { row-gap: 6px; }
+  .smart-hint { min-height: 54px; padding-block: 6px; }
+  .smart-hint:has(.draft-error) { padding-bottom: 2px; }
+  .smart-hint:has(.draft-error) > span:first-of-type { margin-top: -2px; line-height: 1rem; }
+  .smart-hint .draft-error { line-height: .875rem; }
+}
+@media (max-height: 740px) {
+  .smart-hints { row-gap: 4px; }
+  .smart-hint { min-height: 50px; line-height: 1.125rem; }
+  .smart-hint:has(.draft-error) > span:first-of-type { line-height: .875rem; }
 }
 
 @container (max-width: 620px) {
